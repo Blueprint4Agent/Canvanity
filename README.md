@@ -1,81 +1,62 @@
-# Blueprint4FastAPI
+# Canvanity
 
-A FastAPI + React blueprint with authentication, typed API contracts and a repeatable
-workflow for agents and developers. Start with shared application patterns, then adapt
-the product identity and domain logic to your service.
+글·이미지·그림·손글씨를 캔버스에 배치해 공유하는 캔버스 기반 커뮤니티 프로젝트다.
+현재는 기본 초기화 단계이며 캔버스 편집·공유 기능과 서비스 화면·브랜드 자산은 아직 구현하지 않았다.
 
-[Quick start](#quick-start) · [New project setup](notes/project-setup.md) · [Deployment](notes/deploy.md) · [한국어](notes/ko/README.md)
+[B4FastAPI](https://github.com/Blueprint4Agent/B4FastAPI)를 포크했고,
+[B4React](https://github.com/Blueprint4Agent/B4React)의 고정 소스를 src/frontend에 직접 편입했다.
+백엔드와 프런트엔드는 같은 Git 저장소에서 관리하며 서브모듈 초기화가 필요 없다.
 
-![B4A component library running locally in development mode](notes/assets/showcase-en.png)
+## 빠른 시작
 
-*Actual local development showcase. No customer accounts or external integrations are used.*
+Git·Make·Python 3.11 이상·uv·Node.js 24·npm을 준비한다.
 
-| Included foundation | Configuration boundary |
-| --- | --- |
-| FastAPI, SQLAlchemy, Alembic and typed React API clients | Domain logic and production database settings belong to your service |
-| Accounts, roles, profile, API keys and realtime refresh | Email, OAuth and Stripe require provider credentials and configuration |
-| Shared UI, English/Korean text, theme and component showcase | Customize identity with project.json; showcase is development-only |
-| Docker packaging, readiness, persistent storage and optional HTTPS | Configure domain, secrets, backups and deployment-specific validation |
-| Agent guides, local hooks and contract/browser tests | GitHub workflows are manual; local checks are not server-side enforcement |
-| Optional Tauri desktop shell using the same React app | Backend hosting, signing and distribution are separate tasks |
-
-## Quick Start
-
-Install Git, Make, Python 3.11+, uv, Node.js 24 and npm. Local defaults use SQLite
-and in-memory Redis; Docker deployment additionally requires Docker/Compose.
-
-```bash
-git clone --recurse-submodules https://github.com/Blueprint4Agent/B4FastAPI.git
-cd B4FastAPI
-```
-
-1. Initialize env files:
-
-```bash
+```sh
+git clone https://github.com/Blueprint4Agent/Canvanity.git
+cd Canvanity
 make init
+make install
+make project-init
+make project-check
 ```
 
-2. Run backend (local development):
+개발은 별도 터미널에서 실행한다.
 
-```bash
-make backend-install
+```sh
 make backend-dev
-```
-
-3. Run frontend (local development):
-
-```bash
-make frontend-install
 make frontend-dev
 ```
 
-4. Open:
+백엔드 기본 주소는 http://localhost:8000, 프런트엔드는 http://localhost:5173이다.
+모놀리식 정적 패키징은 make frontend-package로 수행한다. 운영 배포는 별도 설정과 검증이 필요하다.
 
-- Backend API docs: `http://localhost:8000/docs`
-- Frontend app (Vite): `http://localhost:5173`
+## 기본 설정
 
-Run `make verify-plan` to inspect scope and `make verify` to run checks. See `make help` for all targets.
+- 이름: Canvanity / 슬러그: canvanity
+- UI: 한국어 기본, 기존 영어 전환 유지
+- 로그인 활성화, 이메일·OAuth 비활성화. 이메일 가입/비밀번호 복구 등 이메일 의존 기능은 제공자 설정 전까지 사용할 수 없다.
+- 개발 문서·커밋·PR: 한국어. 자동화용 타입·섹션 이름은 유지한다.
+- 아이콘·로고·파비콘·원본 샘플 이미지는 임시 템플릿 자산이다. 실제 브랜드는 후속 제공 후 적용한다.
+- 캔버스 데이터 모델·편집·저장·공유·협업 동작은 후속 개발 범위다.
 
-## Developer guides
+## 개발 문서
 
-- [Agent rules](AGENTS.md)
-- [Verification, hooks and submodules](notes/development.md)
-- [Architecture and pagination](notes/architecture.md)
-- [Accounts, permissions and CSRF](notes/authentication.md)
-- [Billing and subscriptions](notes/billing.md)
-- [Workers, notifications and storage](notes/infrastructure.md)
-- [Server operations and discovery](notes/deployment.md)
-- [B4React integration](notes/frontend.md)
-- [Backend commands](src/backend/README.md)
-- [Backend engineering](src/backend/BACKEND.md)
-- [Backend tests](src/backend/TEST.md)
-- [Database recovery and migrations](src/backend/DB_BACKUP_RESTORE.md)
-- [API contract](notes/contracts.md)
+- [프로젝트 개요와 범위](PROJECT_BRIEF.md), [초기화 감사](PROJECT_INITIALIZATION_AUDIT.md)
+- [에이전트 규칙](AGENTS.md), [프로젝트 설정](PROJECT_SETUP.md), [배포](DEPLOY.md)
+- [백엔드 가이드](src/backend/BACKEND.md), [백엔드 빠른 시작](src/backend/README.md)
+- [프런트엔드 가이드](src/frontend/FRONTEND.md), [프런트엔드 빠른 시작](src/frontend/README.md)
+- [API 계약](contracts/README.md), [검증](notes/verification.md), [통합 프런트엔드](notes/frontend-submodule.md)
 
-## License
+기존 한국어 번역은 notes/ko에도 보존한다. 현재 활성 문서의 단일 저장소 지침을 우선한다.
+원본 라이선스·출처·기술 식별자·과거 worklog를 유지한다.
 
-Original project material is available under the [MIT License](LICENSE).
-Retain the copyright and permission notice when redistributing copies or substantial
-portions. Third-party dependencies, data and brand assets retain their own notices;
-see the [profile-location data notice](src/backend/app/modules/user/profile/domain/profile_location.LICENSE.txt).
-The pinned B4React repository maintains its own license and asset notices.
+## 검증
+
+```sh
+make verify-plan
+make verify
+make git-governance-check
+```
+
+원격 저장소는 [Blueprint4Agent/Canvanity](https://github.com/Blueprint4Agent/Canvanity)이며 B4FastAPI의 실제 GitHub fork다.
+초기화 변경의 게시 상태는 프로젝트 개요에서 확인한다.
