@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate commit messages or the authored commits and metadata of a PR."""
+"""Validate staged snapshots or the authored commits and metadata of a PR."""
 
 import argparse
 import json
@@ -10,8 +10,19 @@ import subprocess
 import sys
 
 TYPES = "feat|fix|docs|test|refactor|chore|ci|build|perf|style|revert|hotfix"
-TITLE = re.compile(rf"({TYPES})(\([a-z0-9-]+\))?!?: [a-z0-9].{{0,71}}")
+TITLE = re.compile(rf"({TYPES})(\([a-z0-9-]+\))?!?: [a-z0-9가-힣].{{0,71}}")
 BRANCH = re.compile(rf"({TYPES})/[a-z0-9]+(?:-[a-z0-9]+)*")
+WORKLOG = re.compile(r"worklog/[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+WORKLOG_SECTIONS = (
+    "Commit Title",
+    "Changed File Scope",
+    "Reason",
+    "Design",
+    "Verification Plan",
+    "Impact",
+    "Loop Alignment",
+    "Verification",
+)
 PR_SECTIONS = (
     ("Summary", "요약"),
     ("Scope", "범위"),
@@ -54,11 +65,71 @@ def check_message(message, source):
             match and substantive(match.group(1)),
             f"{source}: missing/empty {heading} body section",
         )
+    return title
+
+
+def check_worklogs(paths, read_file, title, source, changed_paths=None):
+    logs = [path for path in paths if WORKLOG.fullmatch(path)]
+    frontend_paths = [
+        path.removeprefix("src/frontend/")
+        for path in (changed_paths if changed_paths is not None else paths)
+        if path.startswith("src/frontend/")
+    ]
+    require(
+        logs,
+        f"{source}: add or modify a worklog in this snapshot (untracked files do not count)",
+    )
+    runtime_changed = any(
+        (path.startswith("src/") and path.endswith((".ts", ".tsx"))
+         and not path.startswith(("src/tests/", "src/api/generated/")))
+        or path in {"package.json", "package-lock.json", "vite.config.ts"}
+        for path in frontend_paths
+    )
+    ui_changed = any(
+        (path.startswith(("src/pages/", "src/components/")) and path.endswith((".ts", ".tsx")))
+        or (path.startswith("src/styles/") and path.endswith((".css", ".scss", ".sass", ".less")))
+        or path in {"src/App.tsx", "src/main.tsx"}
+        for path in frontend_paths
+    )
+    # Policy comes from the same staged/committed snapshot, not today's worktree.
+    # Older commits whose template predates this rule remain valid.
+    try:
+        template = read_file(".github/WORKLOG_TEMPLATE.md")
+    except (KeyError, FileNotFoundError, subprocess.CalledProcessError):
+        template = ""  # Legacy snapshots can predate the shared template.
+    performance_review = runtime_changed and "# Memoization" in template
+    matched = False
+    for path in logs:
+        content = read_file(path)
+        for heading in WORKLOG_SECTIONS:
+            require(
+                substantive(section(content, heading, 1)),
+                f"{source}: {path} missing/empty {heading}",
+            )
+        if section(content, "Commit Title", 1) == title:
+            if performance_review:
+                for heading in ("State Ownership", "Memoization", "Performance Evidence"):
+                    require(
+                        substantive(section(content, heading, 1)),
+                        f"{source}: {path} missing/empty {heading} for frontend runtime change",
+                    )
+            if ui_changed and "# Page Family" in template:
+                review = section(content, "Page Family", 1)
+                for heading in ("Family", "Reference", "Shared Rules", "Exceptions", "Evidence"):
+                    value = section(review, heading, 2)
+                    require(
+                        substantive(value) and re.sub(r"<!--.*?-->", "", value, flags=re.DOTALL).strip().casefold() not in {"n/a", "na", "none"},
+                        f"{source}: {path} missing/empty Page Family / {heading} for UI change",
+                    )
+            matched = True
+    require(
+        matched, f"{source}: no worklog Commit Title matches the actual commit title"
+    )
 
 
 def check_pr(title, body):
     require(
-        re.fullmatch(rf"\[({TYPES})\] [A-Za-z0-9].{{0,99}}", title), "invalid PR title"
+        re.fullmatch(rf"\[({TYPES})\] [A-Za-z0-9가-힣].{{0,99}}", title), "invalid PR title"
     )
     for english, korean in PR_SECTIONS:
         require(
@@ -70,7 +141,22 @@ def check_pr(title, body):
 
 
 def check_commit(sha):
-    check_message(git("show", "-s", "--format=%B", sha), sha[:12])
+    title = check_message(git("show", "-s", "--format=%B", sha), sha[:12])
+    paths = git(
+        "diff-tree",
+        "--root",
+        "--no-commit-id",
+        "--no-renames",
+        "--name-only",
+        "--diff-filter=AM",
+        "-r",
+        sha,
+    ).splitlines()
+    changed_paths = git(
+        "diff-tree", "--root", "--no-commit-id", "--no-renames", "--name-only",
+        "--diff-filter=AMDT", "-r", sha,
+    ).splitlines()
+    check_worklogs(paths, lambda path: git("show", f"{sha}:{path}"), title, sha[:12], changed_paths)
 
 
 def main():
@@ -129,7 +215,16 @@ def main():
             if body.splitlines() and body.splitlines()[0] == args.commit_title
             else args.commit_title + "\n\n" + body
         )
-        check_message(message, "planned commit")
+        title = check_message(message, "staged commit")
+        paths = git(
+            "diff", "--cached", "--no-renames", "--name-only", "--diff-filter=AM"
+        ).splitlines()
+        changed_paths = git(
+            "diff", "--cached", "--no-renames", "--name-only", "--diff-filter=AMDT"
+        ).splitlines()
+        check_worklogs(
+            paths, lambda path: git("show", f":{path}"), title, "staged commit", changed_paths
+        )
     else:
         check_commit(git("rev-parse", "HEAD"))
     if args.pr_title or args.pr_body_file:
