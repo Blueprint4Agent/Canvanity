@@ -13,6 +13,8 @@
 
 ## 저장·경쟁·수명주기
 
+좋아요 유스케이스는 `CanvasService.get_like/set_like`가 담당한다. 공통 Access가 계산한 현재 액션 권한을 같은 트랜잭션 안에서 재사용하며 별도 좋아요 서비스는 두지 않는다. [서비스 경계](service-boundaries.md)를 따른다.
+
 `0031_canvas_likes`는 `(canvas_id,user_id)` 복합 기본키, 계정 조회용 인덱스와 두 FK `ON DELETE CASCADE`를 추가한다. migration은 기존 자료를 수정하지 않으며 행이 남은 downgrade는 거부한다.
 
 서비스는 공용 `CanvasAccessService`와 `BoardPermissionService`로 권한을 판단하고 저장소가 SQL/트랜잭션을 소유한다. 변경은 Board 배타 → 현재 User 공유 → Canvas 배타 잠금 순서를 사용한다. 같은 Board의 정책/회원/게시 상태 변경과 직렬화하며 동시 중복 PUT은 하나의 관계만 남긴다. GET은 Board/Canvas 공유 잠금으로 집계와 현재 권한을 유지한다. 이 잠금은 같은 Board 반응 쓰기를 직렬화하므로 큰 Board의 처리량 최적화는 별도 측정 후 다룬다. 본문 JSONB는 좋아요 조회에서 로딩하지 않는다.

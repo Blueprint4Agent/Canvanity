@@ -22,9 +22,9 @@ from app.models.board_media import (
     BoardMediaTransaction,
     BoardMediaUpdateResponse,
 )
-from app.services.asset import MAX_IMAGE_BYTES, normalize_canvas_image
 from app.services.board_permission import BoardPermissionService
 from app.utils.asset_keys import valid_asset_key
+from app.utils.image import MAX_IMAGE_BYTES, normalize_image
 
 logger = get_logger(__name__)
 
@@ -82,7 +82,7 @@ class BoardMediaService:
             if len(data) + len(chunk) > MAX_IMAGE_BYTES:
                 raise AssetException(AssetErrorCode.TOO_LARGE)
             data.extend(chunk)
-        image = await run_in_threadpool(normalize_canvas_image, bytes(data))
+        image = await run_in_threadpool(normalize_image, bytes(data))
         asset_id = uuid4()
         key = f"board-media/{asset_id}/{uuid4().hex}.webp"
         async with self.repository.transaction() as tx:

@@ -12,7 +12,7 @@ from app.deps import get_current_session_user, get_current_token_user
 from app.main import register_exception_handlers
 from app.models.canvas import CanvasLikeResponse
 from app.routers.v1.canvas import router
-from app.services.canvas_like import CanvasLikeService
+from app.services.canvas import CanvasService
 
 pytestmark = pytest.mark.api_test
 ID = UUID(int=1)
@@ -24,9 +24,11 @@ def api(sample_user):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
-    service = AsyncMock(spec=CanvasLikeService)
-    service.get.return_value = service.set.return_value = CanvasLikeResponse(count=2, liked=True)
-    app.dependency_overrides[CanvasLikeService] = lambda: service
+    service = AsyncMock(spec=CanvasService)
+    service.get_like.return_value = service.set_like.return_value = CanvasLikeResponse(
+        count=2, liked=True
+    )
+    app.dependency_overrides[CanvasService] = lambda: service
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     app.dependency_overrides[get_current_token_user] = lambda: None
     return TestClient(app), service
@@ -40,9 +42,9 @@ def test_delegation_cache_and_openapi(api, sample_user, method):
     assert response.headers["cache-control"] == "private, no-store"
     assert response.json() == {"count": 2, "liked": True}
     if method == "GET":
-        service.get.assert_awaited_once_with(None, ID)
+        service.get_like.assert_awaited_once_with(None, ID)
     else:
-        service.set.assert_awaited_once_with(sample_user.id, ID, liked=method == "PUT")
+        service.set_like.assert_awaited_once_with(sample_user.id, ID, liked=method == "PUT")
     operation = client.app.openapi()["paths"]["/api/v1/canvases/{canvas_id}/like"][method.lower()]
     assert operation["security"] == (
         [{"OAuth2PasswordBearer": []}, {}] if method == "GET" else [{"OAuth2PasswordBearer": []}]
@@ -58,14 +60,14 @@ def test_write_requires_session(api, method, headers):
     client, service = api
     del client.app.dependency_overrides[get_current_session_user]
     assert client.request(method, PATH, headers=headers).status_code == 401
-    service.set.assert_not_awaited()
+    service.set_like.assert_not_awaited()
 
 
 @pytest.mark.parametrize("method", ["GET", "PUT", "DELETE"])
 @pytest.mark.parametrize("code", [CanvasErrorCode.NOT_FOUND, CanvasErrorCode.UNAVAILABLE])
 def test_domain_failure(api, method, code):
     client, service = api
-    service.get.side_effect = service.set.side_effect = CanvasException(code)
+    service.get_like.side_effect = service.set_like.side_effect = CanvasException(code)
     response = client.request(method, PATH)
     assert response.status_code == code.code.status_code
     assert response.json()["detail"]["error"] == code.code.error

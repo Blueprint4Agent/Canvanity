@@ -23,7 +23,6 @@ from app.services.board import BoardService
 from app.services.board_permission import BoardPermissionService
 from app.services.canvas import CanvasService
 from app.services.canvas_access import CanvasAccessService
-from app.services.canvas_like import CanvasLikeService
 from tests.integration.api.v1.tag.test_tag_postgres import wait_until_blocked
 
 pytestmark = [
@@ -124,9 +123,9 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
             before = await canvases.get(None, cid)
             await migration("0031_canvas_likes")
             assert await canvases.get(None, cid) == before
-            likes = CanvasLikeService(access, CanvasRepository())
+            likes = canvases
             results = await asyncio.gather(
-                *[likes.set(reader.id, cid, liked=True) for _ in range(6)]
+                *[likes.set_like(reader.id, cid, liked=True) for _ in range(6)]
             )
             assert all(result.count == 1 and result.liked for result in results)
             async with test_db() as db:
@@ -138,7 +137,7 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
             with pytest.raises(RuntimeError, match="refusing destructive downgrade"):
                 await migration("0030_board_media", downgrade=True)
             results = await asyncio.gather(
-                *[likes.set(reader.id, cid, liked=False) for _ in range(4)]
+                *[likes.set_like(reader.id, cid, liked=False) for _ in range(4)]
             )
             assert all(result.count == 0 and not result.liked for result in results)
 
@@ -155,7 +154,7 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
                     row = await db.scalar(
                         select(Board).where(Board.id == board.id).with_for_update()
                     )
-                    task = asyncio.create_task(likes.set(reader.id, cid, liked=True))
+                    task = asyncio.create_task(likes.set_like(reader.id, cid, liked=True))
                     await asyncio.wait_for(entered.wait(), 5)
                     await wait_until_blocked(test_db, task, pids[0])
                     row.status = "archived"
@@ -164,16 +163,16 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
                     await task
                 assert denied.value.code == CanvasErrorCode.FORBIDDEN.code
                 task = None
-            assert (await likes.get(None, cid)).count == 0
+            assert (await likes.get_like(None, cid)).count == 0
             async with test_db() as db:
                 row = await db.get(Board, board.id)
                 row.status = "active"
                 await db.commit()
-            await likes.set(reader.id, cid, liked=True)
+            await likes.set_like(reader.id, cid, liked=True)
             async with test_db() as db:
                 await db.execute(delete(User).where(User.id == reader.id))
                 await db.commit()
-            assert (await likes.get(None, cid)).count == 0
+            assert (await likes.get_like(None, cid)).count == 0
             await migration("0030_board_media", downgrade=True)
             await migration("0031_canvas_likes")
             assert await canvases.get(None, cid) == before

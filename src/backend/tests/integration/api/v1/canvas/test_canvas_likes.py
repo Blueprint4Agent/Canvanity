@@ -4,7 +4,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +37,39 @@ def rows(r):
             ]
 
     return r.client.portal.call(read)
+
+
+@pytest.mark.parametrize(
+    "suffix,payload,status", [("/like", None, 200), ("/comments", {"body": "권한 조회"}, 201)]
+)
+def test_publication_actions_read_each_policy_table_once(draft, suffix, payload, status):
+    r = draft
+    assert publish(r).status_code == 200
+
+    async def engine():
+        async with get_db() as db:
+            return db.bind
+
+    sync_engine = r.client.portal.call(engine).sync_engine
+    statements = []
+
+    def observed(connection, cursor, statement, parameters, context, many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement.lower())
+
+    event.listen(sync_engine, "before_cursor_execute", observed)
+    try:
+        response = r.client.request(
+            "PUT" if suffix == "/like" else "POST",
+            r.canvas_path + suffix,
+            headers=r.headers["member"],
+            json=payload,
+        )
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", observed)
+    assert response.status_code == status, response.text
+    for table in ("board_member_grades", "board_policies", "shelf_policies"):
+        assert sum(f"from {table}" in statement for statement in statements) == 1, statements
 
 
 def test_idempotence_individual_state_and_unchanged_content_clocks(draft):

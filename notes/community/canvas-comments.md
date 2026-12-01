@@ -14,6 +14,8 @@ GET은 optional Bearer, 변경은 세션 전용이며 모든 응답은 private,n
 
 ## 현재 권한·경쟁·삭제
 
+공통 Access가 계산한 현재 액션 권한을 같은 트랜잭션 안에서 재사용한다. cursor의 공통 codec은 `app/utils/cursor.py`, 댓글별 사용자/상태·권한·CAS는 댓글 서비스가 소유한다. [서비스 경계](service-boundaries.md)를 따른다.
+
 작성자도 미게시 초안에 댓글을 달거나 읽을 수 없다. 공개본/현재 visibility와 현재 Board/회원/읽기/Shelf 정책을 매 요청 확인한다. 차단·정지·게시 취소·휴지통 뒤에는 댓글도 같은404 경계다. 전역 앱 관리자 역할을 Board 운영 권한으로 사용하지 않는다.
 
 Board→User→Canvas 잠금과 공용 Access/Permission을 재사용한다. 댓글 revision은 Canvas clocks와 독립이다. 변경은 권한 확인 후 CAS를 검사하며 stale/포화 revision은409, 같은 body/status는 no-op다. SQL/commit 실패는 저장소가503으로 변환한다. cursor는 버전·Canvas·사용자·목록 상태에 결합하고 매 페이지 현재 권한을 다시 적용한다. 페이지 크기는 바꿀 수 있고 삭제 tombstone의 정렬 좌표는 보존한다.

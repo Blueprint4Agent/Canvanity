@@ -19,9 +19,9 @@ from app.models.board_media import (
     BoardMediaUpdateResponse,
 )
 from app.models.user import UserResponse
-from app.services.asset import MAX_IMAGE_BYTES
 from app.services.board_media import BoardMediaService
 from app.utils.form_fields import AuditReason, MultipartInt32
+from app.utils.image import MAX_IMAGE_BYTES
 
 MAX_BOARD_MEDIA_REQUEST_BYTES = MAX_IMAGE_BYTES + 64 * 1024
 

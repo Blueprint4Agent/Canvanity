@@ -170,6 +170,8 @@ Plaza /home, 내 프로필 홈 /my-canvas, Board 탐색 /board는 유지한다. 
 
 ## Canvas 좋아요 — #63
 
+[서비스 경계](service-boundaries.md)의 리팩토링 #71은 내부 소유권과 공통 처리를 정리하며 아래 HTTP/OpenAPI 계약은 유지한다.
+
 [좋아요 계약](canvas-likes.md)은 GET/PUT/DELETE /canvases/{canvas_id}/like와 현재 count/본인 liked를 제공한다. 게시본의 현재 읽기 정책을 공유하며 변경은 활성 세션과 Shelf react 정책을 요구한다. 중복 등록/취소는 멱등하고 본문/공개 revision은 바꾸지 않는다. 댓글·구독·통계·제품 UI는 후속이다.
 
 ## Canvas 댓글 — #64

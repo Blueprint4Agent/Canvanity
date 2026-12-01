@@ -1,4 +1,4 @@
-"""Draft ownership and metadata workflows; operational roles never grant draft access."""
+"""Canvas drafts, publication and likes under current ownership and access policy."""
 
 from uuid import UUID
 
@@ -14,6 +14,7 @@ from app.models.canvas import (
     CanvasDocumentResponse,
     CanvasDocumentSaveForm,
     CanvasDocumentSaveResponse,
+    CanvasLikeResponse,
     CanvasMetadata,
     CanvasPatchForm,
     CanvasPublication,
@@ -87,9 +88,8 @@ class CanvasService:
         self, user_id: int | None, canvas_id: UUID, *, view: str | None = None
     ) -> CanvasResponse | CanvasPublicationResponse:
         async with self.repository.transaction(write=False) as tx:
-            board, member, canvas, publication = await self.access.read_context(
-                tx, user_id, canvas_id, view=view
-            )
+            context = await self.access.read_context(tx, user_id, canvas_id, view=view)
+            canvas, publication = context.canvas, context.publication
             if publication is not None:
                 return CanvasPublicationResponse(
                     **CanvasPublicationInfo.model_validate(publication).model_dump(),
@@ -111,15 +111,14 @@ class CanvasService:
                         restore=False,
                     ),
                 )
-            return await self._response(tx, board, member, canvas)
+            return await self._response(tx, context.board, context.member, canvas)
 
     async def document(
         self, user_id: int | None, canvas_id: UUID, *, view: str | None = None
     ) -> CanvasDocumentResponse | CanvasPublicationDocumentResponse:
         async with self.repository.transaction(write=False) as tx:
-            _, _, canvas, publication = await self.access.read_context(
-                tx, user_id, canvas_id, view=view
-            )
+            context = await self.access.read_context(tx, user_id, canvas_id, view=view)
+            canvas, publication = context.canvas, context.publication
             if publication is not None:
                 return CanvasPublicationDocumentResponse(
                     **CanvasPublicationInfo.model_validate(publication).model_dump(),
@@ -132,6 +131,23 @@ class CanvasService:
             return CanvasDocumentResponse(
                 document=CanvasContent.model_validate(document.document), revision=document.revision
             )
+
+    async def get_like(self, user_id: int | None, canvas_id: UUID) -> CanvasLikeResponse:
+        async with self.repository.transaction(write=False) as tx:
+            await self.access.read_context(
+                tx, user_id, canvas_id, view="publication", metadata_only=True
+            )
+            return await tx.like_state(canvas_id, user_id)
+
+    async def set_like(self, user_id: int, canvas_id: UUID, *, liked: bool) -> CanvasLikeResponse:
+        async with self.repository.transaction() as tx:
+            context = await self.access.read_context(
+                tx, user_id, canvas_id, view="publication", write=True, metadata_only=True
+            )
+            if not context.actions["react"]:
+                raise CanvasException(CanvasErrorCode.FORBIDDEN)
+            await tx.set_like(canvas_id, user_id, liked=liked)
+            return await tx.like_state(canvas_id, user_id)
 
     @staticmethod
     async def _publication_result(
