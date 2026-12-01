@@ -20,8 +20,8 @@ from app.models.canvas import Canvas, CanvasRepository
 from app.models.canvas_comment import CommentCreateForm, CommentRepository
 from app.models.canvas_stats import CanvasStatsRepository, CanvasView
 from app.models.user import User
+from app.services.canvas import CanvasService
 from app.services.canvas_comment import CanvasCommentService
-from app.services.canvas_like import CanvasLikeService
 from app.services.canvas_stats import CanvasStatsService, cleanup_canvas_views
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
 
@@ -76,7 +76,7 @@ def test_postgres_stats_daily_race_window_current_access_and_cascades(monkeypatc
             await migrate("0034_canvas_views")
             service = CanvasStatsService(r.canvas.access, CanvasStatsRepository())
             assert (await service.get(None, cid)).activity_score == 0
-            await CanvasLikeService(r.canvas.access, CanvasRepository()).set(
+            await CanvasService(r.canvas.access, CanvasRepository()).set_like(
                 r.writer.id, cid, liked=True
             )
             await CanvasCommentService(r.canvas.access, CommentRepository()).create(

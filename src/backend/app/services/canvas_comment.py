@@ -1,9 +1,7 @@
 """Current publication policy and author/moderator comment use cases."""
 
-import base64
 import binascii
 import json
-import re
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -23,7 +21,7 @@ from app.models.canvas_comment import (
     CommentRevisionForm,
 )
 from app.services.canvas_access import CanvasAccessService
-from app.services.canvas_feed import unique_json_object
+from app.utils.cursor import decode_cursor, encode_cursor
 
 
 class CanvasCommentService:
@@ -33,14 +31,11 @@ class CanvasCommentService:
         self.access, self.repository = access, repository
 
     async def _context(self, tx, user_id, canvas_id, *, write=False):
-        board, member, canvas, _ = await self.access.read_context(
+        context = await self.access.read_context(
             tx, user_id, canvas_id, view="publication", write=write, metadata_only=True
         )
-        grades = {grade.id: grade for grade in await tx.board.grades(board.id)}
-        policies, overrides = await tx.board.policy_rows(board.id)
-        can_create = self.access.permissions.shelf_capabilities(
-            board, member, canvas.shelf_id, grades, policies, overrides
-        )["create_comment"]
+        board, member = context.board, context.member
+        can_create = context.actions["create_comment"]
         staff = (
             member is not None and member.status == "active" and member.role in BOARD_STAFF_ROLES
         )
@@ -71,12 +66,7 @@ class CanvasCommentService:
         if value is None:
             return None
         try:
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-                raise ValueError("Invalid cursor.")
-            raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
-            if base64.urlsafe_b64encode(raw).decode().rstrip("=") != value:
-                raise ValueError("Non-canonical cursor.")
-            data = json.loads(raw, object_pairs_hook=unique_json_object)
+            data = json.loads(decode_cursor(value))
             if (
                 not isinstance(data, dict)
                 or set(data) != {"v", "context", "at", "id"}
@@ -109,11 +99,7 @@ class CanvasCommentService:
                     "at": as_utc(last.created_at).astimezone(UTC).isoformat(),
                     "id": str(last.id),
                 }
-                cursor = (
-                    base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode())
-                    .decode()
-                    .rstrip("=")
-                )
+                cursor = encode_cursor(payload)
             return CommentPage(
                 items=[
                     self._response(

@@ -1,5 +1,6 @@
 """Shared current author/Board policy and lock ordering for Canvas resources."""
 
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -8,7 +9,7 @@ from fastapi import Depends
 from app.core.error.auth_exception import AuthErrorCode, AuthException
 from app.core.error.board_exception import BoardErrorCode, BoardException
 from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.board import Board, BoardMember, Shelf
+from app.models.board import Board, BoardAction, BoardMember, Shelf
 from app.models.canvas import (
     CANVAS_TRASH_RETENTION_DAYS,
     Canvas,
@@ -19,6 +20,17 @@ from app.models.canvas import (
     utc_now,
 )
 from app.services.board_permission import BoardPermissionService
+
+
+@dataclass(frozen=True)
+class CanvasReadContext:
+    """Current read result; publication actions belong to this transaction only."""
+
+    board: Board
+    member: BoardMember | None
+    canvas: Canvas
+    publication: CanvasPublication | None
+    actions: dict[BoardAction, bool] = field(default_factory=dict)
 
 
 class CanvasAccessService:
@@ -123,7 +135,7 @@ class CanvasAccessService:
         view: str | None = None,
         write: bool = False,
         metadata_only: bool = False,
-    ) -> tuple[Board, BoardMember | None, Canvas, CanvasPublication | None]:
+    ) -> CanvasReadContext:
         """Coherent current policy plus an explicit owner draft or published snapshot."""
         board_id = await tx.board_id(canvas_id)
         if board_id is None:
@@ -138,7 +150,7 @@ class CanvasAccessService:
         if view == "draft" or (view is None and own):
             if not own or member is None or member.status != "active":
                 raise CanvasException(CanvasErrorCode.NOT_FOUND)
-            return board, member, canvas, None
+            return CanvasReadContext(board, member, canvas, None)
         publication = (
             await tx.publication(canvas.id, metadata_only=True)
             if metadata_only
@@ -152,11 +164,12 @@ class CanvasAccessService:
             raise CanvasException(CanvasErrorCode.NOT_FOUND)
         grades = {grade.id: grade for grade in await tx.board.grades(board.id)}
         policies, overrides = await tx.board.policy_rows(board.id)
-        if not self.permissions.shelf_capabilities(
+        actions = self.permissions.shelf_capabilities(
             board, member, canvas.shelf_id, grades, policies, overrides
-        )["read_canvas"]:
+        )
+        if not actions["read_canvas"]:
             raise CanvasException(CanvasErrorCode.NOT_FOUND)
-        return board, member, canvas, publication
+        return CanvasReadContext(board, member, canvas, publication, actions)
 
     async def can_write(
         self, tx: CanvasTransaction, board: Board, member: BoardMember, shelf_id: UUID

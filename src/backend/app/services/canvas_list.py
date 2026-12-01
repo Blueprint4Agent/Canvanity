@@ -1,10 +1,8 @@
 """Current owner list policy, shared draft capabilities and strict bound cursors."""
 
-import base64
 import binascii
 import hashlib
 import json
-import re
 from datetime import datetime
 from uuid import UUID
 
@@ -22,7 +20,7 @@ from app.models.canvas_list import (
     CanvasListResponse,
 )
 from app.services.canvas_access import CanvasAccessService
-from app.services.canvas_feed import unique_json_object
+from app.utils.cursor import decode_cursor, encode_cursor
 
 
 class CanvasListService:
@@ -46,12 +44,7 @@ class CanvasListService:
         if cursor is None:
             return None
         try:
-            if len(cursor) > 2048 or not re.fullmatch(r"[A-Za-z0-9_-]+", cursor):
-                raise ValueError("Invalid cursor encoding.")
-            raw = base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
-            if base64.urlsafe_b64encode(raw).decode().rstrip("=") != cursor:
-                raise ValueError("Non-canonical cursor encoding.")
-            json.loads(raw, object_pairs_hook=unique_json_object)
+            raw = decode_cursor(cursor)
             payload = CanvasListCursor.model_validate_json(raw)
             if payload.user_id != user_id or payload.filter_hash != filter_hash:
                 raise ValueError("Cursor user or filters changed.")
@@ -126,9 +119,5 @@ class CanvasListService:
                 "last_modified_at": last.last_modified_at.isoformat(),
                 "canvas_id": str(last.canvas.id),
             }
-            cursor = (
-                base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode())
-                .decode()
-                .rstrip("=")
-            )
+            cursor = encode_cursor(payload)
         return CanvasListResponse(items=items, as_of=as_of, next_cursor=cursor)

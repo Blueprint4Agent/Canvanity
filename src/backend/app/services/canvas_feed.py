@@ -1,10 +1,8 @@
 """Feed orchestration and strict scope/filter-bound cursor transport."""
 
-import base64
 import binascii
 import hashlib
 import json
-import re
 from datetime import datetime
 from uuid import UUID
 
@@ -19,15 +17,7 @@ from app.models.canvas_feed import (
     CanvasFeedRepository,
     CanvasFeedResponse,
 )
-
-
-def unique_json_object(pairs: list[tuple[str, object]]) -> dict:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("Duplicate cursor key.")
-        result[key] = value
-    return result
+from app.utils.cursor import decode_cursor, encode_cursor
 
 
 class CanvasFeedService:
@@ -46,12 +36,7 @@ class CanvasFeedService:
         if cursor is None:
             return None
         try:
-            if len(cursor) > 2048 or not re.fullmatch(r"[A-Za-z0-9_-]+", cursor):
-                raise ValueError("Invalid cursor encoding.")
-            raw = base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
-            if base64.urlsafe_b64encode(raw).decode().rstrip("=") != cursor:
-                raise ValueError("Non-canonical cursor encoding.")
-            json.loads(raw, object_pairs_hook=unique_json_object)
+            raw = decode_cursor(cursor)
             payload = CanvasFeedCursor.model_validate_json(raw)
             if payload.scope != scope or payload.filter_hash != filter_hash:
                 raise ValueError("Cursor scope or filters changed.")
@@ -90,9 +75,5 @@ class CanvasFeedService:
                 "published_at": last.published_at.isoformat(),
                 "canvas_id": str(last.canvas.id),
             }
-            cursor = (
-                base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode())
-                .decode()
-                .rstrip("=")
-            )
+            cursor = encode_cursor(payload)
         return CanvasFeedResponse(items=items, next_cursor=cursor)
