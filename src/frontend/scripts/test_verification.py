@@ -149,12 +149,9 @@ class VerificationTests(unittest.TestCase):
 
     def test_manual_ci_retains_verification_jobs(self):
         # Manual workflows retain full verification without automatic events.
-        repo = Path(v.__file__).resolve().parent.parent
+        repo = Path(__file__).resolve().parents[3]
         workflow = repo / ".github/workflows/build.yml"
         names = ["Frontend checks", "Backend checks"]
-        if not workflow.exists():
-            workflow = repo / ".github/workflows/check.yml"
-            names = ["Frontend checks"]
         text = workflow.read_text()
         for name in names:
             self.assertIn(f"name: {name}", text)

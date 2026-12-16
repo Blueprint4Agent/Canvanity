@@ -102,7 +102,7 @@ frontend-desktop-dev: ## Run the frontend in the Tauri desktop shell
 	cd $(FRONTEND_DIR) && $(NPM) run tauri:dev
 
 .PHONY: frontend-build
-frontend-build: project-brand ## Build only 통합 프런트엔드 dist artifacts
+frontend-build: project-brand ## 통합 프런트엔드 dist 빌드
 	cd $(FRONTEND_DIR) && $(NPM) run build
 
 .PHONY: frontend-desktop-build
@@ -110,17 +110,17 @@ frontend-desktop-build: ## Build the Tauri desktop application
 	cd $(FRONTEND_DIR) && $(NPM) run tauri -- build
 
 .PHONY: frontend-build-sync
-frontend-build-sync: ## Regenerate local pinned types, then build 통합 프런트엔드 dist
+frontend-build-sync: ## 로컬 계약으로 타입을 갱신하고 프런트엔드 dist 빌드
 	cd $(FRONTEND_DIR) && $(NPM) run build:sync
 
 .PHONY: contract-export contract-check frontend-api-generate frontend-typecheck
 contract-export: ## Export the OpenAPI baseline without running a server
-	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../../contracts/openapi.json
+	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../contracts/openapi.json
 
 contract-check: frontend-contract-check ## Check backend export and pinned frontend baseline
-	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../../contracts/openapi.json --check
+	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../contracts/openapi.json --check
 
-frontend-api-generate: ## Generate types from 통합 프런트엔드 own pinned baseline
+frontend-api-generate: ## 프런트엔드에 고정된 계약으로 타입 생성
 	cd $(FRONTEND_DIR) && $(NPM) run generate:api:contract
 
 frontend-typecheck: ## Check frontend TypeScript without building static artifacts
@@ -319,6 +319,5 @@ base-path-deployment-test: ## Verify two isolated monolithic apps behind real Ng
 verification-harness-test: ## Verify classifier, scheduler, receipts and Git governance in isolation
 	python3 -m unittest discover -s scripts -p 'test_verification*.py'
 	python3 -m unittest discover -s scripts -p 'test_git_hooks.py'
-	python3 -m unittest discover -s scripts -p '*_governance.py'
 deployment-check: env-contract-check project-init-check project-init-test ## Test deployment orchestration with fake Docker; no deployment
 	cd $(BACKEND_DIR) && TRACING_ENABLED=false $(UV) run python -m pytest tests/unit/core/test_deployment_flow.py tests/unit/core/test_docker_mail.py

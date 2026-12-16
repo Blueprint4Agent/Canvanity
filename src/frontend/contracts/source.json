@@ -1,6 +1,6 @@
 {
     "repository": "https://github.com/Blueprint4Agent/Canvanity",
-    "path": "contracts/openapi.json",
+    "path": "src/contracts/openapi.json",
     "apiVersion": "0.1.0",
     "ref": "same-commit",
     "note": "단일 저장소에서 제공자 계약과 소비자 계약·생성 타입을 같은 커밋에 동기화한다. B4FastAPI 원본의 고정 커밋을 현재 제품 계약 출처로 사용하지 않는다."

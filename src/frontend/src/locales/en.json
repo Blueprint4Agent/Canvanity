@@ -1125,7 +1125,7 @@
             "workflow": {
                 "prepare": {
                     "title": "Set up your workspace",
-                    "description": "Clone the repository with its frontend submodule. Follow the guide to initialize configuration and run FastAPI and React locally."
+                    "description": "Clone the repository, which includes the frontend. Follow the guide to initialize configuration and run FastAPI and React locally."
                 },
                 "build": {
                     "title": "Build your features",
@@ -1299,7 +1299,7 @@
         "title": "Blueprint4Agent — FastAPI + React starter",
         "description": "Build with Blueprint4FastAPI: an open-source FastAPI and React starter with authentication, typed API contracts and a repeatable workflow for agents and developers.",
         "heading": "A shared starting point for your next service.",
-        "identity": "Blueprint4Agent (B4A) is the project umbrella. Blueprint4FastAPI (B4FastAPI) combines the FastAPI backend with the independently versioned B4React frontend.",
+        "identity": "Canvanity brings the B4FastAPI backend and the B4React frontend together in one repository.",
         "about": "About B4A",
         "nav": "Project navigation",
         "app": "Open application",
@@ -1312,7 +1312,7 @@
         "frontend": "Terminal 2 · frontend",
         "open": "Open http://localhost:5173. Local defaults use SQLite and in-memory Redis. Docker is needed for container deployment.",
         "workflow": "A workflow for agents and developers",
-        "workflowBody": "Start with the repository guides, write a worklog, implement against the typed API contract, and run the change-scoped Make checks. Frontend changes are reviewed in B4React before the backend repository updates its pinned version.",
+        "workflowBody": "Read the repository guides, update the implementation and typed API contract together, then run the checks selected at the repository root. Include UI comparisons and performance evidence in the PR description or commit message.",
         "boundaries": "What you configure",
         "boundariesBody": "Email, OAuth and Stripe require your provider credentials. Before operating a service, validate secrets, domain TLS, enabled callbacks, database backups and recovery in your target environment. GitHub workflows are manually triggered. The template is not a deployment certification or security audit.",
         "preview": "Actual interface preview",
@@ -1442,23 +1442,23 @@
             "boundary": "Execution boundary and stopping point",
             "analysis": {
                 "title": "Inspect the project",
-                "body": "Read AGENTS.md first, then applicable BACKEND.md / FRONTEND.md and TEST.md when changing tests. Inspect the working tree, base commits, remotes and frontend submodule; preserve unrelated edits. Record discrepancies between docs and implementation. Identify reusable auth, permissions, errors, UI and configuration. Classify reuse, extension and new work. Inspect the current workspace for unspecified targets; do not assume the original Blueprint repositories are the service’s write targets. Clarify missing critical decisions and record justified assumptions for minor details."
+                "body": "Read AGENTS.md first, then applicable BACKEND.md / FRONTEND.md and TEST.md when changing tests. Inspect the working tree, base commits, remotes and frontend directory. Preserve unrelated edits. Record discrepancies between docs and implementation. Identify reusable auth, permissions, errors, UI and configuration. Classify reuse, extension and new work. Inspect the current workspace for unspecified targets; do not assume the original Blueprint repositories are the service’s write targets. Clarify missing critical decisions and record justified assumptions for minor details."
             },
             "design": {
                 "title": "Design and plan",
-                "body": "Map each acceptance criterion to screens, API, authorization, data and verification. Record applicable request, domain-event, background-task, API-state, realtime, desktop-recovery and UI-composition loops, including reasons for non-applicability. Create named task branches and write design, impact and verification plans in worklogs before implementation. For a new service, inspect PROJECT_SETUP.md and project-plan/init/check before applying identity and branding in the intended copy."
+                "body": "Map each acceptance criterion to screens, API, authorization, data and verification. Record applicable request, domain-event, background-task, API-state, realtime, desktop-recovery and UI-composition loops, including reasons for non-applicability. Create a task branch and plan the design, impact and verification before implementation. For a new service, inspect notes/project-setup.md and project-plan/init/check before applying identity and branding in the intended copy."
             },
             "implementation": {
                 "title": "Implement",
-                "body": "Follow existing Router → Service → Model/DB layering and domain errors. Add migrations for model changes. Keep generated types → API/Error → Hook → Page ownership on the frontend. Reuse the existing page family, shared controls and tokens; handle mobile, keyboard, dark mode and loading/empty/error states. Connect real behavior one user journey at a time. Implement only the requested scope without weakening rules to pass checks. Synchronize related English and Korean documentation."
+                "body": "Follow existing Router → UseCase → Module → Infrastructure layering and domain errors. Add migrations for model changes. Keep generated types → API/Error → Hook → Page ownership on the frontend. Reuse the existing page family, shared controls and tokens; handle mobile, keyboard, dark mode and loading/empty/error states. Connect real behavior one user journey at a time. Implement only the requested scope without weakening rules to pass checks. Synchronize related English and Korean documentation."
             },
             "verification": {
                 "title": "Verify and repair",
-                "body": "Check every acceptance criterion and run make verify-plan → make verify in each repository. Set an appropriate VERIFY_BASE for the full branch. Do not downgrade the classifier’s scope. Fix failures and rerun affected checks; reuse only matching successful evidence under harness policy. Compare UI with an existing peer at mobile/desktop sizes and light/dark themes. Never report unexecuted checks or unavailable external integrations as passed."
+                "body": "Check every acceptance criterion and run make verify-plan → make verify at the repository root. Set an appropriate VERIFY_BASE for the full branch. Do not downgrade the classifier’s scope. Fix failures and rerun affected checks; reuse only matching successful evidence under harness policy. Compare UI with an existing peer at mobile/desktop sizes and light/dark themes. Never report unexecuted checks or unavailable external integrations as passed."
             },
             "integration": {
-                "title": "Integrate contracts and repositories",
-                "body": "Export provider contracts and explicitly adopt them in the child repository before generating types. Keep child builds independent of parent files. Update the parent gitlink only after the child PR merges, then verify parent contracts and packaging. If the stopping point is before merge, record dependent PRs and pending integration rather than merging without authorization. Maintain matching worklogs per commit, follow Git governance and check actual PR metadata. When merge is in scope, use and confirm merge commits."
+                "title": "Integrate API contracts and types",
+                "body": "Export the OpenAPI contract, synchronize the frontend copy and regenerate types. Verify both contracts and packaging on the same branch. Include UI comparisons, state ownership, memoization decisions and performance evidence in the PR description or commit message when relevant. Validate actual PR metadata. Only merge when authorized and confirm the merge commit."
             },
             "report": {
                 "title": "Report and resume",
@@ -1466,12 +1466,12 @@
             },
             "endpoints": {
                 "local": "Complete implementation, documentation and local verification. Do not push, create PRs, merge or deploy.",
-                "pr": "Complete implementation, verification, commits, push and reviewable PRs. Record child/parent dependencies; do not merge or deploy.",
-                "merge": "Implement, verify, validate PR metadata and merge child before parent while respecting protection rules. Do not deploy.",
-                "deploy": "After implementation, verification and child/parent PR merges, deploy to the specified environment. Image build or push alone is not completion: verify server application, readiness and the real user journey. Report missing target, access or secret configuration before deployment."
+                "pr": "Complete implementation, verification, commits, push and a reviewable PR. Please do not merge or deploy.",
+                "merge": "Implement, verify, validate PR metadata and merge the PR in accordance with branch protection rules. Do not deploy.",
+                "deploy": "After implementation, verification and PR merge, deploy to the specified environment. Image build or push alone is not completion: verify server application, readiness and the real user journey. Report missing target, access or secret configuration before deployment."
             },
             "scopes": {
-                "backend": "Backend: follow Router → Service → Model/DB, domain errors, server authorization and data consistency.",
+                "backend": "Backend: follow Router → UseCase → Module → Infrastructure, domain errors, server authorization and data consistency.",
                 "frontend": "Frontend: preserve generated types → API/Error → Hook → Page ownership, loading/empty/error states and recovery.",
                 "ui": "UI design: reuse existing page families, shared controls and tokens. Verify mobile, dark mode, keyboard, focus and reduced motion. When UI is the only selected area, do not change APIs, business logic, persistence or authorization policy.",
                 "api": "API: define request, response, error and authentication contracts; synchronize OpenAPI and generated types. Record provider/consumer dependencies.",

@@ -1,6 +1,6 @@
 # 프론트엔드 테스트 엔지니어링 가이드
 
-이 문서는 B4React 저장소의 테스트 아키텍처와 실행 규칙을 정의합니다.
+이 문서는 Canvanity 프런트엔드의 테스트 아키텍처와 실행 규칙을 정의합니다.
 
 ## 0) 범위와 우선순위
 
@@ -254,7 +254,7 @@ npm run build
 
 ## 독립 빌드 규칙
 
-`npm run build`, `build:web`, `build:desktop`은 모두 자체 `dist/`만 생성합니다. 부모 저장소로 파일을 복사하지 않습니다. API 타입 생성과 `build:sync`, `build:strict`는 로컬 계약을 사용합니다. 백엔드 패키징은 소비 저장소의 책임입니다.
+`npm run build`, `build:web`, `build:desktop`은 모두 자체 `dist/`만 생성합니다. 저장소 루트로 파일을 복사하지 않습니다. API 타입 생성과 `build:sync`, `build:strict`는 로컬 계약을 사용합니다. 백엔드 패키징은 소비 저장소의 책임입니다.
 
 ## 사이드바 레이아웃 회귀 검증
 
@@ -293,11 +293,11 @@ API 키 브라우저 검증은 실제 형태의 목록 메타데이터·상태, 
 
 캡슐 hover 전후의 DOMRect 높이는 이동 transform의 소수점 오차를 고려해 소수점 3자리로 비교합니다. 실제 픽셀 단위 크기 변화는 계속 실패하며 색상·테마·대비 기준에는 이 허용 범위를 적용하지 않습니다.
 
-React 성능 검사는 `make react-performance-check` / `make check`에서 정적 규칙·작업 기록 정책의 통과/실패 fixture를 실행합니다. AdminPage 테스트는 검색 초안 입력 중 날짜 포맷 횟수를 확인하고 데이터·언어·로딩·오류 변경의 정상 갱신도 검증합니다. `make test-routes`는 프로덕션 청크의 지연 로딩·셸 유지·새로고침·홈 복구를 확인하며 로컬 전체 검증에서도 Chromium으로 실행합니다. 근거와 한계는 [성능 결정](notes/react-performance.md)을 참고하세요.
+React 성능 검사는 `make react-performance-check` / `make check`에서 정적 규칙의 통과/실패 fixture를 실행합니다. AdminPage 테스트는 검색 초안 입력 중 날짜 포맷 횟수를 확인하고 데이터·언어·로딩·오류 변경의 정상 갱신도 검증합니다. `make test-routes`는 프로덕션 청크의 지연 로딩·셸 유지·새로고침·홈 복구를 확인하며 로컬 전체 검증에서도 Chromium으로 실행합니다. 근거와 한계는 [성능 결정](notes/react-performance.md)을 참고하세요.
 
 ## 프로젝트 브랜드 검증
 
-`make project-config-check`는 공개 설정, HTML 이스케이프와 Tauri 설정 병합을 확인합니다. `make test-routes`는 프로덕션 빌드의 영어/한국어 제목, 브랜드 문구, 로고와 파비콘도 검증하며 `project.local.json`이 있으면 해당 값을 사용합니다. 부모 저장소 없이 기본/사용자 지정 설정을 모두 검증합니다.
+`make project-config-check`는 공개 설정, HTML 이스케이프와 Tauri 설정 병합을 확인합니다. `make test-routes`는 프로덕션 빌드의 영어/한국어 제목, 브랜드 문구, 로고와 파비콘도 검증하며 `project.local.json`이 있으면 해당 값을 사용합니다. 프런트엔드 디렉터리에서 기본 설정과 사용자 지정 설정을 모두 검증합니다.
 
 `make style-studio-check`는 임시 파일에서 읽기/적용·백업·해시·입력/접근 검증을 확인합니다.
 `make test-style-studio`는 모바일/데스크톱의 초안·취소·테마 분리·적용/충돌을 검증합니다.
