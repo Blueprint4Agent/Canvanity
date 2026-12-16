@@ -51,6 +51,8 @@ flowchart LR
 
 ### 유스케이스와 모듈
 
+커뮤니티 유스케이스는 기능별 패키지 안에 작업당 한 파일을 둡니다. 예를 들어 [보드 개설](app/usecases/board/create_board.py)은 `Input`, `Output`, `CreateBoard`를 함께 정의합니다. 라우터는 `Input as CreateBoardInput`처럼 별칭으로 입력을 구분합니다. 워커 전용 작업은 [community_cleanup](app/usecases/community_cleanup/)에서 관리합니다.
+
 - 유스케이스는 입력과 출력을 선언하고 생성자로 필요한 모듈의 공개 계약을 받습니다. [회원가입](app/usecases/registration/register_user.py)은 계정·비밀번호·로그인 식별자·알림을 같은 업무 단위로 조합합니다. 입력 형식은 HTTP에서 확인하고, 닉네임이나 비밀번호와 같은 도메인 값의 규칙은 모듈을 직접 호출해도 적용합니다.
 - `auth/`, `user/`, `billing/`, `admin/`, `notification/`, `community/` 아래 각 하위 모듈이 기능을 소유합니다. `api_key/`, `inquiry/`도 각각 독립 모듈입니다. 모듈은 같은 그룹의 형제를 포함한 다른 모듈의 공개 인터페이스나 구현체를 가져오지 않습니다. 조합은 유스케이스에서 처리합니다. 그룹의 `common/`에는 하위 모듈에 의존하지 않는 공통 요소를 둡니다.
 - `interface.py`는 외부에서 호출할 연산을 선언합니다. `module.py`, `domain/`, `repository.py`, `infrastructure/`는 구현과 정책, 저장소 계약, 어댑터를 필요에 따라 나눕니다. 커뮤니티는 공유 트랜잭션과 ORM을 다루는 구현을 [커뮤니티 구조](../../notes/architecture.md)에 따라 배치합니다. 패키지 초기화 파일은 비워 둡니다.

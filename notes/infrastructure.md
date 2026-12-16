@@ -385,7 +385,7 @@ DB 변경을 되돌리지 않습니다. 탈퇴 트랜잭션이 마지막 사진 
 ### 보드와 캔버스 이미지 정리
 
 [보드 대표 이미지와 커버](boards.md), [캔버스 이미지](canvases.md)는 각각 별도 소유 기록과 키 공간을 사용합니다.
-삭제 예약은 부모가 사라져도 유지됩니다. [정리 유스케이스](../src/backend/app/usecases/community/cleanup.py)는
+삭제 예약은 부모가 사라져도 유지됩니다. [정리 유스케이스](../src/backend/app/usecases/community_cleanup/cleanup_assets.py)는
 저장 위치 지문과 실제 위치, 키, 소속을 대조합니다. 불일치는 `blocked`로 남기고, 양쪽 등록부와 프로필에서
 아직 참조하는 파일은 `protected`로 보존합니다.
 

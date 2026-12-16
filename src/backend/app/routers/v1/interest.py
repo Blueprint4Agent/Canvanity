@@ -10,16 +10,13 @@ from app.common.community.interest import (
 from app.http.dependencies.authentication import AdminUser
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.usecases.community.interest import (
-    CatalogInterests,
-    CatalogInterestsInput,
-    CreateInterest,
-    CreateInterestInput,
+from app.usecases.interest.catalog_interests import CatalogInterests, Input as CatalogInterestsInput
+from app.usecases.interest.create_interest import CreateInterest, Input as CreateInterestInput
+from app.usecases.interest.list_admin_interests import (
+    Input as ListAdminInterestsInput,
     ListAdminInterests,
-    ListAdminInterestsInput,
-    UpdateInterest,
-    UpdateInterestInput,
 )
+from app.usecases.interest.update_interest import Input as UpdateInterestInput, UpdateInterest
 
 router = APIRouter()
 

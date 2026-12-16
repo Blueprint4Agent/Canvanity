@@ -9,14 +9,9 @@ from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.dependencies.uploads import upload_chunks
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.usecases.community.asset import (
-    DeleteAsset,
-    DeleteAssetInput,
-    ReadAsset,
-    ReadAssetInput,
-    UploadAsset,
-    UploadAssetInput,
-)
+from app.usecases.asset.delete_asset import DeleteAsset, Input as DeleteAssetInput
+from app.usecases.asset.read_asset import Input as ReadAssetInput, ReadAsset
+from app.usecases.asset.upload_asset import Input as UploadAssetInput, UploadAsset
 
 router = APIRouter()
 COMMON = (

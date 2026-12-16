@@ -28,14 +28,19 @@ class GenericSchemaBoundaryTests(unittest.TestCase):
     def test_community_routes_and_modules_respect_workflow_boundaries(self):
         allowed = checker.modular_import_allowed
         route = "app.routers.v1.canvas"
-        operation = "app.usecases.community.canvas.CreateCanvas"
+        operation = "app.usecases.canvas.create_canvas.CreateCanvas"
         self.assertTrue(allowed(route, operation))
+        self.assertTrue(allowed(route, "app.usecases.canvas.create_canvas.Input"))
+        self.assertFalse(allowed(route, "app.usecases.canvas.CreateCanvas"))
+        self.assertFalse(allowed(route, "app.usecases.community_cleanup.prune_canvas_views.PruneCanvasViews"))
+        self.assertTrue(allowed("app.usecases.canvas.create_canvas", "app.common.community.canvas.CanvasCreateForm"))
+        self.assertFalse(allowed("app.usecases.sign_in.login", "app.common.community.canvas.CanvasCreateForm"))
         self.assertTrue(allowed(route, "app.http.dependencies.authentication.OptionalTokenUser"))
         self.assertFalse(allowed("app.routers.v1.board", operation))
         self.assertFalse(allowed(route, "app.modules.community.canvas.interface.CanvasModule"))
         self.assertFalse(allowed(route, "app.modules.community.common.infrastructure.canvas.Canvas"))
-        self.assertTrue(allowed("app.usecases.community.canvas", "app.modules.community.canvas.interface.CanvasModule"))
-        self.assertFalse(allowed("app.usecases.community.canvas", "app.modules.community.common.repository.CanvasRepository"))
+        self.assertTrue(allowed("app.usecases.canvas.create_canvas", "app.modules.community.canvas.interface.CanvasModule"))
+        self.assertFalse(allowed("app.usecases.canvas.create_canvas", "app.modules.community.common.repository.CanvasRepository"))
         adapter = "app.modules.community.canvas.infrastructure.canvas"
         self.assertTrue(allowed(adapter, "app.modules.community.common.repository.CanvasRepository"))
         self.assertFalse(allowed(adapter, "app.modules.community.board.interface.BoardModule"))

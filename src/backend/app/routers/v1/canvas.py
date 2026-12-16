@@ -36,46 +36,40 @@ from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.dependencies.uploads import CanvasDocumentRoute
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.usecases.community.canvas import (
-    ChangeCanvas,
+from app.usecases.canvas.change_canvas import ChangeCanvas, Input as ChangeCanvasInput
+from app.usecases.canvas.change_canvas_comment import (
     ChangeCanvasComment,
-    ChangeCanvasCommentInput,
-    ChangeCanvasInput,
-    CreateCanvas,
-    CreateCanvasComment,
-    CreateCanvasCommentInput,
-    CreateCanvasInput,
-    GetCanvas,
-    GetCanvasComment,
-    GetCanvasCommentInput,
-    GetCanvasDocument,
-    GetCanvasDocumentInput,
-    GetCanvasInput,
-    GetCanvasLike,
-    GetCanvasLikeInput,
-    GetCanvasStats,
-    GetCanvasStatsInput,
-    ListCanvasComments,
-    ListCanvasCommentsInput,
-    ListCanvasFeed,
-    ListCanvasFeedInput,
-    ListMyCanvases,
-    ListMyCanvasesInput,
-    PublishCanvas,
-    PublishCanvasInput,
-    RecordCanvasView,
-    RecordCanvasViewInput,
-    RestoreCanvas,
-    RestoreCanvasInput,
-    SaveCanvasDocument,
-    SaveCanvasDocumentInput,
-    SetCanvasLike,
-    SetCanvasLikeInput,
-    TrashCanvas,
-    TrashCanvasInput,
-    UnpublishCanvas,
-    UnpublishCanvasInput,
+    Input as ChangeCanvasCommentInput,
 )
+from app.usecases.canvas.create_canvas import CreateCanvas, Input as CreateCanvasInput
+from app.usecases.canvas.create_canvas_comment import (
+    CreateCanvasComment,
+    Input as CreateCanvasCommentInput,
+)
+from app.usecases.canvas.get_canvas import GetCanvas, Input as GetCanvasInput
+from app.usecases.canvas.get_canvas_comment import GetCanvasComment, Input as GetCanvasCommentInput
+from app.usecases.canvas.get_canvas_document import (
+    GetCanvasDocument,
+    Input as GetCanvasDocumentInput,
+)
+from app.usecases.canvas.get_canvas_like import GetCanvasLike, Input as GetCanvasLikeInput
+from app.usecases.canvas.get_canvas_stats import GetCanvasStats, Input as GetCanvasStatsInput
+from app.usecases.canvas.list_canvas_comments import (
+    Input as ListCanvasCommentsInput,
+    ListCanvasComments,
+)
+from app.usecases.canvas.list_canvas_feed import Input as ListCanvasFeedInput, ListCanvasFeed
+from app.usecases.canvas.list_my_canvases import Input as ListMyCanvasesInput, ListMyCanvases
+from app.usecases.canvas.publish_canvas import Input as PublishCanvasInput, PublishCanvas
+from app.usecases.canvas.record_canvas_view import Input as RecordCanvasViewInput, RecordCanvasView
+from app.usecases.canvas.restore_canvas import Input as RestoreCanvasInput, RestoreCanvas
+from app.usecases.canvas.save_canvas_document import (
+    Input as SaveCanvasDocumentInput,
+    SaveCanvasDocument,
+)
+from app.usecases.canvas.set_canvas_like import Input as SetCanvasLikeInput, SetCanvasLike
+from app.usecases.canvas.trash_canvas import Input as TrashCanvasInput, TrashCanvas
+from app.usecases.canvas.unpublish_canvas import Input as UnpublishCanvasInput, UnpublishCanvas
 
 router = APIRouter()
 document_router = APIRouter(route_class=CanvasDocumentRoute)

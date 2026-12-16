@@ -69,8 +69,9 @@ ADAPTER_IMPORTS = {
 
 # URL organization and use-case ownership are independent.
 COMMUNITY_ROUTES = {"board", "board_media", "shelf", "canvas", "asset", "tag", "interest"}
+COMMUNITY_WORKFLOWS = COMMUNITY_ROUTES | {"community_cleanup"}
 ROUTE_WORKFLOWS = {
-    **dict.fromkeys(COMMUNITY_ROUTES, "community"),
+    **{route: route for route in COMMUNITY_ROUTES},
     "admin.demo": "admin",
     "admin.status": "admin",
     "api_keys": "developer_access",
@@ -167,7 +168,7 @@ def modular_import_allowed(module: str, target: str) -> bool:
         return (
             within(module, "app.common.community")
             or within(module, "app.modules.community")
-            or within(module, "app.usecases.community")
+            or (within(module, "app.usecases") and len(parts) == 4 and parts[2] in COMMUNITY_WORKFLOWS)
             or module == "app.http.dependencies.uploads"
             or module.removeprefix(V1) in COMMUNITY_ROUTES
         )
@@ -268,9 +269,7 @@ def modular_import_allowed(module: str, target: str) -> bool:
             return standard or within(target, "pydantic")
         if not workflow:
             return False
-        if workflow == "community":
-            if within(target, "app.usecases"):
-                return within(target, "app.usecases.community." + parts[-1]) and dependency[-1][:1].isupper()
+        if workflow in COMMUNITY_ROUTES:
             if target in {
                 f"{AUTH_DEPS}.OptionalTokenUser", f"{AUTH_DEPS}.SessionUser",
                 "app.http.dependencies.uploads.BoardLayoutRoute",

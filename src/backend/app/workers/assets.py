@@ -12,7 +12,7 @@ logger = get_logger(__name__)
 
 
 async def run_asset_cleanup(*, limit: int = 20, retry_id: UUID | None = None) -> dict:
-    from app.usecases.community.cleanup import cleanup_assets as drain
+    from app.usecases.community_cleanup.cleanup_assets import cleanup_assets as drain
 
     try:
         async with worker_storage():

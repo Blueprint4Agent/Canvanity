@@ -28,7 +28,7 @@ from app.modules.community.common.infrastructure.canvas_stats import (
     CanvasView,
 )
 from app.modules.user.common.infrastructure.schema import User
-from app.usecases.community.cleanup import PruneCanvasViews, cleanup_canvas_views
+from app.usecases.community_cleanup.prune_canvas_views import PruneCanvasViews, cleanup_canvas_views
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
 
 pytestmark = [

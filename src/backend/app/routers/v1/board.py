@@ -34,50 +34,36 @@ from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.dependencies.uploads import BoardLayoutRoute
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.usecases.community.board import (
-    ChangeGrade,
-    ChangeGradeInput,
-    CreateBoard,
-    CreateBoardInput,
-    CreateGrade,
-    CreateGradeInput,
-    DeleteEmptyBoard,
-    DeleteEmptyBoardInput,
-    DeleteGrade,
-    DeleteGradeInput,
-    GetBoardHome,
-    GetBoardHomeInput,
+from app.usecases.board.change_grade import ChangeGrade, Input as ChangeGradeInput
+from app.usecases.board.create_board import CreateBoard, Input as CreateBoardInput
+from app.usecases.board.create_grade import CreateGrade, Input as CreateGradeInput
+from app.usecases.board.delete_empty_board import DeleteEmptyBoard, Input as DeleteEmptyBoardInput
+from app.usecases.board.delete_grade import DeleteGrade, Input as DeleteGradeInput
+from app.usecases.board.get_board_home import GetBoardHome, Input as GetBoardHomeInput
+from app.usecases.board.get_board_subscription import (
     GetBoardSubscription,
-    GetBoardSubscriptionInput,
-    GetLayout,
-    GetLayoutInput,
-    Grades,
-    GradesInput,
-    InviteMember,
-    InviteMemberInput,
-    JoinBoard,
-    JoinBoardInput,
-    LeaveBoard,
-    LeaveBoardInput,
-    ListBoards,
-    ListBoardsInput,
-    MemberAudit,
-    MemberAuditInput,
-    Members,
-    MembersInput,
-    ReorderGrades,
-    ReorderGradesInput,
-    SaveLayout,
-    SaveLayoutInput,
-    SetBoardSubscription,
-    SetBoardSubscriptionInput,
-    TransferBoardOwnership,
-    TransferBoardOwnershipInput,
-    UpdateBoard,
-    UpdateBoardInput,
-    UpdateMember,
-    UpdateMemberInput,
+    Input as GetBoardSubscriptionInput,
 )
+from app.usecases.board.get_layout import GetLayout, Input as GetLayoutInput
+from app.usecases.board.grades import Grades, Input as GradesInput
+from app.usecases.board.invite_member import Input as InviteMemberInput, InviteMember
+from app.usecases.board.join_board import Input as JoinBoardInput, JoinBoard
+from app.usecases.board.leave_board import Input as LeaveBoardInput, LeaveBoard
+from app.usecases.board.list_boards import Input as ListBoardsInput, ListBoards
+from app.usecases.board.member_audit import Input as MemberAuditInput, MemberAudit
+from app.usecases.board.members import Input as MembersInput, Members
+from app.usecases.board.reorder_grades import Input as ReorderGradesInput, ReorderGrades
+from app.usecases.board.save_layout import Input as SaveLayoutInput, SaveLayout
+from app.usecases.board.set_board_subscription import (
+    Input as SetBoardSubscriptionInput,
+    SetBoardSubscription,
+)
+from app.usecases.board.transfer_board_ownership import (
+    Input as TransferBoardOwnershipInput,
+    TransferBoardOwnership,
+)
+from app.usecases.board.update_board import Input as UpdateBoardInput, UpdateBoard
+from app.usecases.board.update_member import Input as UpdateMemberInput, UpdateMember
 
 router = APIRouter()
 layout_router = APIRouter(route_class=BoardLayoutRoute)
