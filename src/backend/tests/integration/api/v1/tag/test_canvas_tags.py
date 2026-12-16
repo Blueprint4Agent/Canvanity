@@ -12,13 +12,18 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
-from app.common.community.errors import AuthErrorCode, AuthException, TagErrorCode, TagException
-from app.common.community.tag import TagCreateForm, TagSearchQuery
+from app.common.community_errors import AuthErrorCode, AuthException, TagErrorCode, TagException
+from app.common.domain.community.tag import TagCreateForm, TagSearchQuery
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.database.provider import get_db
-from app.modules.community.common.infrastructure.canvas import Canvas, CanvasDocument
-from app.modules.community.common.infrastructure.tag import CanvasTag, Tag, TagRepository
+from app.modules.community.common.infrastructure.schema import (
+    Canvas,
+    CanvasDocument,
+    CanvasTag,
+    Tag,
+)
+from app.modules.community.tag.infrastructure.repository import SqlTagRepository as TagRepository
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import images as images, upload

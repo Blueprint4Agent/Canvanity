@@ -3,13 +3,18 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
-from app.common.community.board import BoardGradePatchForm, BoardGradeResponse, BoardGradesResponse
-from app.common.community.errors import BoardErrorCode, BoardException
+from app.common.community_errors import BoardErrorCode, BoardException
+from app.common.domain.community.board import (
+    BoardGradeResponse,
+    BoardGradesResponse,
+)
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board.interface import BoardGradeModule
-from app.routers.v1.board import router
+from app.modules.community.board_grade.interface import BoardGradeModule
+from app.routers.common.board import BoardGradePatchForm
+from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
 BOARD = UUID("00000000-0000-0000-0000-000000000001")
@@ -22,7 +27,7 @@ GRADE_DATA = {"id": GRADE, "name": "뉴커머", "rank": 0, "is_default": True}
 def grade_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     app.dependency_overrides[get_current_token_user] = lambda: None
     module = mock_module(BoardGradeModule)
@@ -46,9 +51,9 @@ def test_grade_router_contract(grade_api, method, suffix, body, operation, expec
         GRADE_DATA if operation in {"create", "change"} else [GRADE_DATA]
     )
     getattr(module, operation).return_value = (
-        BoardGradeResponse(**data)
+        TypeAdapter(BoardGradeResponse).validate_python(data)
         if operation in {"create", "change"}
-        else BoardGradesResponse(**data)
+        else TypeAdapter(BoardGradesResponse).validate_python(data)
     )
     payload = {"expected_revision": 3, "reason": "등급 설정", **body} if body else None
     response = client.request(method, PATH + suffix, json=payload)

@@ -179,3 +179,57 @@ def test_responsibilities_stay_on_their_own_public_contracts():
         for other in others:
             assert not hasattr(other, method)
             assert not hasattr(container().resolve(other), method)
+
+
+def test_community_business_code_loads_without_adapters():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from importlib import import_module
+from pathlib import Path
+from app.modules import community
+
+for path in Path(community.__file__).parent.glob("*/module.py"):
+    import_module(f"app.modules.community.{path.parent.name}.module")
+assert not any(".infrastructure" in name for name in sys.modules if name.startswith("app."))
+assert "app.injection" not in sys.modules
+assert "app.config.runtime" not in sys.modules
+""",
+        ],
+        check=True,
+    )
+
+
+def test_community_contracts_resolve_to_their_own_modules():
+    from importlib import import_module
+    from pathlib import Path
+
+    from app.infrastructure.object_storage.provider import request_storage_location
+    from app.modules import community
+
+    files = list(Path(community.__file__).parent.glob("*/interface.py"))
+    assert files
+    client = request_storage.set(object())
+    location = request_storage_location.set(object())
+    try:
+        for path in files:
+            package = f"app.modules.community.{path.parent.name}"
+            interface = import_module(f"{package}.interface")
+            contracts = [
+                value
+                for name, value in vars(interface).items()
+                if name.endswith("Module")
+                and getattr(value, "__module__", None) == interface.__name__
+            ]
+            assert contracts, package
+            for contract in contracts:
+                assert Protocol in contract.__bases__
+                impl = type(container().resolve(contract))
+                assert contract in impl.__bases__
+                assert impl.__module__ == f"{package}.module"
+    finally:
+        request_storage_location.reset(location)
+        request_storage.reset(client)

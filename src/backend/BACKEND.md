@@ -45,19 +45,29 @@ flowchart LR
 ### HTTP 경계
 
 - `app/routers/v1/router.py`를 `/api/v1`에 등록합니다. FastAPI 의존성은 `app/http/dependencies/`에 둡니다. 세션 전용, API 키 허용, 관리자 및 사용자 목록 권한은 각 경로의 인증 계약을 따릅니다. 요청 크기 제한, 쿠키, 헤더, 리다이렉트와 SSE 프레임은 전송 계층에 둡니다.
-- 요청·응답 Pydantic 모델은 경로 가까이에 두고 공용 모델은 `app/routers/common/`에서 가져옵니다. 새 JSON 입력은 `RequestModel`로 알 수 없는 필드를 거부합니다. 커뮤니티에서 공유하는 데이터 타입과 제한은 `app/common/community/`에 둡니다.
+- 커뮤니티의 HTTP 요청·응답 Pydantic 모델은 [app/routers/common/](app/routers/common/)에 둡니다. 라우터는 검증된 요청을 도메인 값으로 변환합니다. [관심사 요청](app/routers/common/interest.py)의 `to_domain()`이 한 예입니다. 새 JSON 입력은 [`RequestModel`](app/routers/common/requests.py)로 알 수 없는 필드를 거부합니다. 유스케이스와 모듈은 라우터를 가져오지 않고 [공유 값과 계약](app/common/domain/community/) 및 [오류](app/common/community_errors.py)를 사용합니다.
 - 라우터 데코레이터 아래에 `@inject`를 붙이고 키워드 전용 인자로 유스케이스를 선언합니다. 요청을 유스케이스 입력으로 변환한 뒤 `await operation.execute(data)`를 호출합니다. `main.py`의 직접 등록 경로도 업무를 위임합니다.
 - 모놀리식 빌드는 `app/static/dist`에 배치합니다. SPA fallback은 비 API HTML 탐색에 한정하며 API 오류와 누락된 정적 파일의 404를 유지합니다. [배포 가이드](../../notes/deployment.md)를 따릅니다.
 
 ### 유스케이스와 모듈
 
-커뮤니티 유스케이스는 기능별 패키지 안에 작업당 한 파일을 둡니다. 예를 들어 [보드 개설](app/usecases/board/create_board.py)은 `Input`, `Output`, `CreateBoard`를 함께 정의합니다. 라우터는 `Input as CreateBoardInput`처럼 별칭으로 입력을 구분합니다. 워커 전용 작업은 [community_cleanup](app/usecases/community_cleanup/)에서 관리합니다.
+[보드](app/routers/v1/board/)와 [캔버스](app/routers/v1/canvas/) 라우터는 기능별로 나누고 [v1 라우터](app/routers/v1/router.py)에서 묶습니다. 커뮤니티 유스케이스는 기능별 패키지 안에 작업당 한 파일을 둡니다. 예를 들어 [보드 개설](app/usecases/board/create_board.py)은 `Input`, `Output`, `CreateBoard`를 함께 정의합니다. 라우터는 `Input as CreateBoardInput`처럼 별칭으로 입력을 구분합니다. 워커 전용 작업은 [community_cleanup](app/usecases/community_cleanup/)에서 관리합니다.
 
 - 유스케이스는 입력과 출력을 선언하고 생성자로 필요한 모듈의 공개 계약을 받습니다. [회원가입](app/usecases/registration/register_user.py)은 계정·비밀번호·로그인 식별자·알림을 같은 업무 단위로 조합합니다. 입력 형식은 HTTP에서 확인하고, 닉네임이나 비밀번호와 같은 도메인 값의 규칙은 모듈을 직접 호출해도 적용합니다.
-- `auth/`, `user/`, `billing/`, `admin/`, `notification/`, `community/` 아래 각 하위 모듈이 기능을 소유합니다. `api_key/`, `inquiry/`도 각각 독립 모듈입니다. 모듈은 같은 그룹의 형제를 포함한 다른 모듈의 공개 인터페이스나 구현체를 가져오지 않습니다. 조합은 유스케이스에서 처리합니다. 그룹의 `common/`에는 하위 모듈에 의존하지 않는 공통 요소를 둡니다.
-- `interface.py`는 외부에서 호출할 연산을 선언합니다. `module.py`, `domain/`, `repository.py`, `infrastructure/`는 구현과 정책, 저장소 계약, 어댑터를 필요에 따라 나눕니다. 커뮤니티는 공유 트랜잭션과 ORM을 다루는 구현을 [커뮤니티 구조](../../notes/architecture.md)에 따라 배치합니다. 패키지 초기화 파일은 비워 둡니다.
+- `auth/`, `user/`, `billing/`, `admin/`, `notification/`, `community/` 아래 각 하위 모듈이 기능을 소유합니다. `api_key/`, `inquiry/`도 각각 독립 모듈입니다. **모듈 간 호출과 참조는 금지합니다.** 같은 그룹의 형제 모듈도 공개 인터페이스를 가져오거나 주입받을 수 없습니다. 여러 모듈이 필요한 작업은 유스케이스에서 조합합니다. 그룹의 `common/`에는 하위 모듈에 의존하지 않는 공통 요소를 둡니다.
+- **의존성 역전을 적용합니다.** `app/modules/community/<기능>/interface.py`가 공개 계약을 선언하고 `module.py`가 구현합니다. 모듈 생성자에는 필요한 정책·저장소·외부 연동의 계약을 선언합니다. 구체 저장소를 직접 만들거나 인프라에서 가져오지 않습니다. 패키지 초기화 파일은 비워 둡니다.
 - 구현체는 해당 `Protocol`을 직접 상속합니다. `app/injection.py`가 모듈 구현과 인프라, 공용 `provider.py`를 탐색하므로 별도의 등록 목록을 만들지 않습니다. 반환 타입을 선언한 인자 없는 `provide_*` 함수가 설정과 공용 자원을 제공합니다. 업무 코드가 주입 컨테이너나 환경 변수를 직접 조회하지 않습니다.
 - 공용 인프라는 모듈·유스케이스·앱 진입점을 참조하지 않습니다. 제공자 SDK 호출, 연결과 종료, 외부 오류의 정규화는 인프라가 담당합니다. `app/main.py`가 앱별 자원과 종료 순서를 관리합니다. DB 종료 중 실패해도 Redis를 정리합니다.
+
+### 커뮤니티 저장소와 정책
+
+| 필요 범위 | 계약 | 구현 |
+| --- | --- | --- |
+| 한 기능의 저장소 | 기능 안의 [repository.py](app/modules/community/interest/repository.py) | 같은 기능의 [infrastructure/repository.py](app/modules/community/interest/infrastructure/repository.py) |
+| 여러 기능이 공유하는 저장 단위 | [common/repository/](app/modules/community/common/repository/) 아래 `<기능>.py` | [common/infrastructure/](app/modules/community/common/infrastructure/) 아래 `<기능>_repository.py` |
+| 보드·캔버스 접근 판단 | [board_permission.py](app/modules/community/common/domain/board_permission.py)의 `BoardPermissionPolicy`와 [canvas_access.py](app/modules/community/common/domain/canvas_access.py)의 `CanvasAccessPolicy` | 같은 파일의 `BoardPermissions`와 `CanvasAccess`를 [공급자](app/modules/community/common/infrastructure/provider.py)가 조립 |
+
+커뮤니티의 28개 ORM 모델은 [schema.py](app/modules/community/common/infrastructure/schema.py)에 모읍니다. 정책은 [entity.py](app/modules/community/common/domain/entity.py)의 `Protocol`로 필요한 필드를 읽습니다. 새 기능이 기존 보드 권한을 확인할 때는 공통 정책을 주입받고, 현재 트랜잭션에서 읽은 데이터로 판단합니다. [보드 개설 예시](../../notes/architecture.md#보드-개설과-의존성-역전)에서 공유 저장소의 적용 범위를 확인할 수 있습니다.
 
 ### 관계형 저장소 책임 경계
 

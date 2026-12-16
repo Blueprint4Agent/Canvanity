@@ -359,7 +359,7 @@ def test_board_mutations_require_session_and_private_reads_do_not_accept_api_key
         ).status_code
         == 401
     )
-    from tests.unit.services.test_canvas_image import encoded_image
+    from tests.fixtures.community_image import encoded_image
 
     media = client.put(
         path + "/media/cover",

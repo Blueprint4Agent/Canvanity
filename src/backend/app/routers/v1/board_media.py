@@ -5,18 +5,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, File, Form, Response, UploadFile, status
 
-from app.common.community.board_media import (
-    BoardMediaChangeForm,
-    BoardMediaMultipartError,
-    BoardMediaSlot,
-    BoardMediaUpdateResponse,
-)
-from app.common.community.errors import AssetErrorCode, BoardErrorCode
-from app.common.community.form_fields import AuditReason, MultipartInt32
+from app.common.community_errors import AssetErrorCode, BoardErrorCode
+from app.common.domain.community.board_policy import BoardMediaSlot
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.dependencies.uploads import BoardMediaRoute, upload_chunks
 from app.http.openapi import error_responses
 from app.injection import inject
+from app.routers.common.board_media import (
+    BoardMediaChangeForm,
+    BoardMediaMultipartError,
+    BoardMediaUpdateResponse,
+)
+from app.routers.common.form_fields import AuditReason, MultipartInt32
 from app.usecases.board_media.read_board_media import Input as ReadBoardMediaInput, ReadBoardMedia
 from app.usecases.board_media.remove_board_media import (
     Input as RemoveBoardMediaInput,
@@ -72,7 +72,9 @@ async def upload_board_media(
                     user.id,
                     board_id,
                     slot,
-                    BoardMediaChangeForm(expected_revision=expected_revision, reason=reason),
+                    BoardMediaChangeForm(
+                        expected_revision=expected_revision, reason=reason
+                    ).to_domain(),
                     chunks,
                 )
             )
@@ -98,7 +100,9 @@ async def remove_board_media(
     operation: RemoveBoardMedia,
 ) -> BoardMediaUpdateResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(RemoveBoardMediaInput(user.id, board_id, slot, form))).value
+    return (
+        await operation.execute(RemoveBoardMediaInput(user.id, board_id, slot, form.to_domain()))
+    ).value
 
 
 @router.get(

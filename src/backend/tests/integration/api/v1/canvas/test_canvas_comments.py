@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.database.provider import get_db
-from app.modules.community.common.infrastructure.canvas_comment import CanvasComment
+from app.modules.community.common.infrastructure.schema import CanvasComment
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import board_write, draft as draft, snapshot

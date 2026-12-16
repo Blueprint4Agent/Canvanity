@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.common.community.canvas_limits import CANVAS_VIEW_CLEANUP_BATCH_SIZE
+from app.common.domain.community.canvas_limits import CANVAS_VIEW_CLEANUP_BATCH_SIZE
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
 from app.injection import inject
-from app.modules.community.cleanup.interface import ViewRetentionModule
+from app.modules.community.view_retention.interface import ViewRetentionModule
 
 
 @dataclass(frozen=True, slots=True)

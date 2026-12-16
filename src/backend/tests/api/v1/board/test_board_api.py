@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
 from app.modules.community.board.interface import BoardModule
-from app.routers.v1.board import router
+from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
 
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.api_test
 def test_creation_rejects_unauthenticated_requests():
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     assert (
         TestClient(app)
         .post("/api/v1/boards", json={"name": "Board", "slug": "test-board"})
@@ -36,7 +36,7 @@ def test_creation_rejects_unauthenticated_requests():
 )
 def test_creation_validates_public_contract_before_module(changes, sample_user, mock_module):
     app = FastAPI()
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     module = mock_module(BoardModule)
     response = TestClient(app).post(
@@ -47,7 +47,7 @@ def test_creation_validates_public_contract_before_module(changes, sample_user, 
 
 
 def test_member_patch_schema_matches_omission_and_null_rules():
-    from app.common.community.board import BoardMemberPatchForm
+    from app.routers.common.board import BoardMemberPatchForm
 
     schema = BoardMemberPatchForm.model_json_schema()
     assert set(schema["required"]) == {"expected_revision", "reason"}

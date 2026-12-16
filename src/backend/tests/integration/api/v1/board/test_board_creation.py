@@ -8,7 +8,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.infrastructure.database.provider import get_db
 from app.modules.community.account.exceptions import BoardOwnershipRequired
-from app.modules.community.common.infrastructure.board import (
+from app.modules.community.common.infrastructure.board_repository import BoardTransaction
+from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardInterest,
     BoardLayout,
@@ -16,7 +17,6 @@ from app.modules.community.common.infrastructure.board import (
     BoardMemberAudit,
     BoardMemberGrade,
     BoardPolicy,
-    BoardTransaction,
     Shelf,
     ShelfPolicy,
 )

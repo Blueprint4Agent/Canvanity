@@ -319,6 +319,10 @@ Given/When/Then 설명을 추가합니다. 단순 테스트에 형식적인 주�
 
 ## 커뮤니티 회귀 검사
 
+- 루트에서 `make backend-architecture-check`로 [가져오기 경계](../../scripts/check_backend_architecture.py)를 검사합니다. [모듈과 저장소](BACKEND.md#커뮤니티-저장소와-정책) 검토 시 형제 모듈의 공개 계약을 주입하거나 구현을 호출하는 경로가 없는지, 정책이 ORM과 HTTP 타입에 의존하지 않는지도 확인합니다.
+- [보드 개설 API](tests/api/v1/board/test_board_api.py)처럼 등록된 라우터를 사용하고 `mock_module`로 공개 계약을 대체합니다. 잘못된 요청은 모듈 호출 전에 거부하는지 확인합니다. [개설 통합 테스트](tests/integration/api/v1/board/test_board_creation.py)는 `201`과 `Location` 헤더, 소유자 등급과 초기 선반·홈을 함께 확인합니다.
+- [공유 접근 정책](tests/unit/modules/test_community_policy.py)은 저장소 대신 읽기 계약을 대체해 선반 정책의 우선순위, 잠금 요청 순서와 비회원의 게시본 접근을 확인합니다. SQL과 실제 잠금 동작은 통합 테스트에서 따로 확인합니다.
+
 - [좋아요와 댓글 권한 검사](tests/integration/api/v1/canvas/test_canvas_likes.py)에서 게시본에 대한 한 요청이 등급·보드 정책·선반 정책을 각각 한 번씩 조회하는지 확인합니다. 다음 요청에서 바뀐 정책과 계정 상태를 다시 적용해야 합니다.
 - 문서 저장·게시·휴지통·복구는 버전 충돌 시 보존할 메타데이터와 파일 참조를 함께 확인합니다. 파일 저장 뒤 완료 여부가 불확실한 경우의 보상과 재시도도 검증합니다.
 - 사용자 핸들과 관심사 변경의 원자성, 보드 소유자의 계정 삭제 제한, 운영 역할과 회원 등급 분리를 확인합니다. SQLite 검증과 실제 PostgreSQL의 행 잠금·동시 요청 검증 결과는 구분합니다.

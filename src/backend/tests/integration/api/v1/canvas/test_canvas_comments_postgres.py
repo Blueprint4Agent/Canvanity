@@ -11,16 +11,13 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.canvas_comment import CommentCreateForm, CommentPatchForm
-from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.common.community_errors import CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas_comment import CommentCreateForm, CommentPatchForm
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
-from app.modules.community.canvas.infrastructure.canvas_comment import CanvasCommentModuleImpl
-from app.modules.community.common.infrastructure.canvas import Canvas
-from app.modules.community.common.infrastructure.canvas_comment import (
-    CanvasComment,
-    CommentRepository,
-)
+from app.modules.community.canvas_comment.infrastructure.repository import CommentRepository
+from app.modules.community.canvas_comment.module import CanvasCommentModuleImpl
+from app.modules.community.common.infrastructure.schema import Canvas, CanvasComment
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
 

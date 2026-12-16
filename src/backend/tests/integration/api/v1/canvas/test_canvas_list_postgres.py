@@ -16,14 +16,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from alembic import command
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
-from app.modules.community.common.infrastructure.board import BoardMember, BoardPolicy
-from app.modules.community.common.infrastructure.canvas import (
+from app.modules.community.common.infrastructure.schema import (
+    BoardMember,
+    BoardPolicy,
     Canvas,
     CanvasDocument,
     CanvasPublication,
     CanvasPublicationCounter,
+    CanvasTag,
 )
-from app.modules.community.common.infrastructure.tag import CanvasTag
 from tests.integration.api.v1.canvas.test_canvas_list import (
     AT,
     assert_lifecycle,

@@ -14,42 +14,46 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.board import BoardCreateForm, BoardDeleteForm
-from app.common.community.board_media import BoardMediaChangeForm, now
-from app.common.community.errors import BoardErrorCode, BoardException
+from app.common.community_errors import BoardErrorCode, BoardException
+from app.common.domain.community.board import BoardCreateForm, BoardDeleteForm
+from app.common.domain.community.board_media import BoardMediaChangeForm, now
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.object_storage.identity import StorageLocation
 from app.infrastructure.object_storage.local import LocalObjectStorage
-from app.modules.community.asset.infrastructure.board_media import BoardMediaModuleImpl
-from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.board_media.module import BoardMediaModuleImpl
 from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
-from app.modules.community.common.infrastructure.asset import (
-    Asset,
-    AssetDeletionOutbox,
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.asset_repository import (
     AssetRepository,
     AssetTransaction,
-    CanvasAssetRef,
 )
-from app.modules.community.common.infrastructure.board import (
-    Board,
-    BoardMember,
-    BoardMemberAudit,
-    BoardRepository,
-    BoardTransaction,
-)
-from app.modules.community.common.infrastructure.board_media import (
-    BoardMediaAsset,
-    BoardMediaRef,
+from app.modules.community.common.infrastructure.board_media_repository import (
     BoardMediaRepository,
     BoardMediaTransaction,
 )
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.board_repository import (
+    BoardRepository,
+    BoardTransaction,
+)
+from app.modules.community.common.infrastructure.image import WebPImageEncoder
+from app.modules.community.common.infrastructure.image_storage import PrivateImageStorage
+from app.modules.community.common.infrastructure.schema import (
+    Asset,
+    AssetDeletionOutbox,
+    Board,
+    BoardMediaAsset,
+    BoardMediaRef,
+    BoardMember,
+    BoardMemberAudit,
+    CanvasAssetRef,
+)
 from app.modules.user.common.infrastructure.schema import User
+from tests.fixtures.community_image import encoded_image
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
 from tests.integration.api.v1.tag.test_tag_postgres import wait_until_blocked
-from tests.unit.services.test_canvas_image import encoded_image
 
 pytestmark = [
     pytest.mark.primary_data,
@@ -138,7 +142,9 @@ async def seed_legacy(test_db):
 
 async def exercise(test_db, r, storage, location):
     repository = BoardMediaRepository(test_db)
-    service = BoardMediaModuleImpl(BoardPermissions(), repository, storage, location)
+    service = BoardMediaModuleImpl(
+        BoardPermissions(), repository, PrivateImageStorage(storage, location), WebPImageEncoder()
+    )
     boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     cleanup_repository = AssetRepository(test_db)
     cleanup = AssetCleanupModuleImpl(cleanup_repository, CleanupStorage(storage, location))
@@ -408,7 +414,10 @@ async def exercise(test_db, r, storage, location):
 async def cleanup_delete_races(test_db, r, storage, location):
     repository = AssetRepository(test_db)
     media = BoardMediaModuleImpl(
-        BoardPermissions(), BoardMediaRepository(test_db), storage, location
+        BoardPermissions(),
+        BoardMediaRepository(test_db),
+        PrivateImageStorage(storage, location),
+        WebPImageEncoder(),
     )
     boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     cleanup = AssetCleanupModuleImpl(repository, CleanupStorage(storage, location))
@@ -573,7 +582,9 @@ async def upload_delete_races(test_db, r, storage, location):
     repository = BoardMediaRepository(test_db)
     cleanup_repository = AssetRepository(test_db)
     cleanup = AssetCleanupModuleImpl(cleanup_repository, CleanupStorage(storage, location))
-    service = BoardMediaModuleImpl(BoardPermissions(), repository, storage, location)
+    service = BoardMediaModuleImpl(
+        BoardPermissions(), repository, PrivateImageStorage(storage, location), WebPImageEncoder()
+    )
     boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     original_put = storage.put
     for mode in ("deletion-first", "finalize-first", "expired-claim"):

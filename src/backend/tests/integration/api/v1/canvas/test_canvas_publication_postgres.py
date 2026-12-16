@@ -14,44 +14,51 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.canvas import (
-    CanvasContent,
+from app.common.community_errors import AuthException, CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas import (
     CanvasDocumentSaveForm,
     CanvasPatchForm,
     CanvasPublishForm,
     CanvasUnpublishForm,
     utc_now,
 )
-from app.common.community.errors import AuthException, CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas_document import CanvasContent
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.object_storage.identity import StorageLocation
 from app.infrastructure.object_storage.local import LocalObjectStorage
-from app.modules.community.asset.infrastructure.asset import AssetModuleImpl
-from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
-from app.modules.community.common.infrastructure.asset import (
-    Asset,
-    AssetDeletionOutbox,
+from app.modules.community.asset.module import AssetModuleImpl
+from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.asset_repository import (
     AssetRepository,
     AssetTransaction,
-    CanvasAssetRef,
 )
-from app.modules.community.common.infrastructure.board import Board, BoardMember, BoardTransaction
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
-from app.modules.community.common.infrastructure.canvas import (
-    Canvas,
-    CanvasPublicationTag,
+from app.modules.community.common.infrastructure.board_repository import BoardTransaction
+from app.modules.community.common.infrastructure.canvas_repository import (
     CanvasRepository,
     CanvasTransaction,
 )
-from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
-from app.modules.community.common.infrastructure.tag import CanvasTag, Tag
+from app.modules.community.common.infrastructure.image import WebPImageEncoder
+from app.modules.community.common.infrastructure.image_storage import PrivateImageStorage
+from app.modules.community.common.infrastructure.schema import (
+    Asset,
+    AssetDeletionOutbox,
+    Board,
+    BoardMember,
+    Canvas,
+    CanvasAssetRef,
+    CanvasPublicationTag,
+    CanvasTag,
+    Tag,
+)
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.fixtures.community_deletion import delete_account
+from tests.fixtures.community_image import encoded_image
 from tests.integration.api.v1.canvas.test_canvas_publication import database_state
 from tests.integration.api.v1.tag.test_tag_postgres import seed_existing_content, wait_until_blocked
-from tests.unit.services.test_canvas_image import encoded_image
 
 pytestmark = [
     pytest.mark.primary_data,
@@ -70,7 +77,9 @@ async def assert_publication_transactions(test_db, seed, root):
     storage = LocalObjectStorage(root, 8 * 1024 * 1024)
     await storage.initialize()
     location = StorageLocation("e" * 64, {"provider": "local", "root": str(root)})
-    assets = AssetModuleImpl(access, repository, storage, location)
+    assets = AssetModuleImpl(
+        access, repository, PrivateImageStorage(storage, location), WebPImageEncoder()
+    )
 
     async def current_form():
         own = await service.get(writer.id, canvas.id)

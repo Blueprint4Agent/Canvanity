@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.board_home import BoardHomeResponse
+from app.common.domain.community.board_home import BoardHomeResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
 from app.modules.community.board.interface import BoardModule
 

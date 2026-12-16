@@ -10,8 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.database.provider import get_db
-from app.modules.community.common.infrastructure.canvas import Canvas
-from app.modules.community.common.infrastructure.canvas_stats import CanvasView
+from app.modules.community.common.infrastructure.schema import Canvas, CanvasView
 from app.modules.user.common.infrastructure.schema import User
 from app.usecases.community_cleanup.prune_canvas_views import cleanup_canvas_views
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
@@ -51,7 +50,7 @@ def test_real_sources_daily_deduplication_state_changes_and_unchanged_clocks(dra
     assert comment.status_code == 201
     at = datetime.now(UTC) + timedelta(seconds=1)
     before = snapshot(r)
-    with patch("app.modules.community.canvas.infrastructure.canvas_stats.utc_now", return_value=at):
+    with patch("app.modules.community.canvas_stats.module.utc_now", return_value=at):
         assert stats(r).json()["activity_score"] == 2 and rows(r) == []
         first = view(r).json()
         assert first["recorded"] and first["stats"]["view_count"] == 1
@@ -59,7 +58,7 @@ def test_real_sources_daily_deduplication_state_changes_and_unchanged_clocks(dra
         assert view(r, "outsider").json()["stats"]["view_count"] == 2
         assert stats(r).json()["activity_score"] == 4
     with patch(
-        "app.modules.community.canvas.infrastructure.canvas_stats.utc_now",
+        "app.modules.community.canvas_stats.module.utc_now",
         return_value=at + timedelta(days=1),
     ):
         assert view(r).json()["stats"]["view_count"] == 3
@@ -102,7 +101,7 @@ def test_window_boundary_bounded_cleanup_rollback_and_cascades(draft):
             await db.commit()
 
     r.client.portal.call(seed)
-    with patch("app.modules.community.canvas.infrastructure.canvas_stats.utc_now", return_value=at):
+    with patch("app.modules.community.canvas_stats.module.utc_now", return_value=at):
         assert stats(r).json()["view_count"] == 1
         assert r.client.portal.call(lambda: cleanup_canvas_views(at=at, limit=1)) == 1
         assert r.client.portal.call(lambda: cleanup_canvas_views(at=at, limit=1)) == 1

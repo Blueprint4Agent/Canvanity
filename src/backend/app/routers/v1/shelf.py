@@ -2,7 +2,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Response, status
 
-from app.common.community.board import (
+from app.common.community_errors import BoardErrorCode, ShelfErrorCode
+from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.openapi import error_responses
+from app.injection import inject
+from app.routers.common.board import (
     BoardPoliciesForm,
     BoardPoliciesResponse,
     PolicyChangeForm,
@@ -14,10 +18,6 @@ from app.common.community.board import (
     ShelfResponse,
     ShelvesResponse,
 )
-from app.common.community.errors import BoardErrorCode, ShelfErrorCode
-from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
-from app.http.openapi import error_responses
-from app.injection import inject
 from app.usecases.shelf.board_policies import BoardPolicies, Input as BoardPoliciesInput
 from app.usecases.shelf.change_shelf import ChangeShelf, Input as ChangeShelfInput
 from app.usecases.shelf.create_shelf import CreateShelf, Input as CreateShelfInput
@@ -95,7 +95,7 @@ async def create_shelf(
     user: SessionUser,
     operation: CreateShelf,
 ) -> ShelfResponse:
-    result = (await operation.execute(CreateShelfInput(user.id, board_id, form))).value
+    result = (await operation.execute(CreateShelfInput(user.id, board_id, form.to_domain()))).value
     response.headers["Location"] = f"/api/v1/shelves/{result.shelf.id}"
     response.headers["Cache-Control"] = "private, no-store"
     return result
@@ -116,7 +116,7 @@ async def change_shelf(
     operation: ChangeShelf,
 ) -> ShelfResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(ChangeShelfInput(user.id, shelf_id, form))).value
+    return (await operation.execute(ChangeShelfInput(user.id, shelf_id, form.to_domain()))).value
 
 
 @router.delete(
@@ -133,7 +133,9 @@ async def delete_shelf(
     user: SessionUser,
     operation: DeleteShelf,
 ) -> None:
-    revision = (await operation.execute(DeleteShelfInput(user.id, shelf_id, form))).value
+    revision = (
+        await operation.execute(DeleteShelfInput(user.id, shelf_id, form.to_domain()))
+    ).value
     response.headers["X-Board-Revision"] = str(revision)
     response.headers["Cache-Control"] = "private, no-store"
 
@@ -153,7 +155,7 @@ async def reorder_shelves(
     operation: ReorderShelves,
 ) -> ShelvesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(ReorderShelvesInput(user.id, board_id, form))).value
+    return (await operation.execute(ReorderShelvesInput(user.id, board_id, form.to_domain()))).value
 
 
 @router.get(
@@ -186,7 +188,9 @@ async def set_board_policies(
     operation: SetBoardPolicies,
 ) -> BoardPoliciesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(SetBoardPoliciesInput(user.id, board_id, form))).value
+    return (
+        await operation.execute(SetBoardPoliciesInput(user.id, board_id, form.to_domain()))
+    ).value
 
 
 @router.get(
@@ -219,4 +223,6 @@ async def set_shelf_policies(
     operation: SetShelfPolicies,
 ) -> ShelfPoliciesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(SetShelfPoliciesInput(user.id, shelf_id, form))).value
+    return (
+        await operation.execute(SetShelfPoliciesInput(user.id, shelf_id, form.to_domain()))
+    ).value

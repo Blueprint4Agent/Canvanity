@@ -13,46 +13,42 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.board import BoardCreateForm
-from app.common.community.canvas import CanvasCreateForm, CanvasPatchForm, utc_now
-from app.common.community.errors import (
+from app.common.community_errors import (
     AuthErrorCode,
     AuthException,
     CanvasErrorCode,
     CanvasException,
 )
-from app.common.community.tag import TagCreateForm, TagSearchQuery
+from app.common.domain.community.board import BoardCreateForm
+from app.common.domain.community.canvas import CanvasCreateForm, CanvasPatchForm, utc_now
+from app.common.domain.community.tag import TagCreateForm, TagSearchQuery
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
-from app.modules.community.board.infrastructure.board import BoardModuleImpl
-from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
-from app.modules.community.common.infrastructure.asset import (
+from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.board_repository import (
+    BoardRepository,
+    BoardTransaction,
+)
+from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
+from app.modules.community.common.infrastructure.schema import (
     Asset,
     AssetDeletionOutbox,
-    CanvasAssetRef,
-)
-from app.modules.community.common.infrastructure.board import (
     Board,
     BoardMember,
     BoardMemberGrade,
-    BoardRepository,
-    BoardTransaction,
-    Shelf,
-)
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
-from app.modules.community.common.infrastructure.canvas import (
     Canvas,
+    CanvasAssetRef,
     CanvasDocument,
-    CanvasRepository,
-)
-from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
-from app.modules.community.common.infrastructure.tag import (
     CanvasTag,
+    Shelf,
     Tag,
-    TagRepository,
-    TagTransaction,
 )
+from app.modules.community.common.infrastructure.tag_repository import TagTransaction
 from app.modules.community.common.infrastructure.users import users
+from app.modules.community.tag.infrastructure.repository import SqlTagRepository as TagRepository
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 
@@ -249,7 +245,7 @@ async def assert_tag_transactions(test_db, seed):
 
     for target, options in [
         (
-            "app.modules.community.common.infrastructure.tag.TagTransaction.replace_canvas_tags",
+            "app.modules.community.common.infrastructure.tag_repository.TagTransaction.replace_canvas_tags",
             {"new": invalid_fk},
         ),
         (

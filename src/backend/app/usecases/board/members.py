@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.board import BoardMemberListResponse, BoardMembersQuery
+from app.common.domain.community.board import BoardMemberListResponse, BoardMembersQuery
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board.interface import BoardMembershipModule
+from app.modules.community.board_membership.interface import BoardMembershipModule
 
 
 @dataclass(frozen=True, slots=True)

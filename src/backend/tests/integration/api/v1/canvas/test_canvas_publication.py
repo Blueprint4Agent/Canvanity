@@ -12,29 +12,33 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
-from app.common.community.board import ACTIONS
-from app.common.community.canvas import MAX_CANVAS_REVISION, CanvasPublishForm, CanvasUnpublishForm
-from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.common.community_errors import CanvasErrorCode, CanvasException
+from app.common.domain.community.board import ACTIONS
+from app.common.domain.community.canvas import (
+    MAX_CANVAS_REVISION,
+    CanvasPublishForm,
+    CanvasUnpublishForm,
+)
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.database.provider import get_db
-from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
-from app.modules.community.common.infrastructure.asset import (
+from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
+from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
+from app.modules.community.common.infrastructure.schema import (
     Asset,
     AssetDeletionOutbox,
-    AssetTransaction,
-    CanvasAssetRef,
-)
-from app.modules.community.common.infrastructure.board import Board, BoardMember
-from app.modules.community.common.infrastructure.canvas import (
+    Board,
+    BoardMember,
     Canvas,
+    CanvasAssetRef,
     CanvasDocument,
     CanvasPublication,
     CanvasPublicationCounter,
     CanvasPublicationTag,
-    CanvasRepository,
+    CanvasTag,
+    Tag,
 )
-from app.modules.community.common.infrastructure.tag import CanvasTag, Tag
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import (

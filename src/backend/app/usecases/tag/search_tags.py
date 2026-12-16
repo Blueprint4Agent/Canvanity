@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
-from app.common.community.tag import TagCatalogResponse, TagSearchQuery
+from app.common.domain.community.tag import TagCatalogResponse, TagSearchQuery
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.catalog.interface import TagModule
+from app.modules.community.tag.interface import TagModule
 
 
 @dataclass(frozen=True, slots=True)

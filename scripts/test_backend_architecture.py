@@ -27,26 +27,97 @@ class GenericSchemaBoundaryTests(unittest.TestCase):
 
     def test_community_routes_and_modules_respect_workflow_boundaries(self):
         allowed = checker.modular_import_allowed
-        route = "app.routers.v1.canvas"
+        route = "app.routers.v1.canvas.drafts"
         operation = "app.usecases.canvas.create_canvas.CreateCanvas"
+        self.assertTrue(allowed("app.routers.v1.router", route))
+        self.assertFalse(allowed("app.routers.v1.router", "app.routers.v1.canvas.responses"))
+        self.assertTrue(allowed(route, "app.routers.v1.canvas.responses.READ_CODES"))
+        self.assertFalse(allowed(route, "app.routers.v1.board.responses.READ_ERRORS"))
+        self.assertFalse(allowed("app.routers.v1.canvas.responses", operation))
         self.assertTrue(allowed(route, operation))
         self.assertTrue(allowed(route, "app.usecases.canvas.create_canvas.Input"))
         self.assertFalse(allowed(route, "app.usecases.canvas.CreateCanvas"))
         self.assertFalse(allowed(route, "app.usecases.community_cleanup.prune_canvas_views.PruneCanvasViews"))
-        self.assertTrue(allowed("app.usecases.canvas.create_canvas", "app.common.community.canvas.CanvasCreateForm"))
-        self.assertFalse(allowed("app.usecases.sign_in.login", "app.common.community.canvas.CanvasCreateForm"))
+        self.assertTrue(allowed(route, "app.routers.common.canvas.CanvasCreateForm"))
+        self.assertTrue(allowed(route, "app.common.community_errors.CanvasErrorCode"))
+        self.assertFalse(allowed(route, "app.common.community_errors.CanvasException"))
+        self.assertFalse(allowed(route, "app.common.domain.community.canvas.CanvasCreateForm"))
+        self.assertFalse(allowed("app.usecases.canvas.create_canvas", "app.routers.common.canvas.CanvasCreateForm"))
+        self.assertTrue(allowed("app.usecases.canvas.create_canvas", "app.common.domain.community.canvas.Canvas"))
+        self.assertFalse(allowed("app.usecases.sign_in.login", "app.common.domain.community.canvas.Canvas"))
+        self.assertFalse(allowed("app.routers.v1.auth.me", "app.routers.common.canvas.CanvasCreateForm"))
         self.assertTrue(allowed(route, "app.http.dependencies.authentication.OptionalTokenUser"))
-        self.assertFalse(allowed("app.routers.v1.board", operation))
+        self.assertFalse(allowed("app.routers.v1.board.boards", operation))
+        self.assertTrue(allowed("app.routers.v1.board.layout", "app.http.dependencies.uploads.BoardLayoutRoute"))
+        self.assertFalse(allowed(route, "app.http.dependencies.uploads.BoardLayoutRoute"))
         self.assertFalse(allowed(route, "app.modules.community.canvas.interface.CanvasModule"))
-        self.assertFalse(allowed(route, "app.modules.community.common.infrastructure.canvas.Canvas"))
+        self.assertFalse(allowed(route, "app.modules.community.common.infrastructure.schema.Canvas"))
         self.assertTrue(allowed("app.usecases.canvas.create_canvas", "app.modules.community.canvas.interface.CanvasModule"))
-        self.assertFalse(allowed("app.usecases.canvas.create_canvas", "app.modules.community.common.repository.CanvasRepository"))
-        adapter = "app.modules.community.canvas.infrastructure.canvas"
-        self.assertTrue(allowed(adapter, "app.modules.community.common.repository.CanvasRepository"))
-        self.assertFalse(allowed(adapter, "app.modules.community.board.interface.BoardModule"))
+        self.assertFalse(allowed("app.usecases.canvas.create_canvas", "app.modules.community.common.repository.canvas.CanvasRepository"))
+
+    def test_community_persistence_and_shared_domain_boundaries(self):
+        allowed = checker.modular_import_allowed
+        common = "app.modules.community.common"
+        module = "app.modules.community.canvas.module"
+        contract = common + ".repository.canvas.CanvasRepository"
+        adapter = common + ".infrastructure.canvas_repository"
+        self.assertTrue(allowed(module, contract))
+        self.assertTrue(allowed(adapter, contract))
+        self.assertTrue(allowed(adapter, common + ".infrastructure.schema.Canvas"))
         self.assertFalse(allowed(adapter, "app.modules.user.common.infrastructure.schema.User"))
-        self.assertFalse(allowed("app.modules.community.common.infrastructure.board",
-                                 "app.modules.community.canvas.interface.CanvasModule"))
+        self.assertFalse(allowed(adapter, "app.modules.community.canvas.interface.CanvasModule"))
+        self.assertFalse(allowed(common + ".domain.canvas_access", contract))
+        for source in (module, common + ".domain.canvas_access", common + ".repository.canvas",
+                       "app.common.domain.community.canvas"):
+            for target in (
+                "sqlalchemy.select", "app.infrastructure.database.interface.CurrentSession",
+                common + ".infrastructure.schema.Canvas", adapter + ".CanvasRepository",
+                "app.routers.common.canvas.CanvasCreateForm",
+            ):
+                self.assertFalse(allowed(source, target), (source, target))
+        client = "app.infrastructure.object_storage.base.ObjectStorage"
+        self.assertTrue(allowed(common + ".infrastructure.image_storage", client))
+        self.assertFalse(allowed(adapter, client))
+        self.assertFalse(allowed("app.modules.community.asset.module", client))
+
+    def test_only_persisted_community_documents_need_schema_validation(self):
+        allowed = checker.modular_import_allowed
+        for name in ("board_audit", "board_layout_document", "canvas_document"):
+            document = "app.common.domain.community." + name
+            self.assertTrue(allowed(document, "pydantic.BaseModel"))
+            self.assertFalse(allowed(document, "sqlalchemy.select"))
+            self.assertFalse(allowed(document, "app.routers.common.canvas.CanvasCreateForm"))
+        for owner in ("app.modules.community.canvas.module", "app.modules.community.canvas.interface",
+                      "app.modules.community.common.domain.canvas_access", "app.common.domain.community.canvas"):
+            self.assertFalse(allowed(owner, "pydantic.BaseModel"), owner)
+        self.assertTrue(allowed("app.routers.common.canvas", "app.common.domain.community.canvas"))
+
+    def test_community_module_requires_an_actual_protocol_even_for_an_aliased_repository(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "src/backend/app"
+            leaf = app / "modules/community/canvas"
+            leaf.mkdir(parents=True)
+            (leaf / "interface.py").write_text("from typing import Protocol\nclass CanvasModule(Protocol): pass\n")
+            (leaf / "module.py").write_text(
+                "from .interface import CanvasModule\n"
+                "from .repository import CanvasRepository as Port\n"
+                "class CanvasModuleImpl(CanvasModule):\n"
+                "    def __init__(self, repository: Port): self.repository = repository\n"
+            )
+            with patch.object(checker, "ROOT", root), patch.object(checker, "APP", app):
+                for base, expected in (("object", 1), ("Protocol", 0)):
+                    with self.subTest(base=base), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                        (leaf / "repository.py").write_text(
+                            f"from typing import Protocol\nclass CanvasRepository({base}): pass\n"
+                        )
+                        self.assertEqual(checker.main(), expected)
+                adapter = leaf / "infrastructure/canvas.py"
+                adapter.parent.mkdir()
+                adapter.write_text("from ..interface import CanvasModule\nclass HiddenModule(CanvasModule): pass\n")
+                with redirect_stderr(StringIO()) as errors:
+                    self.assertEqual(checker.main(), 1)
+                    self.assertIn("implement public community modules in module.py", errors.getvalue())
 
     def test_v1_registration_and_workflow_boundaries(self):
         allowed = checker.modular_import_allowed
@@ -520,6 +591,11 @@ class ModuleBoundaryTests(unittest.TestCase):
     def test_groups_do_not_grant_sibling_access(self):
         allowed = checker.modular_import_allowed
         for group, left, right in (
+            ("community", "canvas_like", "canvas"),
+            ("community", "board_grade", "board_membership"),
+            ("community", "board_media", "asset"),
+            ("community", "tag", "interest"),
+            ("community", "view_retention", "canvas_stats"),
             ("auth", "identity", "credential"),
             ("admin", "demo", "status"),
             ("user", "profile", "account"),

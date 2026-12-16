@@ -6,14 +6,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community.board import BoardSubscriptionResponse
-from app.common.community.canvas_feed import CanvasFeedResponse
+from app.common.domain.community.board import BoardSubscriptionResponse
+from app.common.domain.community.canvas_feed import CanvasFeedResponse
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board.interface import BoardSubscriptionModule
-from app.modules.community.canvas.interface import CanvasFeedModule
-from app.routers.v1.board import router as board_router
-from app.routers.v1.canvas import router as canvas_router
+from app.modules.community.board_subscription.interface import BoardSubscriptionModule
+from app.modules.community.canvas_feed.interface import CanvasFeedModule
+from app.routers.v1.router import board_router, canvas_router
 
 pytestmark = pytest.mark.api_test
 ID = UUID(int=1)
@@ -25,7 +24,7 @@ FEED = "/api/v1/me/subscriptions/canvases"
 def api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(board_router, prefix="/api/v1/boards")
+    app.include_router(board_router, prefix="/api/v1")
     app.include_router(canvas_router, prefix="/api/v1")
     subscriptions = mock_module(BoardSubscriptionModule)
     subscriptions.get.return_value = subscriptions.set.return_value = BoardSubscriptionResponse(

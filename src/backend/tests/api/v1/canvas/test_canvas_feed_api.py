@@ -6,20 +6,20 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community.canvas_feed import CanvasFeedQuery, CanvasFeedResponse
-from app.common.community.errors import (
+from app.common.community_errors import (
     AuthErrorCode,
     AuthException,
     CanvasErrorCode,
     CanvasException,
 )
+from app.common.domain.community.canvas_feed import CanvasFeedQuery, CanvasFeedResponse
 from app.http.dependencies.authentication import get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
 from app.http.openapi import register_openapi_contracts
-from app.modules.community.canvas.infrastructure.canvas_feed import CanvasFeedModuleImpl
-from app.modules.community.canvas.interface import CanvasFeedModule
-from app.routers.v1.canvas import router
+from app.modules.community.canvas_feed.interface import CanvasFeedModule
+from app.modules.community.canvas_feed.module import CanvasFeedModuleImpl
 from app.routers.v1.events import RealtimeStreamEvent
+from app.routers.v1.router import canvas_router as router
 
 pytestmark = pytest.mark.api_test
 BOARD, SHELF, CANVAS, TAG = [str(UUID(int=n)) for n in (1, 2, 3, 4)]

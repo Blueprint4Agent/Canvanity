@@ -10,24 +10,21 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community.board import ACTIONS
-from app.common.community.canvas import (
-    MAX_CANVAS_REVISION,
-    CanvasContent,
-    CanvasDocumentSaveForm,
-    utc_now,
-)
-from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.common.community_errors import CanvasErrorCode, CanvasException
+from app.common.domain.community.board import ACTIONS
+from app.common.domain.community.canvas import MAX_CANVAS_REVISION, CanvasDocumentSaveForm, utc_now
+from app.common.domain.community.canvas_document import CanvasContent
 from app.infrastructure.database.provider import get_db
-from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
-from app.modules.community.common.infrastructure.asset import (
+from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
+from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
+from app.modules.community.common.infrastructure.schema import (
     Asset,
     AssetDeletionOutbox,
-    AssetTransaction,
+    BoardMember,
     CanvasAssetRef,
+    CanvasDocument,
 )
-from app.modules.community.common.infrastructure.board import BoardMember
-from app.modules.community.common.infrastructure.canvas import CanvasDocument, CanvasRepository
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import (
@@ -327,7 +324,7 @@ def test_save_failure_rolls_back_document_revision_refs_ttl_and_outbox(images, f
 
     target, replacement = (
         (
-            "app.modules.community.common.infrastructure.asset.AssetTransaction.replace_refs",
+            "app.modules.community.common.infrastructure.asset_repository.AssetTransaction.replace_refs",
             fail_refs,
         )
         if failure == "refs"

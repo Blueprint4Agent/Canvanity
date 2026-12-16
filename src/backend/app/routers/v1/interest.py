@@ -1,15 +1,15 @@
 from fastapi import APIRouter
 
-from app.common.community.errors import AuthErrorCode
-from app.common.community.interest import (
+from app.common.community_errors import AuthErrorCode
+from app.http.dependencies.authentication import AdminUser
+from app.http.openapi import error_responses
+from app.injection import inject
+from app.routers.common.interest import (
     InterestAdminResponse,
     InterestCatalogResponse,
     InterestCreateForm,
     InterestUpdateForm,
 )
-from app.http.dependencies.authentication import AdminUser
-from app.http.openapi import error_responses
-from app.injection import inject
 from app.usecases.interest.catalog_interests import CatalogInterests, Input as CatalogInterestsInput
 from app.usecases.interest.create_interest import CreateInterest, Input as CreateInterestInput
 from app.usecases.interest.list_admin_interests import (
@@ -23,7 +23,7 @@ router = APIRouter()
 
 @router.get("", response_model=InterestCatalogResponse)
 @inject
-async def catalog(*, operation: CatalogInterests) -> InterestCatalogResponse:
+async def catalog(*, operation: CatalogInterests):
     return (await operation.execute(CatalogInterestsInput())).value
 
 
@@ -33,9 +33,7 @@ async def catalog(*, operation: CatalogInterests) -> InterestCatalogResponse:
     responses=error_responses(AuthErrorCode.INSUFFICIENT_ROLE),
 )
 @inject
-async def list_admin(
-    *, _user: AdminUser, operation: ListAdminInterests
-) -> list[InterestAdminResponse]:
+async def list_admin(*, _user: AdminUser, operation: ListAdminInterests):
     return (await operation.execute(ListAdminInterestsInput())).value
 
 
@@ -53,8 +51,8 @@ async def create(
     *,
     _user: AdminUser,
     operation: CreateInterest,
-) -> InterestAdminResponse:
-    return (await operation.execute(CreateInterestInput(form))).value
+):
+    return (await operation.execute(CreateInterestInput(form.to_domain()))).value
 
 
 @router.patch(
@@ -73,5 +71,5 @@ async def update(
     *,
     _user: AdminUser,
     operation: UpdateInterest,
-) -> InterestAdminResponse:
-    return (await operation.execute(UpdateInterestInput(interest_id, form))).value
+):
+    return (await operation.execute(UpdateInterestInput(interest_id, form.to_domain()))).value

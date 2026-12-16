@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.board_layout import BoardLayoutResponse
+from app.common.domain.community.board_layout import BoardLayoutResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board.interface import BoardLayoutModule
+from app.modules.community.board_layout.interface import BoardLayoutModule
 
 
 @dataclass(frozen=True, slots=True)

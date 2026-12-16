@@ -7,10 +7,7 @@ from fastapi import Request, Response, UploadFile
 from fastapi.routing import APIRoute
 from starlette.types import Message
 
-from app.common.community.asset_limits import MAX_BOARD_MEDIA_REQUEST_BYTES
-from app.common.community.board_layout_limits import MAX_BOARD_LAYOUT_REQUEST_BYTES
-from app.common.community.canvas_limits import MAX_CANVAS_DOCUMENT_REQUEST_BYTES
-from app.common.community.errors import (
+from app.common.community_errors import (
     AssetErrorCode,
     AssetException,
     BoardErrorCode,
@@ -18,6 +15,9 @@ from app.common.community.errors import (
     CanvasErrorCode,
     CanvasException,
 )
+from app.common.domain.community.asset_limits import MAX_BOARD_MEDIA_REQUEST_BYTES
+from app.common.domain.community.board_layout_limits import MAX_BOARD_LAYOUT_REQUEST_BYTES
+from app.common.domain.community.canvas_limits import MAX_CANVAS_DOCUMENT_REQUEST_BYTES
 from app.common.exceptions import DomainError
 
 

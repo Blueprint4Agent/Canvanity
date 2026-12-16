@@ -21,7 +21,7 @@
 
 ## 본문 저장
 
-`PUT /canvases/{id}/document`는 `expected_revision`에 **본문 버전**을 받는다. 값은 0부터 2⁶³−1까지의 정수다. 동일 내용의 재저장도 버전을 검사하고 증가시킨다. [문서 타입](../src/backend/app/common/community/canvas.py)의 고정 형식은 다음과 같다.
+[`PUT /canvases/{id}/document`](../src/backend/app/routers/v1/canvas/documents.py)는 `expected_revision`에 **본문 버전**을 받는다. 값은 0부터 2⁶³−1까지의 정수다. 동일 내용의 재저장도 버전을 검사하고 증가시킨다. [저장 요청](../src/backend/app/routers/common/canvas.py)의 본문은 초안과 게시본이 공유하는 [문서 형식](../src/backend/app/common/domain/community/canvas_document.py)을 따른다.
 
 ```json
 {
@@ -36,7 +36,7 @@
 
 - 글자·이미지·그리기·도형은 노드, 연결선은 별도 요소다. `element_order`에 모든 요소 ID가 정확히 한 번씩 들어간다. 연결 대상, 역참조, 좌표와 고정 엔진 필드를 검증한다. 임의 실행 필드와 알 수 없는 속성은 거부한다. 이미지에는 에셋 UUID만 저장한다.
 - 노드와 연결선을 합해 최대 2,000개다. 좌표와 각도는 절댓값 100,000 이하의 유한수다. 글자는 필드당 20,000자, 경로는 요소당 20,000점까지다. 파싱 전 수신량 2 MiB + 64 KiB를 넘으면 413, 정규화한 UTF-8 JSON 2 MiB 또는 구조 제한을 넘으면 422다. 허용 한도는 렌더링 성능을 보장하지 않는다.
-- [저장소](../src/backend/app/modules/community/common/infrastructure/canvas.py)는 보드 → 사용자 공유 잠금 → 캔버스 → 본문 → 정렬한 에셋 → 삭제 예약 순으로 처리한다. 현재 정책과 버전을 확인하고 조건부 갱신과 초안 이미지 참조 교체를 같은 세션에서 처리한다. 다른 캔버스의 이미지나 준비되지 않은 파일을 참조하면 문서와 참조를 함께 롤백한다.
+- [저장소](../src/backend/app/modules/community/common/infrastructure/canvas_repository.py)는 보드 → 사용자 공유 잠금 → 캔버스 → 본문 → 정렬한 에셋 → 삭제 예약 순으로 처리한다. 현재 정책과 버전을 확인하고 조건부 갱신과 초안 이미지 참조 교체를 같은 세션에서 처리한다. 다른 캔버스의 이미지나 준비되지 않은 파일을 참조하면 문서와 참조를 함께 롤백한다.
 
 ## 게시와 열람
 

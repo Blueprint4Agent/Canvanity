@@ -1,22 +1,28 @@
-from copy import copy
+from typing import get_type_hints
 from unittest.mock import AsyncMock
 
 import pytest
 
-from app import injection
+from app.injection import container
 
 
 @pytest.fixture
 def mock_module(monkeypatch):
-    """Exercise real use cases against per-test module contracts without external I/O."""
-    local = copy(injection.container())
-    # A cached use-case factory can close over concrete modules from an earlier request.
-    local._factories = {}
-    monkeypatch.setattr(injection, "container", lambda: local)
+    """Inject a per-test module into real community use cases, leaving authentication intact."""
+    modules = {}
+    resolver = container()
+    original = resolver.resolve
+
+    def resolve(operation):
+        contract = get_type_hints(operation.__init__).get("module")
+        if contract in modules:
+            return operation(module=modules[contract])
+        return original(operation)
+
+    monkeypatch.setattr(resolver, "resolve", resolve)
 
     def provide(contract):
-        module = AsyncMock(spec=contract)
-        local._factories[contract] = lambda: module
-        return module
+        modules[contract] = AsyncMock(spec=contract)
+        return modules[contract]
 
     return provide

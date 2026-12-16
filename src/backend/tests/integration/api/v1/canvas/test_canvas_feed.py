@@ -9,43 +9,42 @@ import pytest
 from sqlalchemy import delete, event, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community.board import BoardCreateForm
-from app.common.community.canvas import (
-    CanvasContent,
+from app.common.community_errors import AuthException, CanvasErrorCode, CanvasException
+from app.common.domain.community.board import BoardCreateForm
+from app.common.domain.community.canvas import (
     CanvasDocumentSaveForm,
     CanvasPatchForm,
     CanvasPublishForm,
     CanvasRevisionForm,
     CanvasUnpublishForm,
 )
-from app.common.community.canvas_feed import CanvasFeedQuery
-from app.common.community.errors import AuthException, CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas_document import CanvasContent
+from app.common.domain.community.canvas_feed import CanvasFeedQuery
 from app.infrastructure.database.provider import get_db
-from app.modules.community.board.infrastructure.board import BoardModuleImpl
-from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
-from app.modules.community.canvas.infrastructure.canvas_feed import CanvasFeedModuleImpl
-from app.modules.community.common.infrastructure.board import (
+from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.canvas_feed.module import CanvasFeedModuleImpl
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.board_repository import BoardRepository
+from app.modules.community.common.infrastructure.canvas_feed_repository import CanvasFeedRepository
+from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
+from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMember,
     BoardMemberGrade,
     BoardPolicy,
-    BoardRepository,
-    Shelf,
-    ShelfPolicy,
-)
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
-from app.modules.community.common.infrastructure.canvas import (
     Canvas,
     CanvasDocument,
     CanvasPublication,
     CanvasPublicationCounter,
     CanvasPublicationTag,
-    CanvasRepository,
+    CanvasTag,
+    Interest,
+    Shelf,
+    ShelfPolicy,
+    Tag,
 )
-from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
-from app.modules.community.common.infrastructure.canvas_feed import CanvasFeedRepository
-from app.modules.community.common.infrastructure.interest import Interest
-from app.modules.community.common.infrastructure.tag import CanvasTag, Tag
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import draft as draft, mutate
@@ -626,7 +625,7 @@ async def assert_feed_lifecycle(test_db, r):
     )
     assert (await listing(r, limit=1)).items[0] == baseline
     with patch(
-        "app.modules.community.common.infrastructure.canvas.utc_now",
+        "app.modules.community.common.infrastructure.canvas_repository.utc_now",
         return_value=AT + timedelta(seconds=1),
     ):
         posted = await r.canvas.publish(
@@ -644,7 +643,7 @@ async def assert_feed_lifecycle(test_db, r):
     # Another new publication appears before an existing cursor and does not duplicate lower items.
     new_id = r.canvases[6].id
     with patch(
-        "app.modules.community.common.infrastructure.canvas.utc_now",
+        "app.modules.community.common.infrastructure.canvas_repository.utc_now",
         return_value=AT + timedelta(seconds=2),
     ):
         await r.canvas.publish(

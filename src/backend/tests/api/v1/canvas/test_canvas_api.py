@@ -6,27 +6,28 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
-from app.common.community.canvas import (
-    CanvasContent,
-    CanvasDocumentResponse,
-    CanvasDocumentSaveResponse,
-    CanvasPublicationMutationResponse,
-    CanvasResponse,
-)
-from app.common.community.canvas_limits import MAX_CANVAS_DOCUMENT_REQUEST_BYTES
-from app.common.community.errors import (
+from app.common.community_errors import (
     AssetErrorCode,
     AssetException,
     CanvasErrorCode,
     CanvasException,
 )
+from app.common.domain.community.canvas import (
+    CanvasDocumentResponse,
+    CanvasDocumentSaveResponse,
+    CanvasPublicationMutationResponse,
+    CanvasResponse,
+)
+from app.common.domain.community.canvas_document import CanvasContent
+from app.common.domain.community.canvas_limits import MAX_CANVAS_DOCUMENT_REQUEST_BYTES
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
 from app.http.openapi import register_openapi_contracts
 from app.modules.community.canvas.interface import CanvasModule
-from app.routers.v1.canvas import router
 from app.routers.v1.events import RealtimeStreamEvent
+from app.routers.v1.router import canvas_router as router
 from tests.fixtures.canvas_document_data import canvas_document
 
 pytestmark = pytest.mark.api_test
@@ -115,7 +116,7 @@ def test_canvas_router_success_contract(canvas_api, method, path, body, operatio
             metadata_revision=0, document_revision=0, publication_revision=0, publication=None
         )
         if operation in {"publish", "unpublish"}
-        else CanvasResponse(**DATA)
+        else TypeAdapter(CanvasResponse).validate_python(DATA)
     )
     getattr(module, operation).return_value = result
     response = client.request(method, path, json=body)
@@ -124,7 +125,7 @@ def test_canvas_router_success_contract(canvas_api, method, path, body, operatio
     if status == 204:
         assert response.content == b"" and response.headers["x-canvas-revision"] == "1"
     else:
-        assert response.json() == result.model_dump(mode="json")
+        assert response.json() == TypeAdapter(type(result)).dump_python(result, mode="json")
     if status == 201:
         assert response.headers["location"] == PATH
     getattr(module, operation).assert_awaited_once()
@@ -246,7 +247,7 @@ def test_creation_and_metadata_patch_accept_tag_ids_and_return_tag_summaries(
     client, module = canvas_api
     data = deepcopy(DATA)
     data["canvas"]["tags"] = [{"id": CANVAS, "name": "한글"}]
-    getattr(module, operation).return_value = CanvasResponse(**data)
+    getattr(module, operation).return_value = TypeAdapter(CanvasResponse).validate_python(data)
     response = client.request(method, path, json={**body, "tag_ids": [CANVAS]})
     assert response.status_code in {200, 201}, response.text
     assert response.json()["canvas"]["tags"] == data["canvas"]["tags"]

@@ -19,7 +19,21 @@ DB_MODULES = (
     "databases",
 )
 AUTH_DEPS = "app.http.dependencies.authentication"
-SHARED_SCHEMAS = {"app.routers.common.requests", "app.routers.common.responses", "app.routers.common.types"}
+COMMUNITY_SCHEMAS = {
+    f"app.routers.common.{name}" for name in (
+        "board", "board_layout", "board_home", "board_media", "canvas", "canvas_comment",
+        "canvas_feed", "canvas_list", "canvas_stats", "asset", "tag", "interest", "form_fields",
+    )
+}
+# These JSON documents are validated when loaded from storage as well as on input.
+DOCUMENT_SCHEMAS = {
+    "app.common.domain.community.board_audit",
+    "app.common.domain.community.board_layout_document",
+    "app.common.domain.community.canvas_document",
+}
+SHARED_SCHEMAS = COMMUNITY_SCHEMAS | {
+    "app.routers.common.requests", "app.routers.common.responses", "app.routers.common.types",
+}
 SCHEMA_BASES = {"pydantic.BaseModel", "pydantic.RootModel", "enum.Enum", "enum.StrEnum", "enum.IntEnum"}
 
 
@@ -68,10 +82,23 @@ ADAPTER_IMPORTS = {
 
 
 # URL organization and use-case ownership are independent.
-COMMUNITY_ROUTES = {"board", "board_media", "shelf", "canvas", "asset", "tag", "interest"}
-COMMUNITY_WORKFLOWS = COMMUNITY_ROUTES | {"community_cleanup"}
+COMMUNITY_ROUTES = {
+    **{name: name for name in ("board_media", "shelf", "asset", "tag", "interest")},
+    **{f"board.{name}": "board" for name in (
+        "subscription", "boards", "membership", "grades", "members", "layout",
+    )},
+    **{f"canvas.{name}": "canvas" for name in (
+        "stats", "comments", "likes", "feed", "drafts", "documents", "publication", "lifecycle",
+    )},
+}
+COMMUNITY_WORKFLOWS = set(COMMUNITY_ROUTES.values()) | {"community_cleanup"}
+RESPONSE_CONSTANTS = {
+    "board": {"READ_ERRORS"},
+    "canvas": {"READ_CODES", "WRITE_CODES", "READ_ERRORS"},
+}
+COMMUNITY_RESPONSES = {f"app.routers.v1.{group}.responses" for group in RESPONSE_CONSTANTS}
 ROUTE_WORKFLOWS = {
-    **{route: route for route in COMMUNITY_ROUTES},
+    **COMMUNITY_ROUTES,
     "admin.demo": "admin",
     "admin.status": "admin",
     "api_keys": "developer_access",
@@ -165,12 +192,28 @@ def modular_import_allowed(module: str, target: str) -> bool:
     if any(within(target, prefix) for prefix in ("app.services", "app.models", "app.bindings", "app.bootstrap", "app.utils", "app.core", "app.common.providers")):
         return False
     if within(target, "app.common.community"):
+        return False
+    if module == "app.common.community_errors":
+        return standard or target == "app.common.exceptions.DomainError"
+    if within(module, "app.common.domain.community"):
+        if module in DOCUMENT_SCHEMAS and target in {
+            "pydantic.BaseModel", "pydantic.BeforeValidator", "pydantic.ConfigDict",
+            "pydantic.Field", "pydantic.field_validator", "pydantic.model_validator",
+            "pydantic_core.PydanticSerializationError",
+        }:
+            return True
+        return standard or within(target, "app.common.domain") or within(target, "app.common.community_errors")
+    if within(target, "app.common.community_errors"):
+        if module in COMMUNITY_RESPONSES or module.removeprefix(V1) in COMMUNITY_ROUTES:
+            return target.endswith("ErrorCode")
+        return within(module, "app.modules.community") or module == "app.http.dependencies.uploads"
+    if within(target, "app.common.domain.community"):
         return (
-            within(module, "app.common.community")
-            or within(module, "app.modules.community")
+            within(module, "app.modules.community")
             or (within(module, "app.usecases") and len(parts) == 4 and parts[2] in COMMUNITY_WORKFLOWS)
             or module == "app.http.dependencies.uploads"
-            or module.removeprefix(V1) in COMMUNITY_ROUTES
+            or module in COMMUNITY_SCHEMAS
+            or (module == V1 + "board_media" and target == "app.common.domain.community.board_policy.BoardMediaSlot")
         )
     if within(target, "app.common.domain.directory"):
         return (within(module, "app.modules") and parts[depth - 1] in {"directory", "identity", "demo"}) or (
@@ -267,19 +310,30 @@ def modular_import_allowed(module: str, target: str) -> bool:
         workflow = ROUTE_WORKFLOWS.get(module.removeprefix(V1))
         if module == V1 + "admin.responses":
             return standard or within(target, "pydantic")
+        if module in COMMUNITY_RESPONSES:
+            return target == "app.http.openapi.error_responses"
         if not workflow:
             return False
-        if workflow in COMMUNITY_ROUTES:
+        if module.removeprefix(V1) in COMMUNITY_ROUTES:
             if target in {
-                f"{AUTH_DEPS}.OptionalTokenUser", f"{AUTH_DEPS}.SessionUser",
-                "app.http.dependencies.uploads.BoardLayoutRoute",
-                "app.http.dependencies.uploads.BoardMediaRoute",
-                "app.http.dependencies.uploads.CanvasDocumentRoute",
-                "app.http.dependencies.uploads.upload_chunks",
+                f"{V1}{workflow}.responses.{name}" for name in RESPONSE_CONSTANTS.get(workflow, ())
             }:
                 return True
+            if target in {
+                f"{AUTH_DEPS}.OptionalTokenUser", f"{AUTH_DEPS}.SessionUser",
+            }:
+                return True
+            if within(target, "app.http.dependencies.uploads"):
+                return module.removeprefix(V1) in {
+                    "BoardLayoutRoute": {"board.layout"},
+                    "BoardMediaRoute": {"board_media"},
+                    "CanvasDocumentRoute": {"canvas.documents"},
+                    "upload_chunks": {"asset", "board_media"},
+                }.get(dependency[-1], ())
             if target == f"{AUTH_DEPS}.AdminUser":
                 return parts[-1] == "interest"
+        elif any(within(target, group) for group in COMMUNITY_SCHEMAS):
+            return False
         if target == V1 + "admin.responses.AdminStatusResponse":
             return workflow == "admin"
         if target == "app.injection.inject":
@@ -374,16 +428,18 @@ def modular_import_allowed(module: str, target: str) -> bool:
     owner, layer = parts[depth - 1:depth + 1]
     if parts[2] == "notification" and owner != "inbox":
         owner = "notification"
-    if parts[2] == "community" and layer == "infrastructure":
-        if owner == "common" and target == "app.infrastructure.database.base.Base":
-            return True
-        if owner in {"asset", "cleanup"} and target in {
-            "app.infrastructure.object_storage.base.ObjectStorage",
-            "app.infrastructure.object_storage.base.StorageError",
-            "app.infrastructure.object_storage.base.StorageErrorCode",
-            "app.infrastructure.object_storage.identity.StorageLocation",
-        }:
-            return True
+    # Both board media and canvas assets use one image adapter. Cleanup owns
+    # deletion only, so neither business module needs an object-store client.
+    if module in {
+        "app.modules.community.common.infrastructure.image_storage",
+        "app.modules.community.cleanup.infrastructure.storage",
+    } and target in {
+        "app.infrastructure.object_storage.base.ObjectStorage",
+        "app.infrastructure.object_storage.base.StorageError",
+        "app.infrastructure.object_storage.base.StorageErrorCode",
+        "app.infrastructure.object_storage.identity.StorageLocation",
+    }:
+        return True
     if owner == "notification" and dependency[0] in {"smtplib", "celery", "redis"}:
         return False
     if standard:
@@ -454,6 +510,27 @@ def payment_adapter_leak(module: str, node: ast.AST) -> bool:
     return False
 
 
+def community_dependencies(module, tree, bindings, protocols):
+    """Keep implementations in module.py and require constructor injection by contract."""
+    for cls in tree.body:
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        if not module.endswith(".module"):
+            if any(
+                base in protocols and ".interface." in base and base.endswith("Module")
+                for base in (qualified(node, bindings) for node in cls.bases)
+            ):
+                yield cls.lineno, "implement public community modules in module.py"
+            continue
+        for method in cls.body:
+            if not isinstance(method, ast.FunctionDef) or method.name != "__init__":
+                continue
+            args = method.args
+            for param in [*args.posonlyargs, *args.args, *args.kwonlyargs][1:]:
+                if qualified(param.annotation, bindings) not in protocols:
+                    yield param.lineno, f"inject a Protocol for {param.arg}"
+
+
 def main() -> int:
     files = {}
     for path in sorted(APP.rglob("*.py")):
@@ -485,6 +562,19 @@ def main() -> int:
         )
     }
 
+    # Infrastructure and contract classes may share the same short name.
+    # Resolve constructor annotations against the actual Protocol declarations.
+    community_protocols = set()
+    for module, tree, refs in files.values():
+        if not within(module, "app.modules.community"):
+            continue
+        bindings = {local: target for _, target, local, _ in refs}
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and any(
+                qualified(base, bindings) == "typing.Protocol" for base in node.bases
+            ):
+                community_protocols.add(f"{module}.{node.name}")
+
     # Only public response contracts may expose Pydantic schemas to routers.
     schemas = set(SCHEMA_BASES)
     classes = {}
@@ -505,11 +595,16 @@ def main() -> int:
                 and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Subscript)
                 and qualified(node.value.value, bindings) == "typing.Annotated"
                 and isinstance(node.value.slice, ast.Tuple) and len(node.value.slice.elts) >= 2
-                and qualified(node.value.slice.elts[0], bindings) in {"str", "app.common.domain.email.Email"}
+                and (qualified(node.value.slice.elts[0], bindings) in {"str", "app.common.domain.email.Email"}
+                     or (module == "app.routers.common.form_fields"
+                         and qualified(node.value.slice.elts[0], bindings) == "int"))
                 and all(
-                    isinstance(meta, ast.Call) and qualified(meta.func, bindings) in {
-                        "pydantic.Field", "pydantic.BeforeValidator", "pydantic.PlainValidator", "pydantic.PlainSerializer"
-                    }
+                    isinstance(meta, ast.Call) and (
+                        qualified(meta.func, bindings) in {
+                            "pydantic.Field", "pydantic.BeforeValidator", "pydantic.PlainValidator", "pydantic.PlainSerializer"
+                        } or (module == "app.routers.common.form_fields"
+                              and qualified(meta.func, bindings) == "pydantic.StringConstraints")
+                    )
                     for meta in node.value.slice.elts[1:]
                 )
             ):
@@ -560,6 +655,9 @@ def main() -> int:
             local: target if not direct or local != target.split(".")[0] else local
             for _, target, local, direct in refs
         }
+        if within(module, "app.modules.community"):
+            for line, reason in community_dependencies(module, tree, bindings, community_protocols):
+                errors.append(f"{path.relative_to(ROOT)}:{line}: {reason}")
         if not config_owner:
             for node in ast.walk(tree):
                 if payment_adapter_leak(module, node):

@@ -1,8 +1,7 @@
 from sqlalchemy import delete, insert, select
 
 from app.infrastructure.database.interface import CurrentSession
-from app.modules.community.common.infrastructure.board import Board
-from app.modules.community.common.infrastructure.interest import Interest, UserInterest
+from app.modules.community.common.infrastructure.schema import Board, Interest, UserInterest
 
 from ..repository import CommunityAccountRepository
 

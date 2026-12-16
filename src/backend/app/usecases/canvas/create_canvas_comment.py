@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.canvas_comment import CommentCreateForm, CommentResponse
+from app.common.domain.community.canvas_comment import CommentCreateForm, CommentResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas.interface import CanvasCommentModule
+from app.modules.community.canvas_comment.interface import CanvasCommentModule
 
 
 @dataclass(frozen=True, slots=True)

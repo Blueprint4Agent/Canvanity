@@ -9,6 +9,8 @@ flowchart LR
     U --> N[다른 모듈]
 ```
 
+화살표는 실행 순서다. 코드의 의존 방향은 계약을 기준으로 정한다. 유스케이스는 모듈의 공개 계약을, 모듈은 정책과 저장소 계약을 생성자로 받는다. 구현체가 그 계약을 따르며 진입점에서 주입한다. **모듈끼리 직접 호출하거나 서로의 코드와 타입을 참조할 수 없다.** 형제 모듈의 공개 인터페이스를 주입하는 것도 금지한다.
+
 ## 요청을 따라가는 방법
 
 1. [v1 라우터](../src/backend/app/routers/v1/router.py)에서 URL 접두사와 등록 파일을 찾는다. 예를 들어 `POST /api/v1/auth/signup`은 [가입 라우터](../src/backend/app/routers/v1/auth/signup.py)에 있다. FastAPI가 요청을 검증하고, `@inject`가 키워드 전용 인자로 선언한 유스케이스를 공급한다.
@@ -34,21 +36,32 @@ flowchart LR
 
 ## 커뮤니티 코드 찾기
 
-아래 경로는 `src/backend/app` 기준이다. `routers/v1`의 커뮤니티 라우터는 기능별 `usecases/<기능>/<작업>.py`에서 입력과 유스케이스를 가져온다. 작업 파일마다 `Input`, `Output`과 유스케이스 클래스 하나를 정의한다. 여러 URL이 같은 작업을 수행할 때는 해당 클래스를 공유한다.
+[라우터 등록](../src/backend/app/routers/v1/router.py)을 기준으로 HTTP 경로를 찾는다. 아래 파일명은 `app/routers/v1/`, 모듈명은 [app/modules/community/](../src/backend/app/modules/community/) 기준이다. 유스케이스는 업무별 패키지 아래 `<작업>.py`에 `Input`, `Output`과 작업 클래스 하나를 둔다. 같은 작업을 수행하는 여러 URL은 이 클래스를 공유한다.
 
-| 업무 | 라우터 | 유스케이스 패키지 | 커뮤니티 모듈 |
+| 업무 | 라우터 | 유스케이스 | 모듈 |
 | --- | --- | --- | --- |
-| 보드 개설·설정·회원·등급·홈·구독 | `board.py` | [board](../src/backend/app/usecases/board/) | `board` |
-| 선반·등급별 정책 | `shelf.py` | [shelf](../src/backend/app/usecases/shelf/) | `board` |
-| 초안·본문·게시·피드·댓글·좋아요·통계 | `canvas.py` | [canvas](../src/backend/app/usecases/canvas/) | `canvas` |
-| 캔버스 이미지 | `asset.py` | [asset](../src/backend/app/usecases/asset/) | `asset` |
-| 보드 대표 이미지와 커버 | `board_media.py` | [board_media](../src/backend/app/usecases/board_media/) | `asset` |
-| 공식 관심사·자유 태그 | `interest.py`, `tag.py` | [interest](../src/backend/app/usecases/interest/), [tag](../src/backend/app/usecases/tag/) | `catalog` |
-| 프로필의 관심사·보드 소유자 탈퇴 제한 | `auth/me.py` | [my_account](../src/backend/app/usecases/my_account/) | `account`와 사용자 모듈을 조합 |
+| 보드 개설·설정·홈·소유권 | [board/boards.py](../src/backend/app/routers/v1/board/boards.py) | [board](../src/backend/app/usecases/board/) | `board` |
+| 회원·가입·등급·홈 배치·구독 | [board/](../src/backend/app/routers/v1/board/)의 `members.py`, `membership.py`, `grades.py`, `layout.py`, `subscription.py` | `board` | `board_membership`, `board_grade`, `board_layout`, `board_subscription` |
+| 선반·등급별 정책 | `shelf.py` | [shelf](../src/backend/app/usecases/shelf/) | `shelf` |
+| 초안·본문·게시·수정·휴지통 | [canvas/](../src/backend/app/routers/v1/canvas/)의 `drafts.py`, `documents.py`, `publication.py`, `lifecycle.py` | [canvas](../src/backend/app/usecases/canvas/) | `canvas` |
+| 공개 피드·내 캔버스 | [canvas/feed.py](../src/backend/app/routers/v1/canvas/feed.py) | `canvas` | `canvas_feed`, `canvas_list` |
+| 댓글·좋아요·통계 | `canvas/comments.py`, `canvas/likes.py`, `canvas/stats.py` | `canvas` | `canvas_comment`, `canvas_like`, `canvas_stats` |
+| 캔버스 이미지·보드 미디어 | `asset.py`, `board_media.py` | [asset](../src/backend/app/usecases/asset/), [board_media](../src/backend/app/usecases/board_media/) | `asset`, `board_media` |
+| 공식 관심사·자유 태그 | `interest.py`, `tag.py` | [interest](../src/backend/app/usecases/interest/), [tag](../src/backend/app/usecases/tag/) | `interest`, `tag` |
+| 프로필 관심사·보드 소유자 탈퇴 제한 | `auth/me.py` | [my_account](../src/backend/app/usecases/my_account/) | `account`와 사용자 모듈을 유스케이스가 조합 |
+| 파일 삭제·조회 기록 만료 | [워커](../src/backend/app/workers/) | [community_cleanup](../src/backend/app/usecases/community_cleanup/) | `cleanup`, `view_retention` |
 
-- 각 모듈의 `interface.py`가 공개 연산을 정의한다. 예를 들어 [보드 개설 라우터](../src/backend/app/routers/v1/board.py)는 [create_board.py](../src/backend/app/usecases/board/create_board.py)의 `Input`을 `CreateBoardInput`으로 가져와 `CreateBoard.execute`에 전달한다. 유스케이스는 [BoardModule](../src/backend/app/modules/community/board/interface.py)의 `create`를 호출하고, [구현체](../src/backend/app/modules/community/board/infrastructure/board.py)는 [저장소 계약](../src/backend/app/modules/community/common/repository.py)을 통해 같은 트랜잭션에서 초기 데이터를 저장한다. 라우터는 결과의 `value`를 사용해 응답과 `Location` 헤더를 설정한다.
-- 형제 모듈 사이에는 공개 인터페이스를 포함한 직접 의존을 두지 않는다. `common/`은 개별 모듈을 가져오지 않는다.
-- `app/common/community/`에 공유 DTO와 값, 입력 제한, 오류를 둔다. [저장소와 트랜잭션](../src/backend/app/modules/community/common/infrastructure/)은 보드·캔버스·에셋 등 여러 테이블을 함께 잠그는 동작을 소유한다. 이 경로의 `BoardPermissions`와 `CanvasAccess`는 현재 정책과 접근 조건을 평가한다.
+### 보드 개설과 의존성 역전
+
+1. `POST /api/v1/boards`를 처리하는 [라우터](../src/backend/app/routers/v1/board/boards.py)는 세션 사용자와 검증한 요청으로 [CreateBoard](../src/backend/app/usecases/board/create_board.py)의 입력을 만든다. Pydantic 요청·응답은 [routers/common](../src/backend/app/routers/common/), 업무 계층이 공유하는 값과 계약은 [common/domain/community](../src/backend/app/common/domain/community/), 오류는 [community_errors.py](../src/backend/app/common/community_errors.py)에 둔다.
+2. 유스케이스는 [BoardModule](../src/backend/app/modules/community/board/interface.py)의 `create`를 호출한다. [모듈 구현](../src/backend/app/modules/community/board/module.py)은 [BoardRepository 계약](../src/backend/app/modules/community/common/repository/board.py)을 통해 개설 한도, 주소 중복과 관심사를 확인하고 보드·소유자·등급·정책·선반·홈을 함께 저장한다. 라우터는 결과로 응답 본문과 `Location` 헤더를 만든다.
+3. [저장소 구현](../src/backend/app/modules/community/common/infrastructure/board_repository.py)이 SQL과 잠금, 트랜잭션을 담당한다. 보드 개설에 선반이 필요해도 `board`가 `shelf`를 호출하지 않는다. 두 기능이 같은 저장 단위를 사용할 때는 `common/repository/<기능>.py`의 계약과 `common/infrastructure/<기능>_repository.py`의 구현을 공유한다.
+4. 한 기능에서만 쓰는 저장소는 그 기능 안에 둔다. 예를 들어 [관심사 모듈](../src/backend/app/modules/community/interest/module.py)은 자체 [repository.py](../src/backend/app/modules/community/interest/repository.py)를 주입받고, [infrastructure/repository.py](../src/backend/app/modules/community/interest/infrastructure/repository.py)가 계약을 구현한다.
+
+### 공유 정책과 트랜잭션
+
+[공유 ORM 28개](../src/backend/app/modules/community/common/infrastructure/schema.py)는 인프라에 모은다. 도메인 정책은 [엔티티 계약](../src/backend/app/modules/community/common/domain/entity.py)으로 필요한 필드를 읽는다. [보드 권한](../src/backend/app/modules/community/common/domain/board_permission.py)과 [캔버스 접근](../src/backend/app/modules/community/common/domain/canvas_access.py)은 각각 `BoardPermissionPolicy`와 `CanvasAccessPolicy`를 구현한다. [공급자](../src/backend/app/modules/community/common/infrastructure/provider.py)가 두 정책을 조립한다. `common/`은 개별 기능 모듈에 의존하지 않는다.
+
 - [본문 저장](canvases.md#본문-저장)은 문서 버전과 이미지 참조를 같은 트랜잭션에서 갱신한다. [게시](canvases.md#게시와-열람)는 메타데이터·문서·게시 버전을 확인한 뒤 공개본에 태그와 이미지 참조를 고정한다. 초안만 변경한 경우 기존 공개본을 유지한다.
 - [좋아요와 댓글](canvases.md#좋아요와-댓글)은 게시본 접근을 검사할 때 계산한 동작별 권한을 같은 트랜잭션 안에서만 재사용한다. 다음 요청에서는 현재 회원 상태, 등급, 보드 기본 정책과 선반별 정책을 다시 읽는다.
 - [이미지 업로드](canvases.md#이미지와-삭제-복구)는 저장 의도를 먼저 커밋하고 DB 잠금 밖에서 파일을 저장한 뒤, 권한을 다시 확인해 사용 가능 상태로 바꾼다. 실패한 파일의 정리는 삭제 outbox와 워커가 맡는다. 워커는 [에셋 정리](../src/backend/app/usecases/community_cleanup/cleanup_assets.py)와 [조회 기록 만료](../src/backend/app/usecases/community_cleanup/prune_canvas_views.py)를 각각 호출한다.
