@@ -3,12 +3,13 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
-from app.common.community.board import BoardOwnershipTransferResponse
+from app.common.domain.community.board import BoardOwnershipTransferResponse
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
 from app.modules.community.board.interface import BoardModule
-from app.routers.v1.board import router
+from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
 PATH = "/api/v1/boards/00000000-0000-0000-0000-000000000001/ownership-transfer"
@@ -18,7 +19,7 @@ PATH = "/api/v1/boards/00000000-0000-0000-0000-000000000001/ownership-transfer"
 def ownership_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     module = mock_module(BoardModule)
     return TestClient(app), module
@@ -27,7 +28,7 @@ def ownership_api(sample_user, mock_module):
 def test_ownership_requires_bearer():
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     assert (
         TestClient(app)
         .post(PATH, json={"expected_revision": 0, "target_user_id": 2, "reason": "위임"})
@@ -48,7 +49,9 @@ def test_ownership_route_returns_explicit_receipt(ownership_api):
         PATH, json={"expected_revision": 0, "target_user_id": 2, "reason": "  위임  "}
     )
     assert response.status_code == 200
-    assert response.json() == module.transfer_ownership.return_value.model_dump(mode="json")
+    assert response.json() == TypeAdapter(BoardOwnershipTransferResponse).dump_python(
+        module.transfer_ownership.return_value, mode="json"
+    )
     assert response.headers["cache-control"] == "private, no-store"
     assert module.transfer_ownership.call_args.args[2].reason == "위임"
 

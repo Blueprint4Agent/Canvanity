@@ -1,6 +1,6 @@
 # 보드와 선반
 
-[커뮤니티](community.md)의 접근 경계는 보드다. 선반은 보드 안에서 글을 분류하고, 기본 정책을 동작별로 바꿀 수 있다. 세부 입력과 오류는 [API 계약](../src/contracts/openapi.json), 판단 순서는 [BoardPermissions](../src/backend/app/modules/community/common/infrastructure/board_permission.py)에서 확인한다. 아래 경로는 `/api/v1` 기준이다.
+[커뮤니티](community.md)의 접근 경계는 보드다. 선반은 보드 안에서 글을 분류하고, 기본 정책을 동작별로 바꿀 수 있다. 세부 입력과 오류는 [API 계약](../src/contracts/openapi.json), 판단 순서는 [BoardPermissions](../src/backend/app/modules/community/common/domain/board_permission.py)에서 확인한다. 아래 경로는 `/api/v1` 기준이다.
 
 ## 개설과 화면
 

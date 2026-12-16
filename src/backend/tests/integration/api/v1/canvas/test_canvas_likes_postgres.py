@@ -13,23 +13,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.board import BoardCreateForm
-from app.common.community.canvas import CanvasCreateForm, CanvasPublishForm
-from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.common.community_errors import CanvasErrorCode, CanvasException
+from app.common.domain.community.board import BoardCreateForm
+from app.common.domain.community.canvas import CanvasCreateForm, CanvasPublishForm
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
-from app.modules.community.board.infrastructure.board import BoardModuleImpl
-from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
-from app.modules.community.canvas.infrastructure.canvas_like import CanvasLikeModuleImpl
-from app.modules.community.common.infrastructure.board import (
-    Board,
-    BoardMember,
+from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.canvas_like.module import CanvasLikeModuleImpl
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.board_repository import (
     BoardRepository,
     BoardTransaction,
 )
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
-from app.modules.community.common.infrastructure.canvas import CanvasLike, CanvasRepository
-from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
+from app.modules.community.common.infrastructure.schema import Board, BoardMember, CanvasLike
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.tag.test_tag_postgres import wait_until_blocked
 

@@ -5,36 +5,35 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import TypeAdapter
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community.board import BoardCreateForm, BoardDeleteForm
-from app.common.community.board_layout import BoardLayoutSaveForm
-from app.common.community.errors import AuthException, BoardErrorCode, BoardException
+from app.common.community_errors import AuthException, BoardErrorCode, BoardException
+from app.common.domain.community.board import BoardCreateForm, BoardDeleteForm
+from app.common.domain.community.board_home import BoardHomeResponse
+from app.common.domain.community.board_layout import BoardLayoutSaveForm
+from app.common.domain.community.board_layout_document import BoardLayoutDocument
 from app.infrastructure.database.provider import get_db
-from app.modules.community.board.infrastructure.board import BoardModuleImpl
-from app.modules.community.board.infrastructure.board_layout import BoardLayoutModuleImpl
-from app.modules.community.common.infrastructure.asset import (
+from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.board_layout.module import BoardLayoutModuleImpl
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.board_repository import BoardRepository
+from app.modules.community.common.infrastructure.schema import (
     Asset,
     AssetDeletionOutbox,
-    CanvasAssetRef,
-)
-from app.modules.community.common.infrastructure.board import (
     Board,
     BoardLayout,
     BoardMember,
     BoardMemberAudit,
-    BoardRepository,
-    Shelf,
-    ShelfPolicy,
-)
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
-from app.modules.community.common.infrastructure.canvas import (
     Canvas,
+    CanvasAssetRef,
     CanvasDocument,
     CanvasPublication,
     CanvasPublicationTag,
+    Shelf,
+    ShelfPolicy,
 )
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster, window
@@ -48,8 +47,16 @@ def services(test_db):
     return BoardModuleImpl(permissions, repository), BoardLayoutModuleImpl(permissions, repository)
 
 
+def home_json(home: BoardHomeResponse) -> str:
+    return TypeAdapter(BoardHomeResponse).dump_json(home).decode()
+
+
 def form(document, revision=0):
-    return BoardLayoutSaveForm(expected_revision=revision, reason="공식 홈 운영", document=document)
+    return BoardLayoutSaveForm(
+        expected_revision=revision,
+        reason="공식 홈 운영",
+        document=BoardLayoutDocument.model_validate(document),
+    )
 
 
 async def state(test_db, board_id):
@@ -359,12 +366,12 @@ async def assert_projection(test_db, r):
         home = await boards.home(None, board_id=board_id)
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", observe)
-    text = home.model_dump_json()
+    text = home_json(home)
     assert str(private.id) not in text and "private-custom-secret-id" not in text
     assert "비밀 회원 Shelf" not in text and "기밀 공개본" not in text and "기밀 초안" not in text
     assert "hidden-source" in text and "숨긴 메뉴 공개본" in text
     assert hidden.id not in [s.id for s in home.shelves]
-    assert str(private.id) in (await layout.get(r.owner.id, board_id)).model_dump_json()
+    assert str(private.id) in (await layout.get(r.owner.id, board_id)).document.model_dump_json()
     assert next(d for d in home.widget_data if d.type == "board_cover").media is None
     collection = [d for d in home.widget_data if d.type == "canvas_collection"]
     assert all(item.view == "publication" for d in collection for item in d.items)
@@ -372,7 +379,7 @@ async def assert_projection(test_db, r):
     assert old.canvas.title == "공개 제목 900" and old.canvas.tags[0].id == r.old.id
     assert all(item.canvas.id.int != 994 for d in collection for item in d.items)
     owner_home = await boards.home(r.owner.id, board_id=board_id)
-    assert "private-custom-secret-id" not in owner_home.model_dump_json()
+    assert "private-custom-secret-id" not in home_json(owner_home)
     assert all(
         item.canvas.id.int != 994
         for d in owner_home.widget_data
@@ -388,7 +395,7 @@ async def assert_projection(test_db, r):
     )  # Board + hidden + private, duplicate Board reused.
     # Readable private source becomes visible on promotion; it disappears again on revocation.
     promoted = await boards.home(r.reader.id, board_id=board_id)
-    assert "기밀 공개본" in promoted.model_dump_json()
+    assert "기밀 공개본" in home_json(promoted)
     async with test_db() as db:
         (await db.get(BoardMember, (board_id, r.reader.id))).grade_id = r.grades[0][0].id
         await db.delete(await db.get(ShelfPolicy, (board_id, private.id, "read_canvas")))
@@ -398,11 +405,11 @@ async def assert_projection(test_db, r):
         await db.flush()
         await db.delete(await db.get(Shelf, private.id))
         await db.commit()
+    assert "private-custom-secret-id" not in home_json(await boards.home(None, board_id=board_id))
     assert (
         "private-custom-secret-id"
-        not in (await boards.home(None, board_id=board_id)).model_dump_json()
+        in (await layout.get(r.owner.id, board_id)).document.model_dump_json()
     )
-    assert "private-custom-secret-id" in (await layout.get(r.owner.id, board_id)).model_dump_json()
     return document
 
 
@@ -452,7 +459,7 @@ async def assert_collection_bounds(test_db, r):
     assert [item.canvas.id.int for item in result.widget_data[0].items] == list(
         range(10025, 10005, -1)
     )
-    assert "공개하면 안 되는 초안" not in result.model_dump_json()
+    assert "공개하면 안 되는 초안" not in home_json(result)
 
 
 def test_sqlite_layout_storage_roles_failure_preservation_and_visitor_projection(

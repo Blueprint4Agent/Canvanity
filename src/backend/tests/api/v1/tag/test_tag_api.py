@@ -4,11 +4,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community.errors import TagErrorCode, TagException
-from app.common.community.tag import TagCatalogResponse, TagCreationResult, TagResponse
+from app.common.community_errors import TagErrorCode, TagException
+from app.common.domain.community.tag import TagCatalogResponse, TagCreationResult, TagResponse
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.catalog.interface import TagModule
+from app.modules.community.tag.interface import TagModule
 from app.routers.v1.tag import router
 
 pytestmark = pytest.mark.api_test

@@ -9,20 +9,20 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community.canvas_list import CanvasListQuery, CanvasListResponse
-from app.common.community.errors import (
+from app.common.community_errors import (
     AuthErrorCode,
     AuthException,
     CanvasErrorCode,
     CanvasException,
 )
+from app.common.domain.community.canvas_list import CanvasListQuery, CanvasListResponse
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
 from app.http.openapi import register_openapi_contracts
-from app.modules.community.canvas.infrastructure.canvas_list import CanvasListModuleImpl
-from app.modules.community.canvas.interface import CanvasListModule
-from app.routers.v1.canvas import router
+from app.modules.community.canvas_list.interface import CanvasListModule
+from app.modules.community.canvas_list.module import CanvasListModuleImpl
 from app.routers.v1.events import RealtimeStreamEvent
+from app.routers.v1.router import canvas_router as router
 
 pytestmark = pytest.mark.api_test
 PATH = "/api/v1/me/canvases"
@@ -62,8 +62,8 @@ def test_list_session_identity_defaults_cache_and_openapi(list_api, sample_user)
     params = {
         "status": "all",
         "publication": "unpublished",
-        "board_id": str(UUID(int=2)),
-        "shelf_id": str(UUID(int=3)),
+        "board_id": UUID(int=2),
+        "shelf_id": UUID(int=3),
         "limit": 100,
         "sort": "last_modified",
         "cursor": "valid-cursor",

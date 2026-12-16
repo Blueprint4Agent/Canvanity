@@ -12,21 +12,20 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.canvas_comment import CommentCreateForm
-from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.common.community_errors import CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas_comment import CommentCreateForm
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
-from app.modules.community.canvas.infrastructure.canvas_comment import CanvasCommentModuleImpl
-from app.modules.community.canvas.infrastructure.canvas_like import CanvasLikeModuleImpl
-from app.modules.community.canvas.infrastructure.canvas_stats import CanvasStatsModuleImpl
-from app.modules.community.cleanup.module import ViewRetentionModuleImpl
-from app.modules.community.common.infrastructure.board import BoardMember
-from app.modules.community.common.infrastructure.canvas import Canvas, CanvasRepository
-from app.modules.community.common.infrastructure.canvas_comment import CommentRepository
-from app.modules.community.common.infrastructure.canvas_stats import (
+from app.modules.community.canvas_comment.infrastructure.repository import CommentRepository
+from app.modules.community.canvas_comment.module import CanvasCommentModuleImpl
+from app.modules.community.canvas_like.module import CanvasLikeModuleImpl
+from app.modules.community.canvas_stats.module import CanvasStatsModuleImpl
+from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
+from app.modules.community.common.infrastructure.canvas_stats_repository import (
     CanvasStatsRepository,
-    CanvasView,
 )
+from app.modules.community.common.infrastructure.schema import BoardMember, Canvas, CanvasView
+from app.modules.community.view_retention.module import ViewRetentionModuleImpl
 from app.modules.user.common.infrastructure.schema import User
 from app.usecases.community_cleanup.prune_canvas_views import PruneCanvasViews, cleanup_canvas_views
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed

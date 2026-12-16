@@ -7,12 +7,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community.canvas_stats import CanvasStatsResponse, CanvasViewResponse
-from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.common.community_errors import CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas_stats import CanvasStatsResponse, CanvasViewResponse
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.canvas.interface import CanvasStatsModule
-from app.routers.v1.canvas import router
+from app.modules.community.canvas_stats.interface import CanvasStatsModule
+from app.routers.v1.router import canvas_router as router
 
 pytestmark = pytest.mark.api_test
 ID = UUID(int=1)

@@ -3,6 +3,7 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
@@ -14,7 +15,18 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.board import (
+from app.common.community_errors import (
+    AssetException,
+    AuthErrorCode,
+    AuthException,
+    BoardErrorCode,
+    BoardException,
+    CanvasErrorCode,
+    CanvasException,
+    ShelfErrorCode,
+    ShelfException,
+)
+from app.common.domain.community.board import (
     ACTIONS,
     BoardCreateForm,
     BoardDeleteForm,
@@ -32,58 +44,48 @@ from app.common.community.board import (
     ShelfOrderForm,
     ShelfPoliciesForm,
 )
-from app.common.community.canvas import CanvasCreateForm, CanvasPatchForm, CanvasRevisionForm
-from app.common.community.errors import (
-    AssetException,
-    AuthErrorCode,
-    AuthException,
-    BoardErrorCode,
-    BoardException,
-    CanvasErrorCode,
-    CanvasException,
-    ShelfErrorCode,
-    ShelfException,
-)
+from app.common.domain.community.board_policy import ActionPolicy, ShelfPolicyActions
+from app.common.domain.community.canvas import CanvasCreateForm, CanvasPatchForm, CanvasRevisionForm
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.object_storage.identity import StorageLocation
 from app.infrastructure.object_storage.local import LocalObjectStorage
 from app.modules.community.account.exceptions import BoardOwnershipRequired
-from app.modules.community.asset.infrastructure.asset import AssetModuleImpl
-from app.modules.community.board.infrastructure.board import BoardModuleImpl
-from app.modules.community.board.infrastructure.board_grade import BoardGradeModuleImpl
-from app.modules.community.board.infrastructure.board_membership import BoardMembershipModuleImpl
-from app.modules.community.board.infrastructure.shelf import ShelfModuleImpl
-from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.asset.module import AssetModuleImpl
+from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.board_grade.module import BoardGradeModuleImpl
+from app.modules.community.board_membership.module import BoardMembershipModuleImpl
+from app.modules.community.canvas.module import CanvasModuleImpl
 from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
-from app.modules.community.common.infrastructure.asset import (
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.asset_repository import AssetRepository
+from app.modules.community.common.infrastructure.board_repository import (
+    BoardRepository,
+    BoardTransaction,
+)
+from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
+from app.modules.community.common.infrastructure.image import WebPImageEncoder
+from app.modules.community.common.infrastructure.image_storage import PrivateImageStorage
+from app.modules.community.common.infrastructure.schema import (
     Asset,
     AssetDeletionOutbox,
-    AssetRepository,
-    CanvasAssetRef,
-)
-from app.modules.community.common.infrastructure.board import (
     Board,
     BoardLayout,
     BoardMember,
     BoardMemberAudit,
     BoardMemberGrade,
-    BoardRepository,
-    BoardTransaction,
+    Canvas,
+    CanvasAssetRef,
+    CanvasDocument,
     Shelf,
     ShelfPolicy,
 )
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
-from app.modules.community.common.infrastructure.canvas import (
-    Canvas,
-    CanvasDocument,
-    CanvasRepository,
-)
-from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.community.shelf.module import ShelfModuleImpl
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.community_deletion import delete_account
-from tests.unit.services.test_canvas_image import encoded_image
+from tests.fixtures.community_image import encoded_image
 
 pytestmark = [
     pytest.mark.primary_data,
@@ -313,7 +315,7 @@ async def assert_member_invitations(test_db, user_id, board_id):
     assert result.member.role == "member" and result.member.grade_id == default_id
     assert result.board_revision == home.board.revision + 1
     repeated = await service.invite(
-        user_id, board_id, form.model_copy(update={"expected_revision": result.board_revision})
+        user_id, board_id, replace(form, expected_revision=result.board_revision)
     )
     assert repeated == result
     async with test_db() as db:
@@ -613,13 +615,8 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
         await db.rollback()
     current = await service.list(owner_id, board_id, manage=True)
     ids = [s.id for s in current.items][::-1]
-    actions = {a: None for a in ACTIONS}
-    actions["react"] = {
-        "audience": "members",
-        "min_grade_id": own_grade,
-        "staff_only": False,
-        "staff_bypass": True,
-    }
+    inherited = ShelfPolicyActions(**{action: None for action in ACTIONS})
+    actions = replace(inherited, react=ActionPolicy(audience="members", min_grade_id=own_grade))
     results = await asyncio.gather(
         service.reorder(
             owner_id,
@@ -656,13 +653,10 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
             .where(BoardMemberAudit.board_id == board_id)
         )
     ordered = [s.id for s in saved.items][::-1]
-    changed_actions = saved_board_policy.actions.model_dump()
-    changed_actions["react"] = {
-        "audience": "members",
-        "min_grade_id": None,
-        "staff_only": True,
-        "staff_bypass": False,
-    }
+    changed_actions = replace(
+        saved_board_policy.actions,
+        react=ActionPolicy(audience="members", staff_only=True, staff_bypass=False),
+    )
     with patch(
         "sqlalchemy.ext.asyncio.AsyncSession.commit", side_effect=SQLAlchemyError("commit failed")
     ):
@@ -680,7 +674,7 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
                 ShelfPoliciesForm(
                     expected_revision=saved.board_revision,
                     reason="정책 롤백",
-                    actions={**actions, "react": None} if saved_policy.actions.react else actions,
+                    actions=inherited if saved_policy.actions.react else actions,
                 ),
             ),
             lambda: service.set_board_policies(
@@ -902,13 +896,10 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
         author_id, board_id, CanvasCreateForm(shelf_id=general, title="작성자 초안")
     )
     policy = await shelves.shelf_policies(owner_id, general)
-    actions = policy.actions.model_dump()
-    actions["create_canvas"] = {
-        "audience": "members",
-        "min_grade_id": None,
-        "staff_only": True,
-        "staff_bypass": False,
-    }
+    actions = replace(
+        policy.actions,
+        create_canvas=ActionPolicy(audience="members", staff_only=True, staff_bypass=False),
+    )
     results = await asyncio.gather(
         service.change(
             author_id,
@@ -944,7 +935,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
         ShelfPoliciesForm(
             expected_revision=policy.board_revision,
             reason="계정 경쟁 준비",
-            actions={a: None for a in ACTIONS},
+            actions=ShelfPolicyActions(**{a: None for a in ACTIONS}),
         ),
     )
     results = await asyncio.gather(
@@ -1109,7 +1100,9 @@ async def assert_canvas_assets(test_db, owner_id, root):
     storage = LocalObjectStorage(root, 8 * 1024 * 1024)
     await storage.initialize()
     location = StorageLocation("a" * 64, {"provider": "local", "root": str(root)})
-    service = AssetModuleImpl(access, repository, storage, location)
+    service = AssetModuleImpl(
+        access, repository, PrivateImageStorage(storage, location), WebPImageEncoder()
+    )
     cleanup = AssetCleanupModuleImpl(repository, CleanupStorage(storage, location))
 
     async def chunks():

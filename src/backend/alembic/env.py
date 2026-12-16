@@ -16,16 +16,7 @@ from app.modules.auth.credential.infrastructure.schema import Credential  # noqa
 from app.modules.auth.identity.infrastructure.schema import AuthIdentity  # noqa: F401
 from app.modules.billing.checkout.infrastructure.schema import BillingCheckout  # noqa: F401
 from app.modules.billing.common.infrastructure.schema import BillingCustomer  # noqa: F401
-from app.modules.community.common.infrastructure import (  # noqa: F401
-    asset,
-    board,
-    board_media,
-    canvas,
-    canvas_comment,
-    canvas_stats,
-    interest,
-    tag,
-)
+from app.modules.community.common.infrastructure import schema as community_schema  # noqa: F401
 from app.modules.inquiry.infrastructure.schema import InquiryMessageRow, InquiryRow  # noqa: F401
 from app.modules.notification.inbox.infrastructure.schema import InboxRow  # noqa: F401
 from app.modules.notification.outbox.infrastructure.schema import NotificationRow  # noqa: F401

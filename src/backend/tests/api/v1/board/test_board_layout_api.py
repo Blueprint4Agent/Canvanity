@@ -6,12 +6,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.common.community.board_layout import BoardLayoutDocument
-from app.common.community.board_layout_limits import MAX_BOARD_LAYOUT_REQUEST_BYTES
+from app.common.domain.community.board_layout_document import BoardLayoutDocument
+from app.common.domain.community.board_layout_limits import MAX_BOARD_LAYOUT_REQUEST_BYTES
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board.interface import BoardLayoutModule
-from app.routers.v1.board import router
+from app.modules.community.board_layout.interface import BoardLayoutModule
+from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
 BOARD = str(UUID(int=1))
@@ -28,7 +28,7 @@ WIDGET = {
 def layout_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     module = mock_module(BoardLayoutModule)
     module.save.return_value = module.get.return_value = {
@@ -97,10 +97,13 @@ def test_all_four_types_and_semantic_bytes(monkeypatch):
     ]
     doc = {"schema_version": 1, "widgets": widgets}
     canonical = BoardLayoutDocument.model_validate(doc).canonical_bytes()
-    monkeypatch.setattr("app.common.community.board_layout.MAX_BOARD_LAYOUT_BYTES", len(canonical))
+    monkeypatch.setattr(
+        "app.common.domain.community.board_layout_document.MAX_BOARD_LAYOUT_BYTES", len(canonical)
+    )
     BoardLayoutDocument.model_validate(doc)
     monkeypatch.setattr(
-        "app.common.community.board_layout.MAX_BOARD_LAYOUT_BYTES", len(canonical) - 1
+        "app.common.domain.community.board_layout_document.MAX_BOARD_LAYOUT_BYTES",
+        len(canonical) - 1,
     )
     with pytest.raises(ValidationError):
         BoardLayoutDocument.model_validate(doc)

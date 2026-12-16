@@ -8,9 +8,9 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community.board_media import now
+from app.common.domain.community.board_media import now
 from app.infrastructure.database.migrations import _build_alembic_config
-from app.modules.community.common.infrastructure.board_media import BoardMediaAsset
+from app.modules.community.common.infrastructure.schema import BoardMediaAsset
 from tests.integration.api.v1.board.test_board_media_postgres import old_state, seed_legacy
 
 pytestmark = pytest.mark.primary_data

@@ -5,15 +5,15 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community.errors import BoardErrorCode, BoardException
+from app.common.community_errors import BoardErrorCode, BoardException
 from app.infrastructure.database.provider import get_db
-from app.modules.community.common.infrastructure.board import (
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMember,
     BoardMemberAudit,
     BoardMemberGrade,
 )
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD, signup
 
 pytestmark = pytest.mark.primary_data
@@ -163,9 +163,7 @@ def test_join_rollback_and_injected_policy(integration_client):
             raise BoardException(BoardErrorCode.NOT_FOUND)
 
     # Board permissions are now constructed by the module provider on each request.
-    with patch(
-        "app.modules.community.common.infrastructure.board_permission.BoardPermissions", Deny
-    ):
+    with patch("app.modules.community.common.infrastructure.provider.BoardPermissions", Deny):
         assert client.get(path + "/home", headers=owner).status_code == 404
         assert client.post(path + "/join", headers=member).status_code == 404
 

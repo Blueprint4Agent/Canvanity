@@ -1,5 +1,6 @@
 """Owner listing on real SQL: current policy, clocks, expiry, pagination and bounded reads."""
 
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -8,8 +9,8 @@ import pytest
 from sqlalchemy import delete, event, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community.canvas import (
-    CanvasContent,
+from app.common.community_errors import AuthException, CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas import (
     CanvasCreateForm,
     CanvasDocumentSaveForm,
     CanvasPatchForm,
@@ -17,25 +18,23 @@ from app.common.community.canvas import (
     CanvasRevisionForm,
     CanvasUnpublishForm,
 )
-from app.common.community.canvas_list import CanvasListQuery
-from app.common.community.errors import AuthException, CanvasErrorCode, CanvasException
+from app.common.domain.community.canvas_document import CanvasContent
+from app.common.domain.community.canvas_list import CanvasListQuery
 from app.infrastructure.database.base import Base
 from app.infrastructure.database.provider import get_db
-from app.modules.community.canvas.infrastructure.canvas_list import CanvasListModuleImpl
-from app.modules.community.common.infrastructure.board import (
+from app.modules.community.canvas_list.infrastructure.repository import CanvasListRepository
+from app.modules.community.canvas_list.module import CanvasListModuleImpl
+from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMember,
     BoardPolicy,
-    Shelf,
-    ShelfPolicy,
-)
-from app.modules.community.common.infrastructure.canvas import (
     Canvas,
     CanvasDocument,
     CanvasPublication,
     CanvasPublicationCounter,
+    Shelf,
+    ShelfPolicy,
 )
-from app.modules.community.common.infrastructure.canvas_list import CanvasListRepository
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import draft as draft
@@ -71,11 +70,12 @@ async def listing(r, user_id=None, **query):
 async def assert_parity(r, response):
     for item in response.items:
         with patch(
-            "app.modules.community.canvas.infrastructure.canvas.utc_now",
+            "app.modules.community.canvas.module.utc_now",
             return_value=response.as_of,
         ):
             single = await r.canvas.get(r.writer.id, item.canvas.id, view="draft")
-        assert item.model_dump(include=set(type(single).model_fields)) == single.model_dump()
+        single_fields = asdict(single)
+        assert {k: v for k, v in asdict(item).items() if k in single_fields} == single_fields
         assert item.last_modified_at == max(item.canvas.updated_at, item.document_updated_at)
 
 
@@ -169,7 +169,7 @@ async def assert_queries(test_db, r):
         assert item.document_revision == 2 and item.canvas.revision == 3
         assert item.last_modified_at == AT and item.trash_expires_at is None
         assert item.trash_expired is False
-        assert set(item.model_dump()) == {
+        assert set(asdict(item)) == {
             "canvas",
             "document_revision",
             "view",
@@ -329,7 +329,7 @@ async def assert_lifecycle(test_db, r):
         await db.commit()
     cursor = (await listing(r, limit=2)).next_cursor
     with patch(
-        "app.modules.community.common.infrastructure.canvas.utc_now",
+        "app.modules.community.common.infrastructure.canvas_repository.utc_now",
         return_value=AT + timedelta(seconds=1),
     ):
         await r.canvas.save_document(
@@ -346,7 +346,7 @@ async def assert_lifecycle(test_db, r):
     assert newest.last_modified_at == AT + timedelta(seconds=1)
     assert canvas_id not in [item.canvas.id for item in (await listing(r, cursor=cursor)).items]
     with patch(
-        "app.modules.community.common.infrastructure.canvas.utc_now",
+        "app.modules.community.common.infrastructure.canvas_repository.utc_now",
         return_value=AT + timedelta(seconds=2),
     ):
         await r.canvas.change(
@@ -383,7 +383,7 @@ async def assert_lifecycle(test_db, r):
             (await db.get(Canvas, canvas_id)).trashed_at = AT - timedelta(days=30)
             await db.commit()
         with patch(
-            "app.modules.community.canvas.infrastructure.canvas_list.utc_now",
+            "app.modules.community.canvas_list.module.utc_now",
             return_value=AT + delta,
         ):
             trash = await listing(r, status="trashed")
@@ -392,7 +392,7 @@ async def assert_lifecycle(test_db, r):
         assert item.capabilities.restore is not expired
         await assert_parity(r, trash)
     with patch(
-        "app.modules.community.canvas.infrastructure.canvas.utc_now",
+        "app.modules.community.canvas.module.utc_now",
         return_value=AT - timedelta(microseconds=1),
     ):
         await r.canvas.restore(r.writer.id, canvas_id, CanvasRevisionForm(expected_revision=2))

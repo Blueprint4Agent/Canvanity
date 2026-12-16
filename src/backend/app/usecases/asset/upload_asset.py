@@ -2,7 +2,7 @@ from collections.abc import AsyncIterable
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.asset import AssetResponse
+from app.common.domain.community.asset import AssetResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
 from app.modules.community.asset.interface import AssetModule
 

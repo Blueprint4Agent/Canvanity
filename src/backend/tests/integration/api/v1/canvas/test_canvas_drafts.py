@@ -6,12 +6,16 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community.board import ACTIONS
-from app.common.community.canvas import CanvasMetadata
+from app.common.domain.community.board import ACTIONS
 from app.infrastructure.database.provider import get_db
-from app.modules.community.common.infrastructure.board import Board, BoardMember
-from app.modules.community.common.infrastructure.canvas import Canvas, CanvasDocument
+from app.modules.community.common.infrastructure.schema import (
+    Board,
+    BoardMember,
+    Canvas,
+    CanvasDocument,
+)
 from app.modules.user.common.infrastructure.schema import User
+from app.routers.common.canvas import CanvasMetadata
 from tests.fixtures.community_deletion import delete_account
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD, signup
 from tests.integration.api.v1.board.test_board_member_administration import (
@@ -384,7 +388,7 @@ def test_restoration_window_is_thirty_days_without_automatic_republication(draft
             await db.commit()
 
     r.client.portal.call(age)
-    with patch("app.modules.community.canvas.infrastructure.canvas.utc_now", return_value=now):
+    with patch("app.modules.community.canvas.module.utc_now", return_value=now):
         restored = mutate(r, "POST", suffix="/restore")
     assert restored.status_code == expected
     if expected == 409:
@@ -419,7 +423,7 @@ def test_document_initialization_failure_does_not_leave_metadata(draft):
     r = draft
     before = snapshot(r)
     with patch(
-        "app.modules.community.common.infrastructure.canvas.CanvasDocument",
+        "app.modules.community.common.infrastructure.canvas_repository.CanvasDocument",
         side_effect=SQLAlchemyError("document initialization failed"),
     ):
         result = create(r)

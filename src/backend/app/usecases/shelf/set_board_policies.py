@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.board import BoardPoliciesForm, BoardPoliciesResponse
+from app.common.domain.community.board import BoardPoliciesForm, BoardPoliciesResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board.interface import ShelfModule
+from app.modules.community.shelf.interface import ShelfModule
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.canvas import CanvasLikeResponse
+from app.common.domain.community.canvas import CanvasLikeResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas.interface import CanvasLikeModule
+from app.modules.community.canvas_like.interface import CanvasLikeModule
 
 
 @dataclass(frozen=True, slots=True)

@@ -4,17 +4,18 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
-from app.common.community.board import (
+from app.common.domain.community.board import (
     BOARD_SETTING_FIELDS,
-    BoardSettingsPatchForm,
     BoardSummary,
     BoardUpdateResponse,
 )
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
 from app.modules.community.board.interface import BoardModule
-from app.routers.v1.board import router
+from app.routers.common.board import BoardSettingsPatchForm
+from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
 PATH = "/api/v1/boards/00000000-0000-0000-0000-000000000001"
@@ -24,7 +25,7 @@ PATH = "/api/v1/boards/00000000-0000-0000-0000-000000000001"
 def settings_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     module = mock_module(BoardModule)
     return TestClient(app), module
@@ -33,7 +34,7 @@ def settings_api(sample_user, mock_module):
 def test_settings_requires_bearer():
     app = FastAPI()
     register_exception_handlers(app)
-    app.include_router(router, prefix="/api/v1/boards")
+    app.include_router(router, prefix="/api/v1")
     assert (
         TestClient(app)
         .patch(PATH, json={"expected_revision": 0, "reason": "설정", "name": "보드"})
@@ -65,9 +66,12 @@ def test_settings_route_response_and_patch_contract(settings_api):
         PATH, json={"expected_revision": 0, "reason": "  관리  ", "rules": "규칙"}
     )
     assert response.status_code == 200, response.text
-    assert response.json() == module.update.return_value.model_dump(mode="json")
+    assert response.json() == TypeAdapter(BoardUpdateResponse).dump_python(
+        module.update.return_value, mode="json"
+    )
     assert response.headers["cache-control"] == "private, no-store"
     assert module.update.call_args.args[2].reason == "관리"
+    assert module.update.call_args.args[2].fields_set == {"rules"}
     schema = BoardSettingsPatchForm.model_json_schema()
     assert schema["required"] == ["expected_revision", "reason"]
     assert [variant["required"] for variant in schema["allOf"][0]["anyOf"]] == [

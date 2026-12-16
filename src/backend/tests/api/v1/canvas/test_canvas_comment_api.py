@@ -7,11 +7,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community.canvas_comment import CommentCapabilities, CommentPage, CommentResponse
+from app.common.domain.community.canvas_comment import (
+    CommentCapabilities,
+    CommentPage,
+    CommentResponse,
+)
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.canvas.interface import CanvasCommentModule
-from app.routers.v1.canvas import router
+from app.modules.community.canvas_comment.interface import CanvasCommentModule
+from app.routers.v1.router import canvas_router as router
 
 pytestmark = pytest.mark.api_test
 PATH = f"/api/v1/canvases/{UUID(int=1)}/comments"

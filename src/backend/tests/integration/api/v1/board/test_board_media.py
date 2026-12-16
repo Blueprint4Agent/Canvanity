@@ -14,40 +14,40 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community.board import BoardDeleteForm
-from app.common.community.board_media import BoardMediaChangeForm
+from app.common.domain.community.board import BoardDeleteForm
+from app.common.domain.community.board_media import BoardMediaChangeForm
 from app.infrastructure.database.provider import get_db
 from app.infrastructure.object_storage.base import StorageError, StorageErrorCode
-from app.modules.community.asset.infrastructure.board_media import BoardMediaModuleImpl
-from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.board_media.module import BoardMediaModuleImpl
 from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
-from app.modules.community.common.infrastructure.asset import (
-    Asset,
-    AssetDeletionOutbox,
-    AssetRepository,
-    CanvasAssetRef,
-)
-from app.modules.community.common.infrastructure.board import (
-    Board,
-    BoardMember,
-    BoardMemberAudit,
-    BoardRepository,
-)
-from app.modules.community.common.infrastructure.board_media import (
-    BoardMediaAsset,
-    BoardMediaRef,
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.asset_repository import AssetRepository
+from app.modules.community.common.infrastructure.board_media_repository import (
     BoardMediaRepository,
     BoardMediaTransaction,
 )
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.board_repository import BoardRepository
+from app.modules.community.common.infrastructure.image import WebPImageEncoder
+from app.modules.community.common.infrastructure.image_storage import PrivateImageStorage
+from app.modules.community.common.infrastructure.schema import (
+    Asset,
+    AssetDeletionOutbox,
+    Board,
+    BoardMediaAsset,
+    BoardMediaRef,
+    BoardMember,
+    BoardMemberAudit,
+    CanvasAssetRef,
+)
 from app.modules.user.common.infrastructure.schema import User
+from tests.fixtures.community_image import encoded_image
 from tests.integration.api.v1.board.test_board_member_administration import (
     revision,
     roster as roster,
     window,
 )
-from tests.unit.services.test_canvas_image import encoded_image
 
 pytestmark = pytest.mark.primary_data
 
@@ -61,7 +61,12 @@ def media(roster):
     r.repository = BoardMediaRepository(get_db)
     r.cleanup_repository = AssetRepository(get_db)
     r.cleanup = AssetCleanupModuleImpl(r.cleanup_repository, CleanupStorage(r.storage, r.location))
-    r.service = BoardMediaModuleImpl(BoardPermissions(), r.repository, r.storage, r.location)
+    r.service = BoardMediaModuleImpl(
+        BoardPermissions(),
+        r.repository,
+        PrivateImageStorage(r.storage, r.location),
+        WebPImageEncoder(),
+    )
     return r
 
 
@@ -372,7 +377,8 @@ def test_limits_saturation_and_database_ready_same_board_slot_constraints(media,
     r = media
     first = upload(r).json()["media"]
     monkeypatch.setattr(
-        "app.modules.community.common.infrastructure.board_media.MAX_BOARD_MEDIA_ASSETS", 1
+        "app.modules.community.common.infrastructure.board_media_repository.MAX_BOARD_MEDIA_ASSETS",
+        1,
     )
     assert upload(r).status_code == 409
 

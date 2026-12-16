@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.community.board_media import BoardMediaSlot
+from app.common.domain.community.board_policy import BoardMediaSlot
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.asset.interface import BoardMediaModule
+from app.modules.community.board_media.interface import BoardMediaModule
 
 
 @dataclass(frozen=True, slots=True)

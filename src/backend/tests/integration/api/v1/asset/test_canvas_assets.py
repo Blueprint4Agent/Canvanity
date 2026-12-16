@@ -13,23 +13,26 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community.errors import AssetErrorCode, AssetException
+from app.common.community_errors import AssetErrorCode, AssetException
 from app.infrastructure.database.provider import get_db
 from app.infrastructure.object_storage.base import StorageError, StorageErrorCode
 from app.infrastructure.object_storage.identity import StorageLocation
-from app.modules.community.asset.infrastructure.asset import AssetModuleImpl
+from app.modules.community.asset.module import AssetModuleImpl
 from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
-from app.modules.community.common.infrastructure.asset import (
+from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.asset_repository import AssetRepository
+from app.modules.community.common.infrastructure.image import WebPImageEncoder
+from app.modules.community.common.infrastructure.image_storage import PrivateImageStorage
+from app.modules.community.common.infrastructure.schema import (
     Asset,
     AssetDeletionOutbox,
-    AssetRepository,
+    BoardMember,
     CanvasAssetRef,
 )
-from app.modules.community.common.infrastructure.board import BoardMember
-from app.modules.community.common.infrastructure.board_permission import BoardPermissions
-from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
 from app.modules.user.common.infrastructure.schema import User
+from tests.fixtures.community_image import encoded_image
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import (
     board_write,
@@ -38,7 +41,6 @@ from tests.integration.api.v1.canvas.test_canvas_drafts import (
     mutate,
     promote,
 )
-from tests.unit.services.test_canvas_image import encoded_image
 
 pytestmark = pytest.mark.primary_data
 
@@ -318,9 +320,12 @@ def test_reservation_failure_never_calls_storage_and_cancelled_put_remains_recov
             yield encoded_image()
 
         with pytest.raises(asyncio.CancelledError):
-            await AssetModuleImpl(r.access, r.repository, r.storage, r.location).upload(
-                r.ids["member"], r.canvas_id, chunks()
-            )
+            await AssetModuleImpl(
+                r.access,
+                r.repository,
+                PrivateImageStorage(r.storage, r.location),
+                WebPImageEncoder(),
+            ).upload(r.ids["member"], r.canvas_id, chunks())
 
     r.client.portal.call(invoke)
     assert stored(r)[1][0].reason == "upload_failed"
@@ -447,7 +452,7 @@ def test_board_delete_rolls_back_intent_or_commits_durable_parent_independent_cl
 def test_quota_and_ready_reference_foreign_key(images, monkeypatch):
     r = images
     monkeypatch.setattr(
-        "app.modules.community.common.infrastructure.asset.MAX_ASSETS_PER_CANVAS", 1
+        "app.modules.community.common.infrastructure.asset_repository.MAX_ASSETS_PER_CANVAS", 1
     )
     result = upload(r).json()
     assert upload(r).status_code == 409

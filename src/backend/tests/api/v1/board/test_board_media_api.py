@@ -7,11 +7,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community.asset_limits import MAX_BOARD_MEDIA_REQUEST_BYTES
-from app.common.community.board_media import BoardMediaSummary, BoardMediaUpdateResponse
+from app.common.domain.community.asset_limits import MAX_BOARD_MEDIA_REQUEST_BYTES
+from app.common.domain.community.board_media import BoardMediaSummary, BoardMediaUpdateResponse
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.asset.interface import BoardMediaModule
+from app.modules.community.board_media.interface import BoardMediaModule
 from app.routers.v1.board_media import router
 
 pytestmark = pytest.mark.api_test

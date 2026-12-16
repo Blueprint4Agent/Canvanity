@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
-from app.common.community.interest import InterestAdminResponse
+from app.common.domain.community.interest import InterestAdminResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.catalog.interface import InterestModule
+from app.modules.community.interest.interface import InterestModule
 
 
 @dataclass(frozen=True, slots=True)
