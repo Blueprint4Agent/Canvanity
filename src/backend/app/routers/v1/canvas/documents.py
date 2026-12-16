@@ -2,18 +2,18 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
+from pydantic import BaseModel
 
 from app.common.community_errors import AssetErrorCode, CanvasErrorCode
+from app.common.domain.community.canvas_document import CanvasContent
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.dependencies.uploads import CanvasDocumentRoute
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.canvas import (
-    CanvasDocumentResponse,
-    CanvasDocumentSaveForm,
-    CanvasDocumentSaveResponse,
+from app.routers.common.requests import CanvasRevisionForm
+from app.routers.common.responses import (
     CanvasDocumentValidationErrorResponse,
-    CanvasPublicationDocumentResponse,
+    CanvasPublicationInfo,
 )
 from app.usecases.canvas.get_canvas_document import (
     GetCanvasDocument,
@@ -25,6 +25,30 @@ from app.usecases.canvas.save_canvas_document import (
 )
 
 from .responses import READ_CODES, READ_ERRORS
+
+
+class CanvasDocumentSaveForm(CanvasRevisionForm):
+    """Expected revision belongs to the draft document, independently of metadata."""
+
+    document: CanvasContent
+
+
+class CanvasPublicationDocumentResponse(CanvasPublicationInfo):
+    document: CanvasContent
+    revision: int
+    view: Literal["publication"] = "publication"
+
+
+class CanvasDocumentResponse(BaseModel):
+    document: CanvasContent
+    revision: int
+    view: Literal["draft"] = "draft"
+
+
+class CanvasDocumentSaveResponse(BaseModel):
+    revision: int
+    view: Literal["draft"] = "draft"
+
 
 router = APIRouter()
 
@@ -83,5 +107,9 @@ async def save_canvas_document(
 ) -> CanvasDocumentSaveResponse:
     response.headers["Cache-Control"] = "private, no-store"
     return (
-        await operation.execute(SaveCanvasDocumentInput(user.id, canvas_id, form.to_domain()))
+        await operation.execute(
+            SaveCanvasDocumentInput(
+                user.id, canvas_id, expected_revision=form.expected_revision, document=form.document
+            )
+        )
     ).value

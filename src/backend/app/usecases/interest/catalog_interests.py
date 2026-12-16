@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 
-from app.common.domain.community.interest import InterestCatalogResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.interest.interface import InterestModule
+from app.modules.community.interest.interface import InterestCatalogResult, InterestModule
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,7 +11,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: InterestCatalogResponse
+    value: InterestCatalogResult
 
 
 class CatalogInterests(BaseUseCase[Input, Output]):

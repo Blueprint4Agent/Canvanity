@@ -3,7 +3,8 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from app.common.community_errors import AssetErrorCode, AssetException
+from app.common.community_errors import AssetErrorCode
+from app.modules.community.common.exceptions import AssetException
 from app.modules.community.common.infrastructure.image import normalize_canvas_image
 from tests.fixtures.community_image import encoded_image
 

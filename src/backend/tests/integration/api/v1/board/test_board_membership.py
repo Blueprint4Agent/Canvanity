@@ -5,9 +5,10 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community_errors import BoardErrorCode, BoardException
+from app.common.community_errors import BoardErrorCode
 from app.infrastructure.database.provider import get_db
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.exceptions import BoardException
 from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMember,

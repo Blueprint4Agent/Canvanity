@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.domain.community.canvas_comment import CommentQuery
+from app.modules.community.canvas_comment.interface import CommentQuery
 from app.modules.community.common.domain.canvas_access import CanvasAccessReader
 from app.modules.community.common.domain.entity import CanvasComment
 

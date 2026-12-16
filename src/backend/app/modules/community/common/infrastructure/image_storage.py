@@ -1,9 +1,10 @@
 import hashlib
 
-from app.common.community_errors import AssetErrorCode, AssetException
+from app.common.community_errors import AssetErrorCode
 from app.infrastructure.object_storage.base import ObjectStorage, StorageError, StorageErrorCode
 from app.infrastructure.object_storage.identity import StorageLocation
 from app.modules.community.common.domain.image import ImageStorage
+from app.modules.community.common.exceptions import AssetException
 
 
 class PrivateImageStorage(ImageStorage):

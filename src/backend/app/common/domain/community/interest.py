@@ -1,62 +1,26 @@
-from dataclasses import dataclass, field
+MAX_INTEREST_NAME_LENGTH = 40
+MAX_INTEREST_ALIASES = 20
+MAX_INTEREST_ALIAS_LENGTH = 80
+MAX_INTEREST_SORT_ORDER = 10000
 
 
 def strip_name(value: str) -> str:
+    if not isinstance(value, str) or len(value) > MAX_INTEREST_NAME_LENGTH:
+        raise ValueError("Name must contain 1-40 characters.")
     if not value.strip():
         raise ValueError("Name cannot be blank.")
     return value.strip()
 
 
 def normalize_aliases(values: list[str]) -> list[str]:
-    if any(not item.strip() or len(item) > 80 for item in values):
-        raise ValueError("Aliases must contain 1-80 characters.")
-    return list(dict.fromkeys(item.strip().casefold() for item in values))
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InterestResponse:
-    id: str
-    name_ko: str
-    name_en: str
-    aliases: list[str] = field(default_factory=list)
-
-
-@dataclass(frozen=True, slots=True)
-class InterestCatalogResponse:
-    items: list[InterestResponse]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InterestAdminResponse(InterestResponse):
-    sort_order: int = 1000
-    active: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InterestCreateForm:
-    id: str
-    name_ko: str
-    name_en: str
-    aliases: list[str] = field(default_factory=list)
-    sort_order: int = 1000
-
-    def search_terms(self) -> list[str]:
-        return list(
-            dict.fromkeys(
-                [self.id, self.name_ko.casefold(), self.name_en.casefold(), *self.aliases]
-            )
-        )
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InterestUpdateForm:
-    sort_order: int | None = None
-    name_ko: str | None = None
-    name_en: str | None = None
-    aliases: list[str] | None = None
-    active: bool | None = None
-
-    def search_terms(self, existing: list[str]) -> list[str]:
-        names = [name.casefold() for name in (self.name_ko, self.name_en) if name is not None]
-        aliases = self.aliases if self.aliases is not None else existing
-        return list(dict.fromkeys([*names, *aliases]))
+    if not isinstance(values, list) or len(values) > MAX_INTEREST_ALIASES:
+        raise ValueError("Provide up to 20 aliases.")
+    aliases = []
+    for item in values:
+        if not isinstance(item, str) or len(item) > MAX_INTEREST_ALIAS_LENGTH:
+            raise ValueError("Aliases must contain 1-80 characters.")
+        alias = item.strip().casefold()
+        if not alias or len(alias) > MAX_INTEREST_ALIAS_LENGTH:
+            raise ValueError("Aliases must contain 1-80 characters.")
+        aliases.append(alias)
+    return list(dict.fromkeys(aliases))

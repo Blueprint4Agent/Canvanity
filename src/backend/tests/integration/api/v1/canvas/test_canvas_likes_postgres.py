@@ -13,9 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.board import BoardCreateForm
-from app.common.domain.community.canvas import CanvasCreateForm, CanvasPublishForm
+from app.common.community_errors import CanvasErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.modules.community.board.module import BoardModuleImpl
@@ -23,12 +21,18 @@ from app.modules.community.canvas.module import CanvasModuleImpl
 from app.modules.community.canvas_like.module import CanvasLikeModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
 from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.board_repository import (
     BoardRepository,
     BoardTransaction,
 )
 from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
 from app.modules.community.common.infrastructure.schema import Board, BoardMember, CanvasLike
+from app.modules.community.common.interface import (
+    BoardCreateCommand,
+    CanvasCreateCommand,
+    CanvasPublishCommand,
+)
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.tag.test_tag_postgres import wait_until_blocked
 
@@ -90,7 +94,7 @@ def test_postgres_migration_idempotence_policy_race_and_cascade():
             permission = BoardPermissions()
             boards = BoardModuleImpl(permission, BoardRepository(test_db))
             board = await boards.create(
-                owner.id, BoardCreateForm(name="좋아요 검증", slug="likes-test")
+                owner.id, BoardCreateCommand(name="좋아요 검증", slug="likes-test")
             )
             home = await boards.home(board_id=board.id, user_id=owner.id)
             async with test_db() as db:
@@ -109,7 +113,7 @@ def test_postgres_migration_idempotence_policy_race_and_cascade():
             canvas = await canvases.create(
                 owner.id,
                 board.id,
-                CanvasCreateForm(
+                CanvasCreateCommand(
                     shelf_id=next(s.id for s in home.shelves if s.is_default),
                     title="이전 자료",
                     visibility="public",
@@ -119,7 +123,7 @@ def test_postgres_migration_idempotence_policy_race_and_cascade():
             await canvases.publish(
                 owner.id,
                 cid,
-                CanvasPublishForm(
+                CanvasPublishCommand(
                     expected_metadata_revision=0,
                     expected_document_revision=0,
                     expected_publication_revision=0,
@@ -166,7 +170,7 @@ def test_postgres_migration_idempotence_policy_race_and_cascade():
                     await db.commit()
                 with pytest.raises(CanvasException) as denied:
                     await task
-                assert denied.value.code == CanvasErrorCode.FORBIDDEN.code
+                assert denied.value.code == CanvasErrorCode.FORBIDDEN
                 task = None
             assert (await likes.get(None, cid)).count == 0
             async with test_db() as db:

@@ -113,9 +113,13 @@ frontend-desktop-build: ## Build the Tauri desktop application
 frontend-build-sync: ## 로컬 계약으로 타입을 갱신하고 프런트엔드 dist 빌드
 	cd $(FRONTEND_DIR) && $(NPM) run build:sync
 
-.PHONY: contract-export contract-check frontend-api-generate frontend-typecheck
+.PHONY: contract-export contract-sync contract-check frontend-api-generate frontend-typecheck
 contract-export: ## Export the OpenAPI baseline without running a server
 	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../contracts/openapi.json
+
+contract-sync: contract-export ## 백엔드 OpenAPI를 내보내고 프런트 계약·출처·생성 타입을 동기화
+	cd $(FRONTEND_DIR) && $(NPM) run generate:api -- --sync
+	$(MAKE) frontend-contract-check
 
 contract-check: frontend-contract-check ## Check backend export and pinned frontend baseline
 	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../contracts/openapi.json --check

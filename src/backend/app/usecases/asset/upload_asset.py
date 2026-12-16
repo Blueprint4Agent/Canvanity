@@ -2,9 +2,8 @@ from collections.abc import AsyncIterable
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.asset import AssetResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.asset.interface import AssetModule
+from app.modules.community.asset.interface import AssetModule, AssetResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,7 +15,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: AssetResponse
+    value: AssetResult
 
 
 class UploadAsset(BaseUseCase[Input, Output]):

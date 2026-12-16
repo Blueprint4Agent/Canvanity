@@ -16,50 +16,36 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
 from app.common.community_errors import (
-    AssetException,
     AuthErrorCode,
-    AuthException,
     BoardErrorCode,
-    BoardException,
     CanvasErrorCode,
-    CanvasException,
     ShelfErrorCode,
-    ShelfException,
-)
-from app.common.domain.community.board import (
-    ACTIONS,
-    BoardCreateForm,
-    BoardDeleteForm,
-    BoardGradeCreateForm,
-    BoardGradeDeleteForm,
-    BoardGradeOrderForm,
-    BoardGradePatchForm,
-    BoardMemberInviteForm,
-    BoardMemberPatchForm,
-    BoardOwnershipTransferForm,
-    BoardPoliciesForm,
-    BoardSettingsPatchForm,
-    PolicyChangeForm,
-    ShelfCreateForm,
-    ShelfOrderForm,
-    ShelfPoliciesForm,
 )
 from app.common.domain.community.board_policy import ActionPolicy, ShelfPolicyActions
-from app.common.domain.community.canvas import CanvasCreateForm, CanvasPatchForm, CanvasRevisionForm
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.object_storage.identity import StorageLocation
 from app.infrastructure.object_storage.local import LocalObjectStorage
 from app.modules.community.account.exceptions import BoardOwnershipRequired
 from app.modules.community.asset.module import AssetModuleImpl
+from app.modules.community.board.interface import BoardDeleteCommand, BoardOwnershipTransferCommand
 from app.modules.community.board.module import BoardModuleImpl
 from app.modules.community.board_grade.module import BoardGradeModuleImpl
+from app.modules.community.board_membership.interface import BoardMemberInviteCommand
 from app.modules.community.board_membership.module import BoardMembershipModuleImpl
 from app.modules.community.canvas.module import CanvasModuleImpl
 from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.board_rules import ACTIONS
 from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.exceptions import (
+    AssetException,
+    AuthException,
+    BoardException,
+    CanvasException,
+    ShelfException,
+)
 from app.modules.community.common.infrastructure.asset_repository import AssetRepository
 from app.modules.community.common.infrastructure.board_repository import (
     BoardRepository,
@@ -81,6 +67,23 @@ from app.modules.community.common.infrastructure.schema import (
     CanvasDocument,
     Shelf,
     ShelfPolicy,
+)
+from app.modules.community.common.interface import (
+    BoardCreateCommand,
+    BoardGradeCreateCommand,
+    BoardGradeDeleteCommand,
+    BoardGradeOrderCommand,
+    BoardGradePatchCommand,
+    BoardMemberPatchCommand,
+    BoardPoliciesCommand,
+    BoardSettingsPatchCommand,
+    CanvasCreateCommand,
+    CanvasPatchCommand,
+    CanvasRevisionCommand,
+    PolicyChangeCommand,
+    ShelfCreateCommand,
+    ShelfOrderCommand,
+    ShelfPoliciesCommand,
 )
 from app.modules.community.shelf.module import ShelfModuleImpl
 from app.modules.user.common.infrastructure.schema import User
@@ -106,7 +109,7 @@ async def assert_grade_management(test_db, user_id, board_id):
                 user_id,
                 board_id,
                 grade_id,
-                BoardGradePatchForm(
+                BoardGradePatchCommand(
                     expected_revision=initial.board_revision,
                     reason="동시 기본값 변경",
                     is_default=True,
@@ -119,8 +122,7 @@ async def assert_grade_management(test_db, user_id, board_id):
     assert sum(not isinstance(item, Exception) for item in changes) == 1
     assert (
         sum(
-            isinstance(item, BoardException)
-            and item.code.error == BoardErrorCode.CONFLICT.code.error
+            isinstance(item, BoardException) and item.code == BoardErrorCode.CONFLICT
             for item in changes
         )
         == 1
@@ -160,7 +162,7 @@ async def assert_grade_management(test_db, user_id, board_id):
     added = await service.create(
         user_id,
         board_id,
-        BoardGradeCreateForm(
+        BoardGradeCreateCommand(
             expected_revision=current.board_revision,
             reason="정수 최대 순위",
             name="최상위",
@@ -171,7 +173,7 @@ async def assert_grade_management(test_db, user_id, board_id):
     reordered = await service.reorder(
         user_id,
         board_id,
-        BoardGradeOrderForm(
+        BoardGradeOrderCommand(
             expected_revision=added.board_revision,
             reason="유니크 순위 교환",
             grade_ids=ids,
@@ -191,13 +193,13 @@ async def assert_grade_management(test_db, user_id, board_id):
                 user_id,
                 board_id,
                 first,
-                BoardGradeDeleteForm(
+                BoardGradeDeleteCommand(
                     expected_revision=reordered.board_revision,
                     reason="롤백 검증",
                     replacement_grade_id=second,
                 ),
             )
-        assert rejected.value.code.error == BoardErrorCode.UNAVAILABLE.code.error
+        assert rejected.value.code == BoardErrorCode.UNAVAILABLE
     assert await service.list(user_id, board_id) == reordered
     async with test_db() as db:
         assert all(
@@ -222,7 +224,7 @@ async def assert_grade_management(test_db, user_id, board_id):
         user_id,
         board_id,
         first,
-        BoardGradePatchForm(
+        BoardGradePatchCommand(
             expected_revision=reordered.board_revision,
             reason="삭제 전 기본값",
             is_default=True,
@@ -232,7 +234,7 @@ async def assert_grade_management(test_db, user_id, board_id):
         user_id,
         board_id,
         first,
-        BoardGradeDeleteForm(
+        BoardGradeDeleteCommand(
             expected_revision=selected.board_revision,
             reason="참조 대체",
             replacement_grade_id=second,
@@ -294,7 +296,7 @@ async def assert_member_invitations(test_db, user_id, board_id):
         target_id = target.id
     home = await boards.home(user_id, board_id=board_id)
     default_id = next(g.id for g in home.grades if g.is_default)
-    form = BoardMemberInviteForm(
+    form = BoardMemberInviteCommand(
         user_id=target_id, expected_revision=home.board.revision, reason="동시 수동 초대"
     )
     results = await asyncio.gather(
@@ -305,8 +307,7 @@ async def assert_member_invitations(test_db, user_id, board_id):
     assert sum(not isinstance(item, Exception) for item in results) == 1
     assert (
         sum(
-            isinstance(item, BoardException)
-            and item.code.error == BoardErrorCode.CONFLICT.code.error
+            isinstance(item, BoardException) and item.code == BoardErrorCode.CONFLICT
             for item in results
         )
         == 1
@@ -378,7 +379,7 @@ async def assert_member_invitations(test_db, user_id, board_id):
                     service.invite(
                         user_id,
                         board_id,
-                        BoardMemberInviteForm(
+                        BoardMemberInviteCommand(
                             user_id=target_id,
                             expected_revision=before.board.revision,
                             reason="계정 상태 경쟁",
@@ -403,7 +404,7 @@ async def assert_member_invitations(test_db, user_id, board_id):
                     await blocker.commit()
                     with pytest.raises(BoardException) as rejected:
                         await asyncio.wait_for(pending, timeout=5)
-                    assert rejected.value.code.error == BoardErrorCode.INVITEE_NOT_FOUND.code.error
+                    assert rejected.value.code == BoardErrorCode.INVITEE_NOT_FOUND
                 finally:
                     if not pending.done():
                         pending.cancel()
@@ -434,7 +435,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
             service.update(
                 user_id,
                 board_id,
-                BoardSettingsPatchForm(
+                BoardSettingsPatchCommand(
                     expected_revision=before.board.revision,
                     reason="동시 보드 설정",
                     name=f"설정 {index}",
@@ -448,8 +449,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
     assert sum(not isinstance(item, Exception) for item in results) == 1
     assert (
         sum(
-            isinstance(item, BoardException)
-            and item.code.error == BoardErrorCode.CONFLICT.code.error
+            isinstance(item, BoardException) and item.code == BoardErrorCode.CONFLICT
             for item in results
         )
         == 1
@@ -477,7 +477,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
             await service.update(
                 user_id,
                 board_id,
-                BoardSettingsPatchForm(
+                BoardSettingsPatchCommand(
                     expected_revision=winner.board_revision,
                     reason="설정 롤백",
                     name="저장 실패",
@@ -486,7 +486,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
                     status="archived",
                 ),
             )
-        assert rejected.value.code.error == BoardErrorCode.UNAVAILABLE.code.error
+        assert rejected.value.code == BoardErrorCode.UNAVAILABLE
     assert await service.home(user_id, board_id=board_id) == saved
     async with test_db() as db:
         assert (
@@ -503,7 +503,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
     archived = await service.update(
         user_id,
         board_id,
-        BoardSettingsPatchForm(
+        BoardSettingsPatchCommand(
             expected_revision=winner.board_revision,
             reason="보관",
             status="archived",
@@ -513,17 +513,17 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
         await service.update(
             user_id,
             board_id,
-            BoardSettingsPatchForm(
+            BoardSettingsPatchCommand(
                 expected_revision=archived.board_revision,
                 reason="복원 없는 변경",
                 name="거부",
             ),
         )
-    assert rejected.value.code.error == BoardErrorCode.FORBIDDEN.code.error
+    assert rejected.value.code == BoardErrorCode.FORBIDDEN
     public = await service.update(
         user_id,
         board_id,
-        BoardSettingsPatchForm(
+        BoardSettingsPatchCommand(
             expected_revision=archived.board_revision,
             reason="명시적 복원/공개",
             status="active",
@@ -536,7 +536,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
     private = await service.update(
         user_id,
         board_id,
-        BoardSettingsPatchForm(
+        BoardSettingsPatchCommand(
             expected_revision=public.board_revision,
             reason="비공개",
             visibility="private",
@@ -548,7 +548,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
     repeated = await service.update(
         user_id,
         board_id,
-        BoardSettingsPatchForm(
+        BoardSettingsPatchCommand(
             expected_revision=private.board_revision,
             reason="동일 값",
             name=private.board.name,
@@ -565,7 +565,7 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
             service.create(
                 owner_id,
                 board_id,
-                ShelfCreateForm(
+                ShelfCreateCommand(
                     expected_revision=initial.board_revision,
                     reason="동시 분류 생성",
                     name="프로젝트",
@@ -579,8 +579,7 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
     assert sum(not isinstance(result, Exception) for result in results) == 1
     assert (
         sum(
-            isinstance(result, BoardException)
-            and result.code.error == BoardErrorCode.CONFLICT.code.error
+            isinstance(result, BoardException) and result.code == BoardErrorCode.CONFLICT
             for result in results
         )
         == 1
@@ -621,14 +620,14 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
         service.reorder(
             owner_id,
             board_id,
-            ShelfOrderForm(
+            ShelfOrderCommand(
                 expected_revision=current.board_revision, reason="동시 정렬", shelf_ids=ids
             ),
         ),
         service.set_shelf_policies(
             owner_id,
             shelf_id,
-            ShelfPoliciesForm(
+            ShelfPoliciesCommand(
                 expected_revision=current.board_revision, reason="동시 정책", actions=actions
             ),
         ),
@@ -637,8 +636,7 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
     assert sum(not isinstance(result, Exception) for result in results) == 1
     assert (
         sum(
-            isinstance(result, BoardException)
-            and result.code.error == BoardErrorCode.CONFLICT.code.error
+            isinstance(result, BoardException) and result.code == BoardErrorCode.CONFLICT
             for result in results
         )
         == 1
@@ -664,14 +662,14 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
             lambda: service.reorder(
                 owner_id,
                 board_id,
-                ShelfOrderForm(
+                ShelfOrderCommand(
                     expected_revision=saved.board_revision, reason="정렬 롤백", shelf_ids=ordered
                 ),
             ),
             lambda: service.set_shelf_policies(
                 owner_id,
                 shelf_id,
-                ShelfPoliciesForm(
+                ShelfPoliciesCommand(
                     expected_revision=saved.board_revision,
                     reason="정책 롤백",
                     actions=inherited if saved_policy.actions.react else actions,
@@ -680,7 +678,7 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
             lambda: service.set_board_policies(
                 owner_id,
                 board_id,
-                BoardPoliciesForm(
+                BoardPoliciesCommand(
                     expected_revision=saved.board_revision,
                     reason="기본 정책 롤백",
                     actions=changed_actions,
@@ -689,12 +687,12 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
             lambda: service.delete(
                 owner_id,
                 shelf_id,
-                PolicyChangeForm(expected_revision=saved.board_revision, reason="삭제 롤백"),
+                PolicyChangeCommand(expected_revision=saved.board_revision, reason="삭제 롤백"),
             ),
         ):
             with pytest.raises(BoardException) as rejected:
                 await operation()
-            assert rejected.value.code.error == BoardErrorCode.UNAVAILABLE.code.error
+            assert rejected.value.code == BoardErrorCode.UNAVAILABLE
     assert await service.list(owner_id, board_id, manage=True) == saved
     assert await service.shelf_policies(owner_id, shelf_id) == saved_policy
     assert await service.board_policies(owner_id, board_id) == saved_board_policy
@@ -710,7 +708,7 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
     await service.delete(
         owner_id,
         shelf_id,
-        PolicyChangeForm(expected_revision=saved.board_revision, reason="분류 정리"),
+        PolicyChangeCommand(expected_revision=saved.board_revision, reason="분류 정리"),
     )
     async with test_db() as db:
         assert await db.get(Shelf, shelf_id) is None
@@ -733,7 +731,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
     source = await shelves.create(
         owner_id,
         board_id,
-        ShelfCreateForm(
+        ShelfCreateCommand(
             expected_revision=current.board_revision,
             reason="Canvas 소속",
             name="Canvas 분류",
@@ -741,7 +739,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
         ),
     )
     created = await service.create(
-        owner_id, board_id, CanvasCreateForm(shelf_id=source.shelf.id, title="PostgreSQL 초안")
+        owner_id, board_id, CanvasCreateCommand(shelf_id=source.shelf.id, title="PostgreSQL 초안")
     )
     canvas_id = created.canvas.id
     assert created.canvas.revision == created.document_revision == 0
@@ -772,7 +770,9 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
         await db.rollback()
     changes = await asyncio.gather(
         *[
-            service.change(owner_id, canvas_id, CanvasPatchForm(expected_revision=0, title=title))
+            service.change(
+                owner_id, canvas_id, CanvasPatchCommand(expected_revision=0, title=title)
+            )
             for title in ("첫 변경", "다른 변경")
         ],
         return_exceptions=True,
@@ -780,8 +780,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
     assert sum(not isinstance(item, Exception) for item in changes) == 1
     assert (
         sum(
-            isinstance(item, CanvasException)
-            and item.code.error == CanvasErrorCode.CONFLICT.code.error
+            isinstance(item, CanvasException) and item.code == CanvasErrorCode.CONFLICT
             for item in changes
         )
         == 1
@@ -795,46 +794,48 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
             lambda: service.change(
                 owner_id,
                 canvas_id,
-                CanvasPatchForm(expected_revision=1, shelf_id=general, title="이동 롤백"),
+                CanvasPatchCommand(expected_revision=1, shelf_id=general, title="이동 롤백"),
             ),
-            lambda: service.trash(owner_id, canvas_id, CanvasRevisionForm(expected_revision=1)),
+            lambda: service.trash(owner_id, canvas_id, CanvasRevisionCommand(expected_revision=1)),
             lambda: service.create(
-                owner_id, board_id, CanvasCreateForm(shelf_id=general, title="생성 롤백")
+                owner_id, board_id, CanvasCreateCommand(shelf_id=general, title="생성 롤백")
             ),
         ):
             with pytest.raises(CanvasException) as rejected:
                 await operation()
-            assert rejected.value.code.error == CanvasErrorCode.UNAVAILABLE.code.error
+            assert rejected.value.code == CanvasErrorCode.UNAVAILABLE
     assert await service.get(owner_id, canvas_id) == saved
     async with test_db() as db:
         assert await db.scalar(select(func.count()).select_from(Canvas)) == 1
         assert await db.scalar(select(func.count()).select_from(CanvasDocument)) == 1
-    await service.trash(owner_id, canvas_id, CanvasRevisionForm(expected_revision=1))
+    await service.trash(owner_id, canvas_id, CanvasRevisionCommand(expected_revision=1))
     board_revision = (await shelves.list(owner_id, board_id, manage=True)).board_revision
     with pytest.raises(ShelfException) as rejected:
         await shelves.delete(
             owner_id,
             source.shelf.id,
-            PolicyChangeForm(expected_revision=board_revision, reason="휴지통 포함"),
+            PolicyChangeCommand(expected_revision=board_revision, reason="휴지통 포함"),
         )
-    assert rejected.value.code.error == ShelfErrorCode.NOT_EMPTY.code.error
-    restored = await service.restore(owner_id, canvas_id, CanvasRevisionForm(expected_revision=2))
+    assert rejected.value.code == ShelfErrorCode.NOT_EMPTY
+    restored = await service.restore(
+        owner_id, canvas_id, CanvasRevisionCommand(expected_revision=2)
+    )
     moved = await service.change(
         owner_id,
         canvas_id,
-        CanvasPatchForm(expected_revision=restored.canvas.revision, shelf_id=general),
+        CanvasPatchCommand(expected_revision=restored.canvas.revision, shelf_id=general),
     )
     assert moved.document_revision == 0 and moved.canvas.shelf_id == general
     await shelves.delete(
         owner_id,
         source.shelf.id,
-        PolicyChangeForm(expected_revision=board_revision, reason="빈 분류 삭제"),
+        PolicyChangeCommand(expected_revision=board_revision, reason="빈 분류 삭제"),
     )
     current = await shelves.list(owner_id, board_id, manage=True)
     racing = await shelves.create(
         owner_id,
         board_id,
-        ShelfCreateForm(
+        ShelfCreateCommand(
             expected_revision=current.board_revision,
             reason="삭제 경쟁",
             name="경쟁 분류",
@@ -843,25 +844,21 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
     )
     results = await asyncio.gather(
         service.create(
-            owner_id, board_id, CanvasCreateForm(shelf_id=racing.shelf.id, title="삭제와 생성 경쟁")
+            owner_id,
+            board_id,
+            CanvasCreateCommand(shelf_id=racing.shelf.id, title="삭제와 생성 경쟁"),
         ),
         shelves.delete(
             owner_id,
             racing.shelf.id,
-            PolicyChangeForm(expected_revision=racing.board_revision, reason="생성과 삭제 경쟁"),
+            PolicyChangeCommand(expected_revision=racing.board_revision, reason="생성과 삭제 경쟁"),
         ),
         return_exceptions=True,
     )
     assert sum(not isinstance(item, Exception) for item in results) == 1
     assert any(
-        (
-            isinstance(item, ShelfException)
-            and item.code.error == ShelfErrorCode.NOT_EMPTY.code.error
-        )
-        or (
-            isinstance(item, CanvasException)
-            and item.code.error == CanvasErrorCode.INVALID_SHELF.code.error
-        )
+        (isinstance(item, ShelfException) and item.code == ShelfErrorCode.NOT_EMPTY)
+        or (isinstance(item, CanvasException) and item.code == CanvasErrorCode.INVALID_SHELF)
         for item in results
     )
     # A separate author exercises privilege revocation and User -> Canvas SET NULL races.
@@ -893,7 +890,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
         )
         await db.commit()
     author_canvas = await service.create(
-        author_id, board_id, CanvasCreateForm(shelf_id=general, title="작성자 초안")
+        author_id, board_id, CanvasCreateCommand(shelf_id=general, title="작성자 초안")
     )
     policy = await shelves.shelf_policies(owner_id, general)
     actions = replace(
@@ -904,12 +901,12 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
         service.change(
             author_id,
             author_canvas.canvas.id,
-            CanvasPatchForm(expected_revision=0, title="정책 변경과 편집 경쟁"),
+            CanvasPatchCommand(expected_revision=0, title="정책 변경과 편집 경쟁"),
         ),
         shelves.set_shelf_policies(
             owner_id,
             general,
-            ShelfPoliciesForm(
+            ShelfPoliciesCommand(
                 expected_revision=policy.board_revision, reason="작성 권한 회수", actions=actions
             ),
         ),
@@ -917,22 +914,21 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
     )
     assert not isinstance(results[1], Exception)
     assert not isinstance(results[0], Exception) or (
-        isinstance(results[0], CanvasException)
-        and results[0].code.error == CanvasErrorCode.FORBIDDEN.code.error
+        isinstance(results[0], CanvasException) and results[0].code == CanvasErrorCode.FORBIDDEN
     )
     own = await service.get(author_id, author_canvas.canvas.id)
     with pytest.raises(CanvasException) as denied:
         await service.change(
             author_id,
             author_canvas.canvas.id,
-            CanvasPatchForm(expected_revision=own.canvas.revision, title="회수 뒤 수정"),
+            CanvasPatchCommand(expected_revision=own.canvas.revision, title="회수 뒤 수정"),
         )
-    assert denied.value.code.error == CanvasErrorCode.FORBIDDEN.code.error
+    assert denied.value.code == CanvasErrorCode.FORBIDDEN
     policy = await shelves.shelf_policies(owner_id, general)
     await shelves.set_shelf_policies(
         owner_id,
         general,
-        ShelfPoliciesForm(
+        ShelfPoliciesCommand(
             expected_revision=policy.board_revision,
             reason="계정 경쟁 준비",
             actions=ShelfPolicyActions(**{a: None for a in ACTIONS}),
@@ -940,7 +936,9 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
     )
     results = await asyncio.gather(
         service.create(
-            author_id, board_id, CanvasCreateForm(shelf_id=general, title="계정 삭제와 생성 경쟁")
+            author_id,
+            board_id,
+            CanvasCreateCommand(shelf_id=general, title="계정 삭제와 생성 경쟁"),
         ),
         delete_account(author_id, "pg-canvas-author@example.com"),
         return_exceptions=True,
@@ -948,11 +946,10 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
     assert not isinstance(results[1], Exception)
     if isinstance(results[0], Exception):
         assert (
-            isinstance(results[0], CanvasException)
-            and results[0].code.error == CanvasErrorCode.FORBIDDEN.code.error
+            isinstance(results[0], CanvasException) and results[0].code == CanvasErrorCode.FORBIDDEN
         ) or (
             isinstance(results[0], AuthException)
-            and results[0].code.error == AuthErrorCode.USER_NOT_FOUND.code.error
+            and results[0].code == AuthErrorCode.USER_NOT_FOUND
         )
     async with test_db() as db:
         assert await db.get(User, author_id) is None
@@ -969,7 +966,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
 async def assert_board_lifecycle(test_db, owner_id, board_id, target_id):
     service = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     before = await service.home(owner_id, board_id=board_id)
-    form = BoardOwnershipTransferForm(
+    form = BoardOwnershipTransferCommand(
         expected_revision=before.board.revision, target_user_id=target_id, reason="PG 소유권 위임"
     )
     with patch(
@@ -977,7 +974,7 @@ async def assert_board_lifecycle(test_db, owner_id, board_id, target_id):
     ):
         with pytest.raises(BoardException) as rejected:
             await service.transfer_ownership(owner_id, board_id, form)
-        assert rejected.value.code.error == BoardErrorCode.UNAVAILABLE.code.error
+        assert rejected.value.code == BoardErrorCode.UNAVAILABLE
     assert await service.home(owner_id, board_id=board_id) == before
     results = await asyncio.gather(
         service.transfer_ownership(owner_id, board_id, form),
@@ -987,8 +984,7 @@ async def assert_board_lifecycle(test_db, owner_id, board_id, target_id):
     assert sum(not isinstance(item, Exception) for item in results) == 1
     assert (
         sum(
-            isinstance(item, BoardException)
-            and item.code.error == BoardErrorCode.FORBIDDEN.code.error
+            isinstance(item, BoardException) and item.code == BoardErrorCode.FORBIDDEN
             for item in results
         )
         == 1
@@ -1032,23 +1028,23 @@ async def assert_board_lifecycle(test_db, owner_id, board_id, target_id):
     archived = await service.update(
         target_id,
         board_id,
-        BoardSettingsPatchForm(
+        BoardSettingsPatchCommand(
             expected_revision=result.board_revision, reason="PG 보관", status="archived"
         ),
     )
-    delete_form = BoardDeleteForm(
+    delete_form = BoardDeleteCommand(
         expected_revision=archived.board_revision, confirm_slug=archived.board.slug
     )
     with pytest.raises(BoardException) as forbidden:
         await service.delete_board(owner_id, board_id, delete_form)
-    assert forbidden.value.code.error == BoardErrorCode.FORBIDDEN.code.error
+    assert forbidden.value.code == BoardErrorCode.FORBIDDEN
     saved = await service.home(target_id, board_id=board_id)
     with patch(
         "sqlalchemy.ext.asyncio.AsyncSession.commit", side_effect=SQLAlchemyError("commit failed")
     ):
         with pytest.raises(BoardException) as rejected:
             await service.delete_board(target_id, board_id, delete_form)
-        assert rejected.value.code.error == BoardErrorCode.UNAVAILABLE.code.error
+        assert rejected.value.code == BoardErrorCode.UNAVAILABLE
     assert await service.home(target_id, board_id=board_id) == saved
     await service.delete_board(target_id, board_id, delete_form)
     async with test_db() as db:
@@ -1081,7 +1077,7 @@ async def assert_canvas_assets(test_db, owner_id, root):
         owner_id = owner.id
     board_service = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     board = await board_service.create(
-        owner_id, BoardCreateForm(name="에셋 경쟁", slug="asset-races", interest_ids=["ai"])
+        owner_id, BoardCreateCommand(name="에셋 경쟁", slug="asset-races", interest_ids=["ai"])
     )
     home = await board_service.home(owner_id, board_id=board.id)
     shelf = next(s.id for s in home.shelves if s.is_default)
@@ -1089,12 +1085,12 @@ async def assert_canvas_assets(test_db, owner_id, root):
     canvas_service = CanvasModuleImpl(access, CanvasRepository(test_db))
     canvas = (
         await canvas_service.create(
-            owner_id, board.id, CanvasCreateForm(shelf_id=shelf, title="에셋")
+            owner_id, board.id, CanvasCreateCommand(shelf_id=shelf, title="에셋")
         )
     ).canvas
     other = (
         await canvas_service.create(
-            owner_id, board.id, CanvasCreateForm(shelf_id=shelf, title="다른 문서")
+            owner_id, board.id, CanvasCreateCommand(shelf_id=shelf, title="다른 문서")
         )
     ).canvas
     storage = LocalObjectStorage(root, 8 * 1024 * 1024)
@@ -1198,7 +1194,7 @@ async def assert_canvas_assets(test_db, owner_id, root):
                     board_service.update(
                         owner_id,
                         board.id,
-                        BoardSettingsPatchForm(
+                        BoardSettingsPatchCommand(
                             expected_revision=current.board.revision,
                             reason="업로드 중 종료",
                             status="archived",
@@ -1210,7 +1206,7 @@ async def assert_canvas_assets(test_db, owner_id, root):
                     board_service.delete_board(
                         owner_id,
                         board.id,
-                        BoardDeleteForm(
+                        BoardDeleteCommand(
                             expected_revision=archived.board_revision, confirm_slug=board.slug
                         ),
                     ),
@@ -1292,20 +1288,19 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
                 await db.commit()
                 user_id = user.id
             service = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
-            form = BoardCreateForm(name="PG 보드", slug="same-address", interest_ids=["ai"])
+            form = BoardCreateCommand(name="PG 보드", slug="same-address", interest_ids=["ai"])
             results = await asyncio.gather(
                 service.create(user_id, form), service.create(user_id, form), return_exceptions=True
             )
             assert sum(not isinstance(result, Exception) for result in results) == 1
             failures = [result for result in results if isinstance(result, BoardException)]
-            assert (
-                len(failures) == 1
-                and failures[0].code.error == BoardErrorCode.SLUG_TAKEN.code.error
-            )
+            assert len(failures) == 1 and failures[0].code == BoardErrorCode.SLUG_TAKEN
             board = next(result for result in results if not isinstance(result, Exception))
             home = await service.home(user_id, board_id=board.id)
             assert len(home.shelves) == 2 and home.membership.grade_name == "뉴커머"
-            other = await service.create(user_id, BoardCreateForm(name="Other", slug="other-board"))
+            other = await service.create(
+                user_id, BoardCreateCommand(name="Other", slug="other-board")
+            )
             async with test_db() as db:
                 assert (
                     await db.scalar(
@@ -1327,19 +1322,18 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
             # At 19 owned boards, two different concurrent creations must not exceed the limit.
             for index in range(17):
                 await service.create(
-                    user_id, BoardCreateForm(name=f"Quota {index}", slug=f"quota-{index}")
+                    user_id, BoardCreateCommand(name=f"Quota {index}", slug=f"quota-{index}")
                 )
             results = await asyncio.gather(
                 *[
-                    service.create(user_id, BoardCreateForm(name="Last", slug=f"last-{i}"))
+                    service.create(user_id, BoardCreateCommand(name="Last", slug=f"last-{i}"))
                     for i in range(2)
                 ],
                 return_exceptions=True,
             )
             assert sum(not isinstance(result, Exception) for result in results) == 1
             assert any(
-                isinstance(result, BoardException)
-                and result.code.error == BoardErrorCode.LIMIT_REACHED.code.error
+                isinstance(result, BoardException) and result.code == BoardErrorCode.LIMIT_REACHED
                 for result in results
             )
             async with test_db() as db:
@@ -1378,7 +1372,7 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
                     user_id,
                     board.id,
                     newcomer_id,
-                    BoardMemberPatchForm(
+                    BoardMemberPatchCommand(
                         expected_revision=1, reason="동시 제재", status="suspended"
                     ),
                 ),
@@ -1386,15 +1380,16 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
                     user_id,
                     board.id,
                     newcomer_id,
-                    BoardMemberPatchForm(expected_revision=1, reason="동시 역할", role="moderator"),
+                    BoardMemberPatchCommand(
+                        expected_revision=1, reason="동시 역할", role="moderator"
+                    ),
                 ),
                 return_exceptions=True,
             )
             assert sum(not isinstance(item, Exception) for item in updates) == 1
             assert (
                 sum(
-                    isinstance(item, BoardException)
-                    and item.code.error == BoardErrorCode.CONFLICT.code.error
+                    isinstance(item, BoardException) and item.code == BoardErrorCode.CONFLICT
                     for item in updates
                 )
                 == 1
@@ -1425,7 +1420,7 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
                 user_id,
                 board.id,
                 newcomer_id,
-                BoardMemberPatchForm(
+                BoardMemberPatchCommand(
                     expected_revision=2, reason="복원", role="member", status="active"
                 ),
             )
@@ -1435,14 +1430,14 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
                     user_id,
                     board.id,
                     newcomer_id,
-                    BoardMemberPatchForm(
+                    BoardMemberPatchCommand(
                         expected_revision=3,
                         reason="다른 보드 등급",
                         grade_id=other_grade,
                         status="banned",
                     ),
                 )
-            assert rejected.value.code.error == BoardErrorCode.INVALID_GRADE.code.error
+            assert rejected.value.code == BoardErrorCode.INVALID_GRADE
             async with test_db() as db:
                 assert (await db.get(BoardMember, (board.id, newcomer_id))).status == "active"
                 assert (await db.get(Board, board.id)).revision == 3
@@ -1456,7 +1451,7 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
             await service.delete_board(
                 user_id,
                 other.id,
-                BoardDeleteForm(expected_revision=0, confirm_slug=other.slug),
+                BoardDeleteCommand(expected_revision=0, confirm_slug=other.slug),
             )
             async with test_db() as db:
                 assert await db.get(BoardLayout, board.id) is None

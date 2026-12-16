@@ -5,10 +5,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from app.common.domain.community.asset import AssetResponse
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.asset.interface import AssetModule
+from app.modules.community.asset.interface import AssetModule, AssetResult
 from app.routers.v1.asset import router
 
 pytestmark = pytest.mark.api_test
@@ -44,12 +43,12 @@ def asset_api(sample_user, mock_module):
 
 def test_upload_binary_read_and_deferred_delete_contract(asset_api):
     client, module = asset_api
-    module.upload.return_value = TypeAdapter(AssetResponse).validate_python(DATA)
+    module.upload.return_value = TypeAdapter(AssetResult).validate_python(DATA)
     module.read.return_value = b"normalized-webp"
     response = client.post(PATH, files={"file": ("image.png", b"png", "image/png")})
-    assert response.status_code == 201 and response.json() == TypeAdapter(
-        AssetResponse
-    ).dump_python(module.upload.return_value, mode="json")
+    assert response.status_code == 201 and response.json() == TypeAdapter(AssetResult).dump_python(
+        module.upload.return_value, mode="json"
+    )
     assert response.headers["location"] == URL
     assert response.headers["cache-control"] == "private, no-store"
     assert module.upload.await_args.args[:2] == (1, UUID(CANVAS))

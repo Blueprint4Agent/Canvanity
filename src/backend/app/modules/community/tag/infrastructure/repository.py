@@ -5,17 +5,18 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community_errors import AuthErrorCode, AuthException, TagErrorCode, TagException
-from app.common.domain.community.tag import (
-    TagCatalogResponse,
-    TagCreateForm,
-    TagCreationResult,
-    TagResponse,
-    TagSearchQuery,
-)
+from app.common.community_errors import AuthErrorCode, TagErrorCode
 from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.exceptions import AuthException, TagException
 from app.modules.community.common.infrastructure.schema import Tag
 from app.modules.community.common.infrastructure.users import users
+from app.modules.community.common.interface import TagResult
+from app.modules.community.tag.interface import (
+    TagCatalogResult,
+    TagCreateCommand,
+    TagCreationResult,
+    TagSearchQuery,
+)
 
 from ..repository import TagRepository
 
@@ -24,7 +25,7 @@ class SqlTagRepository(TagRepository):
     def __init__(self, db: OpenSession):
         self._open = db
 
-    async def search(self, query: TagSearchQuery) -> TagCatalogResponse:
+    async def search(self, query: TagSearchQuery) -> TagCatalogResult:
         try:
             async with self._open() as db:
                 rows = (
@@ -37,13 +38,11 @@ class SqlTagRepository(TagRepository):
                         .limit(query.limit)
                     )
                 ).all()
-                return TagCatalogResponse(
-                    items=[TagResponse(id=row.id, name=row.name) for row in rows]
-                )
+                return TagCatalogResult(items=[TagResult(id=row.id, name=row.name) for row in rows])
         except SQLAlchemyError as error:
             raise TagException(TagErrorCode.UNAVAILABLE) from error
 
-    async def get_or_create(self, user_id: int, form: TagCreateForm) -> TagCreationResult:
+    async def get_or_create(self, user_id: int, form: TagCreateCommand) -> TagCreationResult:
         try:
             async with self._open() as db:
                 if db.bind.dialect.name == "sqlite":
@@ -68,7 +67,7 @@ class SqlTagRepository(TagRepository):
                 if tag is None:
                     raise TagException(TagErrorCode.UNAVAILABLE)
                 result = TagCreationResult(
-                    TagResponse(id=tag.id, name=tag.name), created=new_id is not None
+                    TagResult(id=tag.id, name=tag.name), created=new_id is not None
                 )
                 await db.commit()
                 return result

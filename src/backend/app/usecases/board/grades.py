@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board import BoardGradesResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board_grade.interface import BoardGradeModule
+from app.modules.community.board_grade.interface import BoardGradeModule, BoardGradesResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +13,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardGradesResponse
+    value: BoardGradesResult
 
 
 class Grades(BaseUseCase[Input, Output]):

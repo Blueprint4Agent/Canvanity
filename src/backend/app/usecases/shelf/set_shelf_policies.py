@@ -1,21 +1,24 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board import ShelfPoliciesForm, ShelfPoliciesResponse
+from app.common.domain.community.board_policy import ShelfPolicyActions
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.shelf.interface import ShelfModule
+from app.modules.community.common.interface import ShelfPoliciesCommand
+from app.modules.community.shelf.interface import ShelfModule, ShelfPoliciesResult
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int
     shelf_id: UUID
-    form: ShelfPoliciesForm
+    expected_revision: int
+    reason: str
+    actions: ShelfPolicyActions
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: ShelfPoliciesResponse
+    value: ShelfPoliciesResult
 
 
 class SetShelfPolicies(BaseUseCase[Input, Output]):
@@ -23,4 +26,9 @@ class SetShelfPolicies(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.set_shelf_policies(data.user_id, data.shelf_id, data.form))
+        command = ShelfPoliciesCommand(
+            expected_revision=data.expected_revision,
+            reason=data.reason,
+            actions=data.actions,
+        )
+        return Output(await self._module.set_shelf_policies(data.user_id, data.shelf_id, command))

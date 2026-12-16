@@ -19,19 +19,21 @@ DB_MODULES = (
     "databases",
 )
 AUTH_DEPS = "app.http.dependencies.authentication"
-COMMUNITY_SCHEMAS = {
-    f"app.routers.common.{name}" for name in (
-        "board", "board_layout", "board_home", "board_media", "canvas", "canvas_comment",
-        "canvas_feed", "canvas_list", "canvas_stats", "asset", "tag", "interest", "form_fields",
-    )
-}
+REQUEST_MODEL = "app.routers.common.requests.RequestModel"
+PATCH_SCHEMA = "app.routers.common.requests.patch_schema"
 # These JSON documents are validated when loaded from storage as well as on input.
 DOCUMENT_SCHEMAS = {
-    "app.common.domain.community.board_audit",
+    "app.modules.community.common.domain.board_audit",
     "app.common.domain.community.board_layout_document",
     "app.common.domain.community.canvas_document",
 }
-SHARED_SCHEMAS = COMMUNITY_SCHEMAS | {
+COMMUNITY_RULES = {
+    f"app.common.domain.community.{name}" for name in (
+        "asset_limits", "board_fields", "board_policy", "board_layout_document", "board_layout_limits",
+        "canvas_fields", "canvas_limits", "canvas_document", "interest", "tag", "values",
+    )
+}
+SHARED_SCHEMAS = {
     "app.routers.common.requests", "app.routers.common.responses", "app.routers.common.types",
 }
 SCHEMA_BASES = {"pydantic.BaseModel", "pydantic.RootModel", "enum.Enum", "enum.StrEnum", "enum.IntEnum"}
@@ -66,6 +68,28 @@ def qualified(node: ast.expr, bindings: dict[str, str]) -> str:
     return ""
 
 
+def annotated_base(value, bindings):
+    """Return the underlying type of a scalar or list field with Pydantic metadata."""
+    if not (
+        isinstance(value, ast.Subscript) and qualified(value.value, bindings) == "typing.Annotated"
+        and isinstance(value.slice, ast.Tuple) and len(value.slice.elts) >= 2
+    ):
+        return None
+    base, *metadata = value.slice.elts
+    if isinstance(base, ast.Subscript) and qualified(base.value, bindings) == "list":
+        base = base.slice
+    if not isinstance(base, (ast.Name, ast.Attribute)):
+        return None
+    if not all(
+        isinstance(meta, ast.Call) and qualified(meta.func, bindings) in {
+            "pydantic.Field", "pydantic.AfterValidator", "pydantic.BeforeValidator",
+            "pydantic.PlainValidator", "pydantic.PlainSerializer", "pydantic.StringConstraints",
+        } for meta in metadata
+    ):
+        return None
+    return qualified(base, bindings)
+
+
 # External ports available to each infrastructure adapter.
 ADAPTER_IMPORTS = {
     "profile_photo": {
@@ -92,6 +116,11 @@ COMMUNITY_ROUTES = {
     )},
 }
 COMMUNITY_WORKFLOWS = set(COMMUNITY_ROUTES.values()) | {"community_cleanup"}
+COMMUNITY_FEATURES = {
+    "board": {"board", "board_grade", "board_membership", "board_layout", "board_subscription"},
+    "canvas": {"canvas", "canvas_comment", "canvas_feed", "canvas_list", "canvas_like", "canvas_stats"},
+    "community_cleanup": {"cleanup", "view_retention"},
+}
 RESPONSE_CONSTANTS = {
     "board": {"READ_ERRORS"},
     "canvas": {"READ_CODES", "WRITE_CODES", "READ_ERRORS"},
@@ -139,6 +168,29 @@ def module_depth(parts: list[str]) -> int:
 
 
 def modular_import_allowed(module: str, target: str) -> bool:
+    if module in DOCUMENT_SCHEMAS and target in {
+        "pydantic.BaseModel", "pydantic.BeforeValidator", "pydantic.ConfigDict",
+        "pydantic.Field", "pydantic.field_validator", "pydantic.model_validator",
+        "pydantic_core.PydanticSerializationError",
+    }:
+        return True
+    if target == PATCH_SCHEMA:
+        return module.removeprefix(V1) in {"board.boards", "board.grades", "board.members", "shelf"}
+    if within(target, "app.routers.common") and not any(within(target, group) for group in SHARED_SCHEMAS):
+        return False
+    if within(module, "app.modules.community"):
+        # The image adapter offloads decoding. Neither request objects nor
+        # HTTP renderers belong in any community module or its adapters.
+        if any(within(target, name) for name in ("app.routers", "app.http", "fastapi", "starlette")):
+            return (
+                module == "app.modules.community.common.infrastructure.image"
+                and target == "starlette.concurrency.run_in_threadpool"
+            )
+        if within(target, "pydantic"):
+            return target == "pydantic.ValidationError" and module in {
+                "app.modules.community.common.infrastructure.board_repository",
+                "app.modules.community.common.infrastructure.canvas_repository",
+            }
     if target == "app.common.logging.report_error" and not within(module, "app.infrastructure"):
         return module.startswith("app.modules.") and (
             module.endswith(".module") or ".infrastructure." in module
@@ -194,26 +246,46 @@ def modular_import_allowed(module: str, target: str) -> bool:
     if within(target, "app.common.community"):
         return False
     if module == "app.common.community_errors":
-        return standard or target == "app.common.exceptions.DomainError"
+        return standard
+    if within(target, "app.common.domain.community") and not any(
+        within(target, rule) for rule in COMMUNITY_RULES
+    ):
+        return False
     if within(module, "app.common.domain.community"):
-        if module in DOCUMENT_SCHEMAS and target in {
-            "pydantic.BaseModel", "pydantic.BeforeValidator", "pydantic.ConfigDict",
-            "pydantic.Field", "pydantic.field_validator", "pydantic.model_validator",
-            "pydantic_core.PydanticSerializationError",
-        }:
-            return True
-        return standard or within(target, "app.common.domain") or within(target, "app.common.community_errors")
+        return standard or within(target, "app.common.domain")
     if within(target, "app.common.community_errors"):
-        if module in COMMUNITY_RESPONSES or module.removeprefix(V1) in COMMUNITY_ROUTES:
-            return target.endswith("ErrorCode")
-        return within(module, "app.modules.community") or module == "app.http.dependencies.uploads"
+        return target.endswith("ErrorCode") and (
+            module in COMMUNITY_RESPONSES or module.removeprefix(V1) in COMMUNITY_ROUTES
+            or within(module, "app.modules.community") or module == "app.http.dependencies.uploads"
+        )
+    if module == "app.http.dependencies.uploads" and within(target, "app.common.exceptions"):
+        return target == "app.common.exceptions.DomainError"
+    if within(module, "app.modules.community") and parts[depth:] == ["interface"]:
+        # Shared value objects validate commands. Audit documents are only used by
+        # membership and shared contracts, never by other features' interfaces.
+        if within(target, "app.modules.community.common.domain.values"):
+            return dependency[-1] in {"Revision", "AuditReason", "AuditedChange"}
+        if within(target, "app.modules.community.common.domain.board_audit"):
+            return parts[3] in {"common", "board_membership"} and dependency[-1].endswith(("State", "AuditChange"))
+        if within(target, "app.modules.community.common.exceptions"):
+            return parts[3] == "common" and dependency[-1].endswith("Exception")
+    if within(target, "app.modules.community") and within(module, "app.usecases"):
+        if len(parts) != 4 or len(dependency) != 6 or dependency[4] != "interface":
+            return False
+        feature, symbol = dependency[3], dependency[5]
+        if parts[2] in {"my_account", "registration", "request_access", "sign_in", "startup"}:
+            return feature == "account" and symbol == "CommunityAccountModule"
+        return (
+            parts[2] in COMMUNITY_WORKFLOWS and not symbol.startswith("_")
+            and (feature == "common" or feature in COMMUNITY_FEATURES.get(parts[2], {parts[2]}))
+        )
     if within(target, "app.common.domain.community"):
         return (
             within(module, "app.modules.community")
             or (within(module, "app.usecases") and len(parts) == 4 and parts[2] in COMMUNITY_WORKFLOWS)
             or module == "app.http.dependencies.uploads"
-            or module in COMMUNITY_SCHEMAS
-            or (module == V1 + "board_media" and target == "app.common.domain.community.board_policy.BoardMediaSlot")
+            or module in SHARED_SCHEMAS
+            or module.removeprefix(V1) in COMMUNITY_ROUTES
         )
     if within(target, "app.common.domain.directory"):
         return (within(module, "app.modules") and parts[depth - 1] in {"directory", "identity", "demo"}) or (
@@ -327,13 +399,12 @@ def modular_import_allowed(module: str, target: str) -> bool:
                 return module.removeprefix(V1) in {
                     "BoardLayoutRoute": {"board.layout"},
                     "BoardMediaRoute": {"board_media"},
+                    "parse_multipart_integer": {"board_media"},
                     "CanvasDocumentRoute": {"canvas.documents"},
                     "upload_chunks": {"asset", "board_media"},
                 }.get(dependency[-1], ())
             if target == f"{AUTH_DEPS}.AdminUser":
                 return parts[-1] == "interest"
-        elif any(within(target, group) for group in COMMUNITY_SCHEMAS):
-            return False
         if target == V1 + "admin.responses.AdminStatusResponse":
             return workflow == "admin"
         if target == "app.injection.inject":
@@ -483,6 +554,12 @@ def modular_import_allowed(module: str, target: str) -> bool:
         return False
     if layer == "access" and module == "app.modules.billing.common.access":
         layer = "module"
+    if parts[2] == "community" and dependency[depth] == "interface":
+        # Sibling references have already been rejected, including common -> leaf.
+        return not dependency[-1].startswith("_") and (
+            layer in {"module", "domain", "infrastructure", "repository"}
+            or (layer == "interface" and owner != "common" and dependency[3] == "common")
+        )
     if layer == "interface" and dependency[depth] == "interface":
         return depth == 4 and dependency[3] == "common" and owner != "common"
     return dependency[depth] in {
@@ -531,6 +608,43 @@ def community_dependencies(module, tree, bindings, protocols):
                     yield param.lineno, f"inject a Protocol for {param.arg}"
 
 
+def descendants(classes, roots):
+    found = set(roots)
+    while True:
+        children = {name for name, bases in classes.items() if found.intersection(bases)}
+        if children <= found:
+            return found
+        found |= children
+
+
+def community_inputs(tree, bindings, models, requests):
+    """HTTP bodies and query models are converted before crossing the workflow boundary."""
+    for endpoint in tree.body:
+        if not isinstance(endpoint, (ast.AsyncFunctionDef, ast.FunctionDef)) or not endpoint.decorator_list:
+            continue
+        transport = set()
+        args = endpoint.args
+        for param in [*args.posonlyargs, *args.args, *args.kwonlyargs]:
+            if param.annotation is None:
+                continue
+            # Includes Annotated[QueryModel, Query()] and optional bodies.
+            types = {qualified(node, bindings) for node in ast.walk(param.annotation)
+                     if isinstance(node, (ast.Name, ast.Attribute))}
+            if (types & models) - requests:
+                yield param.lineno, f"request parameter {param.arg} must inherit RequestModel"
+            if types & (requests | models | {"fastapi.Request", "fastapi.Response", "fastapi.UploadFile"}):
+                transport.add(param.arg)
+        for call in (node for node in ast.walk(endpoint) if isinstance(node, ast.Call)):
+            target = qualified(call.func, bindings)
+            if not (target.endswith(".execute") or within(target, "app.usecases")):
+                continue
+            for value in [*call.args, *(kw.value for kw in call.keywords)]:
+                if (isinstance(value, ast.Name) and value.id in transport) or (
+                    isinstance(value, ast.Call) and qualified(value.func, bindings) in models
+                ):
+                    yield value.lineno, "convert HTTP objects before passing them to a use case"
+
+
 def main() -> int:
     files = {}
     for path in sorted(APP.rglob("*.py")):
@@ -565,22 +679,32 @@ def main() -> int:
     # Infrastructure and contract classes may share the same short name.
     # Resolve constructor annotations against the actual Protocol declarations.
     community_protocols = set()
+    community_data = set()
     for module, tree, refs in files.values():
         if not within(module, "app.modules.community"):
             continue
         bindings = {local: target for _, target, local, _ in refs}
         for node in tree.body:
-            if isinstance(node, ast.ClassDef) and any(
-                qualified(base, bindings) == "typing.Protocol" for base in node.bases
-            ):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            bases = {qualified(base, bindings) for base in node.bases}
+            if "typing.Protocol" in bases:
                 community_protocols.add(f"{module}.{node.name}")
+            if bases & {"enum.Enum", "enum.StrEnum", "enum.IntEnum"} or any(
+                qualified(d.func if isinstance(d, ast.Call) else d, bindings) == "dataclasses.dataclass"
+                for d in node.decorator_list
+            ):
+                community_data.add(f"{module}.{node.name}")
 
-    # Only public response contracts may expose Pydantic schemas to routers.
+    # Resolve shared field aliases separately from Pydantic models. Local router
+    # forms can inherit each other, but only shared schema files are importable.
     schemas = set(SCHEMA_BASES)
+    aliases = {}
+    schema_helpers = set()
     classes = {}
     exports = {}
     for module, tree, refs in files.values():
-        if module not in SHARED_SCHEMAS:
+        if module not in SHARED_SCHEMAS and module.removeprefix(V1) not in COMMUNITY_ROUTES:
             continue
         bindings = {
             local: target if not direct or local != target.split(".")[0] else local
@@ -590,25 +714,13 @@ def main() -> int:
             if not direct and any(within(target, group) for group in SHARED_SCHEMAS) and node in tree.body:
                 exports[f"{module}.{local}"] = target
         for node in tree.body:
-            if (
-                isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Subscript)
-                and qualified(node.value.value, bindings) == "typing.Annotated"
-                and isinstance(node.value.slice, ast.Tuple) and len(node.value.slice.elts) >= 2
-                and (qualified(node.value.slice.elts[0], bindings) in {"str", "app.common.domain.email.Email"}
-                     or (module == "app.routers.common.form_fields"
-                         and qualified(node.value.slice.elts[0], bindings) == "int"))
-                and all(
-                    isinstance(meta, ast.Call) and (
-                        qualified(meta.func, bindings) in {
-                            "pydantic.Field", "pydantic.BeforeValidator", "pydantic.PlainValidator", "pydantic.PlainSerializer"
-                        } or (module == "app.routers.common.form_fields"
-                              and qualified(meta.func, bindings) == "pydantic.StringConstraints")
-                    )
-                    for meta in node.value.slice.elts[1:]
-                )
-            ):
-                schemas.add(f"{module}.{node.targets[0].id}")
+            if isinstance(node, ast.FunctionDef) and f"{module}.{node.name}" == PATCH_SCHEMA:
+                schema_helpers.add(PATCH_SCHEMA)
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and (base := annotated_base(node.value, bindings))):
+                name = node.targets[0].id
+                bindings[name] = f"{module}.{name}"
+                aliases[bindings[name]] = [base]
             if isinstance(node, ast.ClassDef):
                 bindings[node.name] = f"{module}.{node.name}"
         for node in tree.body:
@@ -616,6 +728,8 @@ def main() -> int:
                 classes[f"{module}.{node.name}"] = [
                     qualified(base, bindings) for base in node.bases
                 ]
+    scalars = {"str", "int", "uuid.UUID", "app.common.domain.email.Email"}
+    schemas.update(descendants(aliases, scalars) - scalars)
     while True:
         discovered = {
             name
@@ -628,8 +742,12 @@ def main() -> int:
             break
         schemas |= discovered
 
+    models = descendants(classes, {"pydantic.BaseModel", "pydantic.RootModel"})
+    requests = descendants(classes, {REQUEST_MODEL})
     errors = []
     for path, (module, tree, refs) in files.items():
+        if module.startswith("app.common.domain.community.") and module not in COMMUNITY_RULES:
+            errors.append(f"{path.relative_to(ROOT)}: keep community contracts in module interfaces")
         if within(module, "app.usecases.contracts") or within(module, "app.core") or within(module, "app.common.providers"):
             errors.append(f"{path.relative_to(ROOT)}: retired package")
         if (within(module, "app.modules") or within(module, "app.routers.v1")) and path.name == "__init__.py" and tree.body:
@@ -655,6 +773,16 @@ def main() -> int:
             local: target if not direct or local != target.split(".")[0] else local
             for _, target, local, direct in refs
         }
+        if module == "app.common.community_errors":
+            for cls in tree.body:
+                if isinstance(cls, ast.ClassDef) and not (
+                    cls.name.endswith("ErrorCode") and any(qualified(base, bindings) == "enum.StrEnum" for base in cls.bases)
+                ):
+                    errors.append(f"{path.relative_to(ROOT)}:{cls.lineno}: only shared StrEnum error codes belong here")
+        if module.removeprefix(V1) in COMMUNITY_ROUTES:
+            bindings.update({cls.name: f"{module}.{cls.name}" for cls in tree.body if isinstance(cls, ast.ClassDef)})
+            for line, reason in community_inputs(tree, bindings, models, requests):
+                errors.append(f"{path.relative_to(ROOT)}:{line}: {reason}")
         if within(module, "app.modules.community"):
             for line, reason in community_dependencies(module, tree, bindings, community_protocols):
                 errors.append(f"{path.relative_to(ROOT)}:{line}: {reason}")
@@ -701,6 +829,15 @@ def main() -> int:
             if not modular_import_allowed(module, target):
                 reason = "use public module contracts and keep adapters isolated"
 
+            if (within(module, "app.usecases") or within(module, "app.modules.community")) and (
+                within(target, "app.modules.community") and ".interface." in target
+            ):
+                if target not in community_data and target not in community_protocols:
+                    reason = "import a public dataclass, enum or Protocol declared in the interface"
+                elif target in community_protocols and not within(module, "app.usecases") and (
+                    not module.endswith(".module") or not target.startswith(module.rpartition(".")[0] + ".interface.")
+                ):
+                    reason = "only the module implementation may import its own module Protocol"
             if lower and any(
                 within(target, prefix) for prefix in ("app.routers", "app.main")
             ):
@@ -716,7 +853,7 @@ def main() -> int:
             if (
                 router
                 and any(within(target, group) for group in SHARED_SCHEMAS)
-                and (direct or target not in schemas)
+                and (direct or (target not in schemas and target not in schema_helpers))
             ):
                 reason = "routers may import model schemas/enums only, not ORM/repositories/modules"
             if reason:
@@ -727,7 +864,7 @@ def main() -> int:
         if router or within(module, "app.http") or lower:
             validation_errors = {
                 statement for model in tree.body if isinstance(model, ast.ClassDef)
-                and any(qualified(base, bindings) in {"pydantic.BaseModel", "app.routers.common.requests.RequestModel"} for base in model.bases)
+                and any(qualified(base, bindings) in models | requests for base in model.bases)
                 for method in model.body if isinstance(method, ast.FunctionDef)
                 and any(isinstance(d, ast.Call) and qualified(d.func, bindings) in {
                     "pydantic.field_validator", "pydantic.model_validator"

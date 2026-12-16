@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.domain.community.canvas_list import CanvasListQuery
+from app.modules.community.canvas_list.interface import CanvasListQuery
 from app.modules.community.common.domain.canvas_list import CanvasListData
 
 

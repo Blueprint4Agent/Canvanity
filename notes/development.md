@@ -145,11 +145,10 @@ mount/return 이전에 추가하는 경우만 인정합니다. 다른 startup·�
 부수효과를 검토해야 합니다. 실행 인터페이스는 기존 make backend-test PYTEST_ARGS='tests/...'를
 사용하고 선택 경로를 명령과 캐시 키에 포함합니다. 강제 전체/CI는 선택 축소와 로컬 캐시를 사용하지 않습니다.
 
-제공자 계약은 기존 operation/component/전역 필드를 그대로 두고 path/method/component만 추가한
-경우를 인정합니다. 기존 스키마의 optional 필드·상속 parameter/server·security 변경이나 삭제를
-자동으로 안전하다고 가정하지 않습니다. contract-check는 내보내기 최신 여부와 고정 소비자 계약을
-검사합니다. Canvanity에서는 계약을 바꾸면 src/contracts/openapi.json과 src/frontend/contracts/openapi.json을
-같은 커밋에서 명시적으로 동기화하고 프런트 기준 파일로 생성 타입을 확인합니다. 새 API 채택 시
+제공자에 경로·메서드·컴포넌트만 추가했는지에 따라 실행할 회귀 검사를 선택합니다.
+이때도 `make contract-check`는 백엔드 내보내기의 최신 여부와 양쪽 JSON의 구조적 일치,
+소비자 출처의 경로·버전·참조를 검사합니다. `make contract-sync`로 src/contracts/openapi.json과
+src/frontend/contracts/openapi.json, 출처·생성 타입을 같은 커밋에 동기화합니다. 새 API 채택 시
 호출부도 같은 작업 PR에서 검증합니다. 계약 검사기 자체 변경은 fixture·제공자 가드·소비자 타입
 검사를 포함하며 기존 스키마나 실제 소비자 변경은 넓은 회귀를 유지합니다. 선택 범위는 항상
 현재 make verify-plan 결과를 따릅니다. 이 저장소에는 별도 자식 PR/pin 갱신 단계가 없습니다.

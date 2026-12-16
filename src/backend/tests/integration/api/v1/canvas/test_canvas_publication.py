@@ -12,17 +12,14 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.board import ACTIONS
-from app.common.domain.community.canvas import (
-    MAX_CANVAS_REVISION,
-    CanvasPublishForm,
-    CanvasUnpublishForm,
-)
+from app.common.community_errors import CanvasErrorCode
+from app.common.domain.community.values import MAX_CANVAS_REVISION
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.database.provider import get_db
 from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.common.domain.board_rules import ACTIONS
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
 from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
 from app.modules.community.common.infrastructure.schema import (
@@ -39,6 +36,7 @@ from app.modules.community.common.infrastructure.schema import (
     CanvasTag,
     Tag,
 )
+from app.modules.community.common.interface import CanvasPublishCommand, CanvasUnpublishCommand
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import (
@@ -478,7 +476,7 @@ def test_two_sqlite_connections_and_stale_bidirectional_state_changes_have_one_w
     service = CanvasModuleImpl(r.access, CanvasRepository(get_db))
 
     async def race():
-        form = CanvasPublishForm(
+        form = CanvasPublishCommand(
             expected_metadata_revision=0,
             expected_document_revision=0,
             expected_publication_revision=0,
@@ -491,24 +489,23 @@ def test_two_sqlite_connections_and_stale_bidirectional_state_changes_have_one_w
     results = r.client.portal.call(race)
     assert sum(not isinstance(item, Exception) for item in results) == 1
     loser = next(item for item in results if isinstance(item, Exception))
-    assert (
-        isinstance(loser, CanvasException)
-        and loser.code == CanvasErrorCode.PUBLICATION_CONFLICT.code
-    )
+    assert isinstance(loser, CanvasException) and loser.code == CanvasErrorCode.PUBLICATION_CONFLICT
 
     async def oppose():
         return await asyncio.gather(
             service.publish(
                 r.ids["member"],
                 r.canvas_id,
-                CanvasPublishForm(
+                CanvasPublishCommand(
                     expected_metadata_revision=0,
                     expected_document_revision=0,
                     expected_publication_revision=1,
                 ),
             ),
             service.unpublish(
-                r.ids["member"], r.canvas_id, CanvasUnpublishForm(expected_publication_revision=1)
+                r.ids["member"],
+                r.canvas_id,
+                CanvasUnpublishCommand(expected_publication_revision=1),
             ),
             return_exceptions=True,
         )

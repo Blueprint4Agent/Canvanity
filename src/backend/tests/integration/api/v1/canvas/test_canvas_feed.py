@@ -9,23 +9,15 @@ import pytest
 from sqlalchemy import delete, event, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community_errors import AuthException, CanvasErrorCode, CanvasException
-from app.common.domain.community.board import BoardCreateForm
-from app.common.domain.community.canvas import (
-    CanvasDocumentSaveForm,
-    CanvasPatchForm,
-    CanvasPublishForm,
-    CanvasRevisionForm,
-    CanvasUnpublishForm,
-)
+from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent
-from app.common.domain.community.canvas_feed import CanvasFeedQuery
 from app.infrastructure.database.provider import get_db
 from app.modules.community.board.module import BoardModuleImpl
 from app.modules.community.canvas.module import CanvasModuleImpl
 from app.modules.community.canvas_feed.module import CanvasFeedModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
 from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.exceptions import AuthException, CanvasException
 from app.modules.community.common.infrastructure.board_repository import BoardRepository
 from app.modules.community.common.infrastructure.canvas_feed_repository import CanvasFeedRepository
 from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
@@ -44,6 +36,15 @@ from app.modules.community.common.infrastructure.schema import (
     Shelf,
     ShelfPolicy,
     Tag,
+)
+from app.modules.community.common.interface import (
+    BoardCreateCommand,
+    CanvasDocumentSaveCommand,
+    CanvasFeedQuery,
+    CanvasPatchCommand,
+    CanvasPublishCommand,
+    CanvasRevisionCommand,
+    CanvasUnpublishCommand,
 )
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
@@ -79,7 +80,7 @@ async def seed_feed(test_db):
         created.append(
             await boards.create(
                 owner.id,
-                BoardCreateForm(
+                BoardCreateCommand(
                     name=f"피드 보드{index}",
                     slug=f"feed-board-{index}",
                     visibility=visibility,
@@ -265,7 +266,7 @@ async def assert_feed_queries(test_db, r):
     ):
         with pytest.raises(CanvasException) as missing:
             await listing(r, **query)
-        assert missing.value.code == CanvasErrorCode.NOT_FOUND.code
+        assert missing.value.code == CanvasErrorCode.NOT_FOUND
     assert ids(await listing(r, board_id=r.boards[0].id)) == [900]
     assert ids(await listing(r, shelf_id=r.shelves[1].id)) == [800]
     # Caller identities, scope and filter changes cannot turn a cursor into authorization.
@@ -277,7 +278,7 @@ async def assert_feed_queries(test_db, r):
     ):
         with pytest.raises(CanvasException) as changed:
             await listing(r, cursor=first.next_cursor, **query)
-        assert changed.value.code == CanvasErrorCode.INVALID_CURSOR.code
+        assert changed.value.code == CanvasErrorCode.INVALID_CURSOR
     for item in (await listing(r)).items:
         assert item.canvas.title.startswith("공개 제목") and item.canvas.summary == "공개 요약"
         assert [tag.id for tag in item.canvas.tags] == [
@@ -577,7 +578,7 @@ async def assert_feed_policy_parity(test_db, r):
         else:
             with pytest.raises(CanvasException) as denied:
                 await r.canvas.get(r.reader.id, canvas_id, view="publication")
-            assert denied.value.code == CanvasErrorCode.NOT_FOUND.code
+            assert denied.value.code == CanvasErrorCode.NOT_FOUND
     async with test_db() as db:
         board = await db.get(Board, board_id)
         board.visibility, board.join_policy, board.status = "public", "open", "active"
@@ -616,12 +617,12 @@ async def assert_feed_lifecycle(test_db, r):
     await r.canvas.change(
         r.writer.id,
         canvas_id,
-        CanvasPatchForm(expected_revision=3, title="새 초안", tag_ids=[r.new.id]),
+        CanvasPatchCommand(expected_revision=3, title="새 초안", tag_ids=[r.new.id]),
     )
     await r.canvas.save_document(
         r.writer.id,
         canvas_id,
-        CanvasDocumentSaveForm(expected_revision=2, document=CanvasContent()),
+        CanvasDocumentSaveCommand(expected_revision=2, document=CanvasContent()),
     )
     assert (await listing(r, limit=1)).items[0] == baseline
     with patch(
@@ -631,7 +632,7 @@ async def assert_feed_lifecycle(test_db, r):
         posted = await r.canvas.publish(
             r.writer.id,
             canvas_id,
-            CanvasPublishForm(
+            CanvasPublishCommand(
                 expected_metadata_revision=4,
                 expected_document_revision=3,
                 expected_publication_revision=1,
@@ -649,7 +650,7 @@ async def assert_feed_lifecycle(test_db, r):
         await r.canvas.publish(
             r.writer.id,
             new_id,
-            CanvasPublishForm(
+            CanvasPublishCommand(
                 expected_metadata_revision=3,
                 expected_document_revision=2,
                 expected_publication_revision=0,
@@ -669,7 +670,7 @@ async def assert_feed_lifecycle(test_db, r):
         db.add(notice)
         await db.commit()
     await r.canvas.change(
-        r.writer.id, canvas_id, CanvasPatchForm(expected_revision=4, shelf_id=notice.id)
+        r.writer.id, canvas_id, CanvasPatchCommand(expected_revision=4, shelf_id=notice.id)
     )
     moved = await listing(r, shelf_id=notice.id)
     assert ids(moved) == [900] and moved.items[0].shelf.slug == "projects"
@@ -692,12 +693,12 @@ async def assert_feed_lifecycle(test_db, r):
         await db.execute(delete(ShelfPolicy).where(ShelfPolicy.shelf_id == notice.id))
         await db.commit()
     await r.canvas.unpublish(
-        r.writer.id, canvas_id, CanvasUnpublishForm(expected_publication_revision=2)
+        r.writer.id, canvas_id, CanvasUnpublishCommand(expected_publication_revision=2)
     )
     assert ids(await listing(r, shelf_id=notice.id)) == []
-    await r.canvas.trash(r.writer.id, new_id, CanvasRevisionForm(expected_revision=3))
+    await r.canvas.trash(r.writer.id, new_id, CanvasRevisionCommand(expected_revision=3))
     assert ids(await listing(r)) == [800]
-    await r.canvas.restore(r.writer.id, new_id, CanvasRevisionForm(expected_revision=4))
+    await r.canvas.restore(r.writer.id, new_id, CanvasRevisionCommand(expected_revision=4))
     assert ids(await listing(r)) == [800]
     async with test_db() as db:
         writer = await db.get(User, r.writer.id)
@@ -728,7 +729,7 @@ def test_feed_sql_failure_uses_canvas_domain_error(integration_client):
         ):
             with pytest.raises(CanvasException) as unavailable:
                 await CanvasFeedRepository(get_db).read(None, CanvasFeedQuery(), None)
-            assert unavailable.value.code == CanvasErrorCode.UNAVAILABLE.code
+            assert unavailable.value.code == CanvasErrorCode.UNAVAILABLE
 
     integration_client.portal.call(run)
 

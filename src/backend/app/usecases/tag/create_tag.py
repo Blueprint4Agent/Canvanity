@@ -1,14 +1,13 @@
 from dataclasses import dataclass
 
-from app.common.domain.community.tag import TagCreateForm, TagCreationResult
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.tag.interface import TagModule
+from app.modules.community.tag.interface import TagCreateCommand, TagCreationResult, TagModule
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int
-    form: TagCreateForm
+    name: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,4 +20,5 @@ class CreateTag(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.create(data.user_id, data.form))
+        form = TagCreateCommand(name=data.name)
+        return Output(await self._module.create(data.user_id, form))

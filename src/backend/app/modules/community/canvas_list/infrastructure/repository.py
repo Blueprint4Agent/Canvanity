@@ -5,11 +5,10 @@ from sqlalchemy import and_, case, exists, func, or_, select, text, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import load_only
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas import CanvasPublicationInfo, as_utc
-from app.common.domain.community.canvas_list import CanvasListQuery
-from app.common.domain.community.tag import TagResponse
+from app.common.community_errors import CanvasErrorCode
+from app.common.domain.community.canvas_fields import as_utc
 from app.infrastructure.database.interface import OpenSession
+from app.modules.community.canvas_list.interface import CanvasListQuery
 from app.modules.community.canvas_list.repository import (
     CanvasListRepository as CanvasListRepositoryPort,
 )
@@ -18,6 +17,7 @@ from app.modules.community.common.domain.canvas_list import (
     CanvasListRow,
     CanvasListScope,
 )
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMember,
@@ -33,6 +33,7 @@ from app.modules.community.common.infrastructure.schema import (
     Tag,
 )
 from app.modules.community.common.infrastructure.users import users
+from app.modules.community.common.interface import CanvasPublicationInfo, TagResult
 
 
 class CanvasListRepository(CanvasListRepositoryPort):
@@ -210,9 +211,7 @@ class CanvasListRepository(CanvasListRepositoryPort):
                         .order_by(Tag.normalized_name, Tag.id)
                     )
                     for canvas_id, tag_id, name in tags:
-                        data.tags.setdefault(canvas_id, []).append(
-                            TagResponse(id=tag_id, name=name)
-                        )
+                        data.tags.setdefault(canvas_id, []).append(TagResult(id=tag_id, name=name))
                 return data
         except SQLAlchemyError as error:
             raise CanvasException(CanvasErrorCode.UNAVAILABLE) from error

@@ -1,4 +1,4 @@
-"""Strict additive provider compatibility; existing consumer fragments stay exact."""
+"""Require matching snapshots. Additive changes only affect test selection."""
 
 import json
 from pathlib import Path
@@ -58,15 +58,26 @@ def additive_contract(consumer, provider):
     return True
 
 
+def check_contract(provider, consumer, source):
+    if not isinstance(provider, dict) or not same_json(provider, consumer):
+        raise ValueError("제공자와 소비자 OpenAPI가 다릅니다. make contract-sync를 실행하세요.")
+    info = provider.get("info")
+    if not isinstance(info, dict) or not info.get("version"):
+        raise ValueError("제공자 계약의 info.version이 없습니다.")
+    if not isinstance(source, dict) or (
+        source.get("path") != "src/contracts/openapi.json"
+        or source.get("ref") != "same-commit"
+        or source.get("apiVersion") != info["version"]
+    ):
+        raise ValueError("소비자 계약의 source.json이 오래되었습니다. make contract-sync를 실행하세요.")
+
+
 def main():
-    provider, consumer = (json.loads(Path(name).read_text()) for name in sys.argv[1:])
-    if not additive_contract(consumer, provider):
-        raise ValueError(
-            "Provider changes the pinned B4React contract; coordinate consumer adoption before integrating."
-        )
-    print(
-        "Provider preserves the pinned B4React contract; additive operations/components are allowed."
+    provider, consumer, source = (
+        json.loads(Path(name).read_text(encoding="utf-8")) for name in sys.argv[1:]
     )
+    check_contract(provider, consumer, source)
+    print("제공자와 소비자 OpenAPI 및 계약 출처가 일치합니다.")
 
 
 if __name__ == "__main__":

@@ -8,24 +8,20 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from app.common.community_errors import (
-    AssetErrorCode,
-    AssetException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.canvas import (
-    CanvasDocumentResponse,
-    CanvasDocumentSaveResponse,
-    CanvasPublicationMutationResponse,
-    CanvasResponse,
-)
+from app.common.community_errors import AssetErrorCode, CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent
 from app.common.domain.community.canvas_limits import MAX_CANVAS_DOCUMENT_REQUEST_BYTES
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
 from app.http.openapi import register_openapi_contracts
-from app.modules.community.canvas.interface import CanvasModule
+from app.modules.community.canvas.interface import (
+    CanvasDocumentResult,
+    CanvasDocumentSaveResult,
+    CanvasModule,
+    CanvasPublicationMutationResult,
+)
+from app.modules.community.common.exceptions import AssetException, CanvasException
+from app.modules.community.common.interface import CanvasResult
 from app.routers.v1.events import RealtimeStreamEvent
 from app.routers.v1.router import canvas_router as router
 from tests.fixtures.canvas_document_data import canvas_document
@@ -108,15 +104,15 @@ def test_canvas_router_success_contract(canvas_api, method, path, body, operatio
     result = (
         1
         if operation == "trash"
-        else CanvasDocumentResponse(document=CanvasContent(), revision=0)
+        else CanvasDocumentResult(document=CanvasContent(), revision=0)
         if operation == "document"
-        else CanvasDocumentSaveResponse(revision=1)
+        else CanvasDocumentSaveResult(revision=1)
         if operation == "save_document"
-        else CanvasPublicationMutationResponse(
+        else CanvasPublicationMutationResult(
             metadata_revision=0, document_revision=0, publication_revision=0, publication=None
         )
         if operation in {"publish", "unpublish"}
-        else TypeAdapter(CanvasResponse).validate_python(DATA)
+        else TypeAdapter(CanvasResult).validate_python(DATA)
     )
     getattr(module, operation).return_value = result
     response = client.request(method, path, json=body)
@@ -135,7 +131,7 @@ def test_document_route_serializes_typed_engine_objects_and_layer_order(canvas_a
     client, module = canvas_api
     fixture = Path(__file__).parents[3] / "fixtures" / "canvas_content_v1.json"
     raw = json.loads(fixture.read_text(encoding="utf-8"))
-    module.document.return_value = CanvasDocumentResponse(
+    module.document.return_value = CanvasDocumentResult(
         document=CanvasContent.model_validate(raw), revision=0
     )
     response = client.get(PATH + "/document")
@@ -247,7 +243,7 @@ def test_creation_and_metadata_patch_accept_tag_ids_and_return_tag_summaries(
     client, module = canvas_api
     data = deepcopy(DATA)
     data["canvas"]["tags"] = [{"id": CANVAS, "name": "한글"}]
-    getattr(module, operation).return_value = TypeAdapter(CanvasResponse).validate_python(data)
+    getattr(module, operation).return_value = TypeAdapter(CanvasResult).validate_python(data)
     response = client.request(method, path, json={**body, "tag_ids": [CANVAS]})
     assert response.status_code in {200, 201}, response.text
     assert response.json()["canvas"]["tags"] == data["canvas"]["tags"]
@@ -362,7 +358,7 @@ def test_normalized_document_byte_limit_is_validation_error_below_transport_limi
 
 def test_raw_request_limit_accepts_exact_boundary_and_replays_normal_body_dto(canvas_api):
     client, module = canvas_api
-    module.save_document.return_value = CanvasDocumentSaveResponse(revision=1)
+    module.save_document.return_value = CanvasDocumentSaveResult(revision=1)
     body = b'{"expected_revision":0,"document":{}}'
     body += b" " * (MAX_CANVAS_DOCUMENT_REQUEST_BYTES - len(body))
     response = client.put(
@@ -427,7 +423,7 @@ def test_document_save_propagates_declared_domain_errors(canvas_api, error, stat
     module.save_document.side_effect = error
     response = client.put(PATH + "/document", json={"expected_revision": 0, "document": {}})
     assert response.status_code == status
-    assert response.json()["detail"]["error"] == error.code.value
+    assert response.json()["detail"]["error"] == error.code
     if error.code == CanvasErrorCode.DOCUMENT_CONFLICT:
         assert response.json()["detail"]["details"] == {"current_revision": 9}
 

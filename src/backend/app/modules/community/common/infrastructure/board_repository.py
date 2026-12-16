@@ -19,40 +19,14 @@ from sqlalchemy import (
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community_errors import BoardErrorCode, BoardException
-from app.common.domain.community.board import (
-    ACTIONS,
+from app.common.community_errors import BoardErrorCode
+from app.common.domain.community.board_fields import (
     BOARD_SETTING_FIELDS,
     MAX_BOARD_GRADES,
     SHELF_FIELDS,
-    BoardAuditQuery,
-    BoardCreateForm,
-    BoardGradeCreateForm,
-    BoardGradeDeleteForm,
-    BoardGradeOrderForm,
-    BoardGradePatchForm,
-    BoardMemberPatchForm,
-    BoardMembersQuery,
-    BoardPoliciesForm,
-    BoardSettingsPatchForm,
-    ShelfCreateForm,
-    ShelfOrderForm,
-    ShelfPatchForm,
-    ShelfPoliciesForm,
-    utc_now,
 )
-from app.common.domain.community.board_audit import (
-    BoardOwnershipMemberState,
-    BoardOwnershipState,
-    BoardSettingsState,
-    PolicyAuditChange,
-    ShelfAuditChange,
-    ShelfState,
-)
-from app.common.domain.community.board_layout import BoardLayoutSaveForm
 from app.common.domain.community.board_layout_document import BoardLayoutDocument
 from app.common.domain.community.board_layout_limits import MAX_BOARD_LAYOUT_REVISION
-from app.common.domain.community.board_media import BoardMediaSummary
 from app.common.domain.community.board_policy import ShelfPolicyActions
 from app.infrastructure.database.interface import OpenSession
 from app.modules.community.common.domain.board import (
@@ -62,6 +36,16 @@ from app.modules.community.common.domain.board import (
     BoardMemberData,
     action_policy,
 )
+from app.modules.community.common.domain.board_audit import (
+    BoardOwnershipMemberState,
+    BoardOwnershipState,
+    BoardSettingsState,
+    PolicyAuditChange,
+    ShelfAuditChange,
+    ShelfState,
+)
+from app.modules.community.common.domain.board_rules import ACTIONS, utc_now
+from app.modules.community.common.exceptions import BoardException
 from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardInterest,
@@ -78,6 +62,24 @@ from app.modules.community.common.infrastructure.schema import (
     ShelfPolicy,
 )
 from app.modules.community.common.infrastructure.users import users
+from app.modules.community.common.interface import (
+    BoardAuditQuery,
+    BoardCreateCommand,
+    BoardGradeCreateCommand,
+    BoardGradeDeleteCommand,
+    BoardGradeOrderCommand,
+    BoardGradePatchCommand,
+    BoardLayoutSaveCommand,
+    BoardMediaSummary,
+    BoardMemberPatchCommand,
+    BoardMembersQuery,
+    BoardPoliciesCommand,
+    BoardSettingsPatchCommand,
+    ShelfCreateCommand,
+    ShelfOrderCommand,
+    ShelfPatchCommand,
+    ShelfPoliciesCommand,
+)
 from app.modules.community.common.repository.board import BoardRepository as BoardRepositoryPort
 
 
@@ -145,7 +147,7 @@ class BoardTransaction:
         self,
         board: Board,
         actor_user_id: int,
-        form: BoardSettingsPatchForm,
+        form: BoardSettingsPatchCommand,
         interests: list[Interest] | None,
     ) -> list[str]:
         previous_ids = await self.interest_slugs(board.id)
@@ -181,7 +183,7 @@ class BoardTransaction:
             await self._db.flush()
         return await self.interest_slugs(board.id, active_only=True)
 
-    async def create_board(self, user_id: int, form: BoardCreateForm) -> Board:
+    async def create_board(self, user_id: int, form: BoardCreateCommand) -> Board:
         board = Board(
             owner_id=user_id,
             name=form.name,
@@ -215,7 +217,7 @@ class BoardTransaction:
         )
 
     async def save_layout(
-        self, layout: BoardLayout, actor_user_id: int, form: BoardLayoutSaveForm
+        self, layout: BoardLayout, actor_user_id: int, form: BoardLayoutSaveCommand
     ) -> None:
         if layout.revision != form.expected_revision:
             raise BoardException(
@@ -344,7 +346,7 @@ class BoardTransaction:
         board: Board,
         actor_user_id: int,
         grades: list[BoardMemberGrade],
-        form: BoardGradeCreateForm,
+        form: BoardGradeCreateCommand,
     ) -> BoardMemberGrade:
         before = self._grade_state(grades)
         grade = BoardMemberGrade(
@@ -364,7 +366,7 @@ class BoardTransaction:
         actor_user_id: int,
         grades: list[BoardMemberGrade],
         grade: BoardMemberGrade,
-        form: BoardGradePatchForm,
+        form: BoardGradePatchCommand,
     ) -> BoardMemberGrade:
         before = self._grade_state(grades)
         if form.name is not None:
@@ -386,7 +388,7 @@ class BoardTransaction:
         board: Board,
         actor_user_id: int,
         grades: list[BoardMemberGrade],
-        form: BoardGradeOrderForm,
+        form: BoardGradeOrderCommand,
     ) -> list[BoardMemberGrade]:
         by_id = {grade.id: grade for grade in grades}
         ordered = [by_id[grade_id] for grade_id in form.grade_ids]
@@ -417,7 +419,7 @@ class BoardTransaction:
         grades: list[BoardMemberGrade],
         grade: BoardMemberGrade,
         replacement: BoardMemberGrade,
-        form: BoardGradeDeleteForm,
+        form: BoardGradeDeleteCommand,
     ) -> list[BoardMemberGrade]:
         before = self._grade_state(grades)
         counts = {}
@@ -545,7 +547,7 @@ class BoardTransaction:
         await self._db.flush()
 
     async def create_shelf(
-        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfCreateForm
+        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfCreateCommand
     ) -> Shelf:
         shelf = Shelf(
             board_id=board.id,
@@ -571,7 +573,7 @@ class BoardTransaction:
         return shelf
 
     async def change_shelf(
-        self, board: Board, actor_id: int, shelf: Shelf, form: ShelfPatchForm
+        self, board: Board, actor_id: int, shelf: Shelf, form: ShelfPatchCommand
     ) -> None:
         before = ShelfState.model_validate(shelf)
         policies_before = self._policy_state(await self._policy_rows_for(board.id, shelf.id))
@@ -597,7 +599,7 @@ class BoardTransaction:
         )
 
     async def reorder_shelves(
-        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfOrderForm
+        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfOrderCommand
     ) -> list[Shelf]:
         by_id = {s.id: s for s in shelves}
         ordered = [by_id[key] for key in form.shelf_ids]
@@ -641,7 +643,7 @@ class BoardTransaction:
         board: Board,
         actor_id: int,
         shelf_id: UUID | None,
-        form: BoardPoliciesForm | ShelfPoliciesForm,
+        form: BoardPoliciesCommand | ShelfPoliciesCommand,
     ) -> None:
         rows = await self._policy_rows_for(board.id, shelf_id)
         before = self._policy_state(rows)
@@ -887,7 +889,7 @@ class BoardTransaction:
         return {"role": member.role, "status": member.status, "grade_id": str(member.grade_id)}
 
     async def update_member(
-        self, board: Board, member: BoardMember, actor_user_id: int, form: BoardMemberPatchForm
+        self, board: Board, member: BoardMember, actor_user_id: int, form: BoardMemberPatchCommand
     ) -> BoardMemberData:
         previous = self._member_state(member)
         for field in ("role", "status", "grade_id"):

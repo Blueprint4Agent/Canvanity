@@ -21,7 +21,7 @@
 
 ## 본문 저장
 
-[`PUT /canvases/{id}/document`](../src/backend/app/routers/v1/canvas/documents.py)는 `expected_revision`에 **본문 버전**을 받는다. 값은 0부터 2⁶³−1까지의 정수다. 동일 내용의 재저장도 버전을 검사하고 증가시킨다. [저장 요청](../src/backend/app/routers/common/canvas.py)의 본문은 초안과 게시본이 공유하는 [문서 형식](../src/backend/app/common/domain/community/canvas_document.py)을 따른다.
+[`PUT /canvases/{id}/document`](../src/backend/app/routers/v1/canvas/documents.py)는 `expected_revision`에 **본문 버전**을 받는다. 값은 0부터 2⁶³−1까지의 정수다. 동일 내용의 재저장도 버전을 검사하고 증가시킨다. 저장 요청의 본문은 초안과 게시본이 공유하는 [문서 형식](../src/backend/app/common/domain/community/canvas_document.py)을 따른다.
 
 ```json
 {

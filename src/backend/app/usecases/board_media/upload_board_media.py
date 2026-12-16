@@ -2,10 +2,10 @@ from collections.abc import AsyncIterable
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board_media import BoardMediaChangeForm, BoardMediaUpdateResponse
 from app.common.domain.community.board_policy import BoardMediaSlot
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board_media.interface import BoardMediaModule
+from app.modules.community.board_media.interface import BoardMediaChangeCommand, BoardMediaModule
+from app.modules.community.common.interface import BoardMediaUpdateResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,13 +13,14 @@ class Input(BaseInput):
     user_id: int
     board_id: UUID
     slot: BoardMediaSlot
-    form: BoardMediaChangeForm
+    expected_revision: int
+    reason: str
     chunks: AsyncIterable[bytes]
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardMediaUpdateResponse
+    value: BoardMediaUpdateResult
 
 
 class UploadBoardMedia(BaseUseCase[Input, Output]):
@@ -27,8 +28,10 @@ class UploadBoardMedia(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
+        command = BoardMediaChangeCommand(
+            expected_revision=data.expected_revision,
+            reason=data.reason,
+        )
         return Output(
-            await self._module.upload(
-                data.user_id, data.board_id, data.slot, data.form, data.chunks
-            )
+            await self._module.upload(data.user_id, data.board_id, data.slot, command, data.chunks)
         )

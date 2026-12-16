@@ -1,21 +1,29 @@
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
-from app.common.domain.community.board import BoardAuditPageResponse, BoardAuditQuery
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board_membership.interface import BoardMembershipModule
+from app.modules.community.board_membership.interface import (
+    BoardAuditPageResult,
+    BoardMembershipModule,
+)
+from app.modules.community.common.interface import BoardAuditQuery
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int
     board_id: UUID
-    query: BoardAuditQuery
+    since: datetime
+    until: datetime
+    limit: int = 20
+    cursor: str | None = None
+    target_user_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardAuditPageResponse
+    value: BoardAuditPageResult
 
 
 class MemberAudit(BaseUseCase[Input, Output]):
@@ -23,4 +31,11 @@ class MemberAudit(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.member_audit(data.user_id, data.board_id, data.query))
+        query = BoardAuditQuery(
+            since=data.since,
+            until=data.until,
+            limit=data.limit,
+            cursor=data.cursor,
+            target_user_id=data.target_user_id,
+        )
+        return Output(await self._module.member_audit(data.user_id, data.board_id, query))

@@ -53,14 +53,16 @@ flowchart LR
 
 ### 보드 개설과 의존성 역전
 
-1. `POST /api/v1/boards`를 처리하는 [라우터](../src/backend/app/routers/v1/board/boards.py)는 세션 사용자와 검증한 요청으로 [CreateBoard](../src/backend/app/usecases/board/create_board.py)의 입력을 만든다. Pydantic 요청·응답은 [routers/common](../src/backend/app/routers/common/), 업무 계층이 공유하는 값과 계약은 [common/domain/community](../src/backend/app/common/domain/community/), 오류는 [community_errors.py](../src/backend/app/common/community_errors.py)에 둔다.
+1. `POST /api/v1/boards`를 처리하는 [라우터](../src/backend/app/routers/v1/board/boards.py)는 세션 사용자와 검증한 요청으로 [CreateBoard](../src/backend/app/usecases/board/create_board.py)의 입력을 만든다. 보드 개설 요청은 이 라우터가 정의한다. 여러 라우터가 쓰는 HTTP 모델과 타입은 [routers/common](../src/backend/app/routers/common/)에 둔다. 라우터와 모듈 양쪽에서 필요한 [주소와 가입 규칙](../src/backend/app/common/domain/community/board_fields.py)을 공유한다. [보드 주소 값 객체](../src/backend/app/modules/community/board/domain/slug.py)는 보드 모듈이 소유한다.
 2. 유스케이스는 [BoardModule](../src/backend/app/modules/community/board/interface.py)의 `create`를 호출한다. [모듈 구현](../src/backend/app/modules/community/board/module.py)은 [BoardRepository 계약](../src/backend/app/modules/community/common/repository/board.py)을 통해 개설 한도, 주소 중복과 관심사를 확인하고 보드·소유자·등급·정책·선반·홈을 함께 저장한다. 라우터는 결과로 응답 본문과 `Location` 헤더를 만든다.
 3. [저장소 구현](../src/backend/app/modules/community/common/infrastructure/board_repository.py)이 SQL과 잠금, 트랜잭션을 담당한다. 보드 개설에 선반이 필요해도 `board`가 `shelf`를 호출하지 않는다. 두 기능이 같은 저장 단위를 사용할 때는 `common/repository/<기능>.py`의 계약과 `common/infrastructure/<기능>_repository.py`의 구현을 공유한다.
 4. 한 기능에서만 쓰는 저장소는 그 기능 안에 둔다. 예를 들어 [관심사 모듈](../src/backend/app/modules/community/interest/module.py)은 자체 [repository.py](../src/backend/app/modules/community/interest/repository.py)를 주입받고, [infrastructure/repository.py](../src/backend/app/modules/community/interest/infrastructure/repository.py)가 계약을 구현한다.
 
+각 기능의 명령과 결과는 해당 `interface.py`에 둔다. 여러 기능이나 공용 저장소가 함께 사용하는 데이터는 [공용 인터페이스](../src/backend/app/modules/community/common/interface.py)에서 정의한다. HTTP와 모듈은 [오류 코드](../src/backend/app/common/community_errors.py)를 공유하고 [업무 예외](../src/backend/app/modules/community/common/exceptions.py)는 모듈에서 정의한다.
+
 ### 공유 정책과 트랜잭션
 
-[공유 ORM 28개](../src/backend/app/modules/community/common/infrastructure/schema.py)는 인프라에 모은다. 도메인 정책은 [엔티티 계약](../src/backend/app/modules/community/common/domain/entity.py)으로 필요한 필드를 읽는다. [보드 권한](../src/backend/app/modules/community/common/domain/board_permission.py)과 [캔버스 접근](../src/backend/app/modules/community/common/domain/canvas_access.py)은 각각 `BoardPermissionPolicy`와 `CanvasAccessPolicy`를 구현한다. [공급자](../src/backend/app/modules/community/common/infrastructure/provider.py)가 두 정책을 조립한다. `common/`은 개별 기능 모듈에 의존하지 않는다.
+[공유 ORM 28개](../src/backend/app/modules/community/common/infrastructure/schema.py)는 인프라에 모은다. 도메인 정책은 [엔티티 계약](../src/backend/app/modules/community/common/domain/entity.py)으로 필요한 필드를 읽는다. [보드 권한](../src/backend/app/modules/community/common/domain/board_permission.py)과 [캔버스 접근](../src/backend/app/modules/community/common/domain/canvas_access.py)은 각각 `BoardPermissionPolicy`와 `CanvasAccessPolicy`를 구현한다. [인프라 어댑터](../src/backend/app/modules/community/common/infrastructure/provider.py)를 통해 컨테이너가 등록된 보드 권한 정책을 캔버스 접근 정책의 생성자에도 주입한다. `common/`은 개별 기능 모듈에 의존하지 않는다.
 
 - [본문 저장](canvases.md#본문-저장)은 문서 버전과 이미지 참조를 같은 트랜잭션에서 갱신한다. [게시](canvases.md#게시와-열람)는 메타데이터·문서·게시 버전을 확인한 뒤 공개본에 태그와 이미지 참조를 고정한다. 초안만 변경한 경우 기존 공개본을 유지한다.
 - [좋아요와 댓글](canvases.md#좋아요와-댓글)은 게시본 접근을 검사할 때 계산한 동작별 권한을 같은 트랜잭션 안에서만 재사용한다. 다음 요청에서는 현재 회원 상태, 등급, 보드 기본 정책과 선반별 정책을 다시 읽는다.

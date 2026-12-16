@@ -1,21 +1,23 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.canvas import CanvasPublicationMutationResponse, CanvasPublishForm
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas.interface import CanvasModule
+from app.modules.community.canvas.interface import CanvasModule, CanvasPublicationMutationResult
+from app.modules.community.common.interface import CanvasPublishCommand
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int
     canvas_id: UUID
-    form: CanvasPublishForm
+    expected_metadata_revision: int
+    expected_document_revision: int
+    expected_publication_revision: int
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: CanvasPublicationMutationResponse
+    value: CanvasPublicationMutationResult
 
 
 class PublishCanvas(BaseUseCase[Input, Output]):
@@ -23,4 +25,9 @@ class PublishCanvas(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.publish(data.user_id, data.canvas_id, data.form))
+        form = CanvasPublishCommand(
+            expected_metadata_revision=data.expected_metadata_revision,
+            expected_document_revision=data.expected_document_revision,
+            expected_publication_revision=data.expected_publication_revision,
+        )
+        return Output(await self._module.publish(data.user_id, data.canvas_id, form))

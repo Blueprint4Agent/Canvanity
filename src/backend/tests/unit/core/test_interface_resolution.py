@@ -59,6 +59,26 @@ def test_invalid_graph_is_rejected_before_use(implementations, message):
         Container([source(*implementations)])
 
 
+def test_canvas_access_uses_the_registered_board_policy(monkeypatch):
+    from app.modules.community.common.domain.board_permission import (
+        BoardPermissionPolicy,
+        BoardPermissions,
+    )
+    from app.modules.community.common.domain.canvas_access import CanvasAccessPolicy
+    from app.modules.community.common.infrastructure import provider
+
+    permissions = BoardPermissions()
+
+    def provide_test_permissions() -> BoardPermissionPolicy:
+        return permissions
+
+    monkeypatch.delattr(provider, "provide_board_permissions")
+    with pytest.raises(TypeError, match="Missing provider.*BoardPermissionPolicy"):
+        Container([provider])
+    dependencies = Container([provider, source(provide_test_permissions)])
+    assert dependencies.resolve(CanvasAccessPolicy).permissions is permissions
+
+
 def test_interface_import_is_independent_of_adapters():
     subprocess.run(
         [
@@ -210,13 +230,15 @@ def test_community_contracts_resolve_to_their_own_modules():
     from app.infrastructure.object_storage.provider import request_storage_location
     from app.modules import community
 
-    files = list(Path(community.__file__).parent.glob("*/interface.py"))
-    assert files
+    root = Path(community.__file__).parent
+    # common/interface.py contains data contracts without a corresponding module.
+    files = {path.parent for path in root.glob("*/interface.py") if path.parent.name != "common"}
+    assert files and files == {path.parent for path in root.glob("*/module.py")}
     client = request_storage.set(object())
     location = request_storage_location.set(object())
     try:
-        for path in files:
-            package = f"app.modules.community.{path.parent.name}"
+        for directory in sorted(files):
+            package = f"app.modules.community.{directory.name}"
             interface = import_module(f"{package}.interface")
             contracts = [
                 value

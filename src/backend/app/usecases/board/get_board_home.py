@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board_home import BoardHomeResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board.interface import BoardModule
+from app.modules.community.board.interface import BoardHomeResult, BoardModule
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +14,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardHomeResponse
+    value: BoardHomeResult
 
 
 class GetBoardHome(BaseUseCase[Input, Output]):

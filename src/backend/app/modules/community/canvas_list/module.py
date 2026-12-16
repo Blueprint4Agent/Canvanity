@@ -9,23 +9,18 @@ from dataclasses import asdict
 from datetime import datetime
 from uuid import UUID
 
-from app.common.community_errors import (
-    AuthErrorCode,
-    AuthException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.canvas import utc_now
-from app.common.domain.community.canvas_list import (
-    CanvasListCursor,
+from app.common.community_errors import AuthErrorCode, CanvasErrorCode
+from app.modules.community.canvas_list.domain.cursor import CanvasListCursor
+from app.modules.community.canvas_list.interface import (
     CanvasListItem,
     CanvasListQuery,
-    CanvasListResponse,
+    CanvasListResult,
 )
 from app.modules.community.canvas_list.repository import CanvasListRepository
-from app.modules.community.common.domain.canvas import metadata
+from app.modules.community.common.domain.canvas import metadata, utc_now
 from app.modules.community.common.domain.canvas_access import CanvasAccessPolicy
 from app.modules.community.common.domain.cursor import unique_json_object
+from app.modules.community.common.exceptions import AuthException, CanvasException
 
 from .interface import CanvasListModule
 
@@ -68,7 +63,7 @@ class CanvasListModuleImpl(CanvasListModule):
             raise CanvasException(CanvasErrorCode.INVALID_CURSOR) from None
         return payload.last_modified_at, payload.canvas_id
 
-    async def list(self, user_id: int, query: CanvasListQuery) -> CanvasListResponse:
+    async def list(self, user_id: int, query: CanvasListQuery) -> CanvasListResult:
         filter_hash = self._filter_hash(query)
         before = self._before(query.cursor, user_id, filter_hash)
         # This is the single expiry/capability evaluation time, not a historical DB cutoff.
@@ -138,4 +133,4 @@ class CanvasListModuleImpl(CanvasListModule):
                 .decode()
                 .rstrip("=")
             )
-        return CanvasListResponse(items=items, as_of=as_of, next_cursor=cursor)
+        return CanvasListResult(items=items, as_of=as_of, next_cursor=cursor)

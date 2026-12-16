@@ -6,21 +6,12 @@ from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
-from app.common.community_errors import (
-    AuthErrorCode,
-    AuthException,
-    BoardErrorCode,
-    BoardException,
-    CanvasErrorCode,
-    CanvasException,
-)
+from app.common.community_errors import AuthErrorCode, BoardErrorCode, CanvasErrorCode
 from app.common.domain.community.board_policy import BoardAction
-from app.common.domain.community.canvas import (
-    CANVAS_TRASH_RETENTION_DAYS,
-    CanvasCapabilities,
-    as_utc,
-    utc_now,
-)
+from app.common.domain.community.canvas_fields import as_utc
+from app.modules.community.common.domain.canvas import CANVAS_TRASH_RETENTION_DAYS, utc_now
+from app.modules.community.common.exceptions import AuthException, BoardException, CanvasException
+from app.modules.community.common.interface import CanvasCapabilities
 
 from .board_permission import BoardPermissionPolicy
 from .entity import (

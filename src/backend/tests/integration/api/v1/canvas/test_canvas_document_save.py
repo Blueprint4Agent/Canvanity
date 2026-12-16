@@ -10,12 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.board import ACTIONS
-from app.common.domain.community.canvas import MAX_CANVAS_REVISION, CanvasDocumentSaveForm, utc_now
+from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent
+from app.common.domain.community.values import MAX_CANVAS_REVISION
 from app.infrastructure.database.provider import get_db
 from app.modules.community.canvas.module import CanvasModuleImpl
+from app.modules.community.common.domain.board_rules import ACTIONS
+from app.modules.community.common.domain.canvas import utc_now
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
 from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
 from app.modules.community.common.infrastructure.schema import (
@@ -25,6 +27,7 @@ from app.modules.community.common.infrastructure.schema import (
     CanvasAssetRef,
     CanvasDocument,
 )
+from app.modules.community.common.interface import CanvasDocumentSaveCommand
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import (
@@ -142,7 +145,7 @@ def test_two_connections_have_one_document_cas_winner_and_only_its_refs(images):
                 service.save_document(
                     r.ids["member"],
                     r.canvas_id,
-                    CanvasDocumentSaveForm(
+                    CanvasDocumentSaveCommand(
                         expected_revision=0,
                         document=CanvasContent.model_validate(canvas_document(asset_id)),
                     ),
@@ -156,9 +159,7 @@ def test_two_connections_have_one_document_cas_winner_and_only_its_refs(images):
     winners = [i for i, item in enumerate(results) if not isinstance(item, Exception)]
     assert len(winners) == 1, results
     loser = results[1 - winners[0]]
-    assert (
-        isinstance(loser, CanvasException) and loser.code == CanvasErrorCode.DOCUMENT_CONFLICT.code
-    )
+    assert isinstance(loser, CanvasException) and loser.code == CanvasErrorCode.DOCUMENT_CONFLICT
     assert loser.details == {"current_revision": 1}
     winner = UUID(asset_ids[winners[0]])
     state = persisted(r)

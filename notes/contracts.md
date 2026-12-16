@@ -6,17 +6,20 @@ ReDoc은 `/openapi.json`을 읽습니다. [제공자 스냅샷](../src/contracts
 
 ## 계약 관리와 생성
 
-저장소 루트에서 실행합니다. [내보내기](../src/backend/app/cli/export_openapi.py)는
-서버 시작, 마이그레이션, DB·Redis 연결 없이 동작합니다.
+저장소 루트에서 `make contract-sync`를 실행합니다. [내보내기](../src/backend/app/cli/export_openapi.py)는
+서버 시작, 마이그레이션, DB·Redis 연결 없이 동작합니다. 이어서 프런트의 고정 계약을
+Prettier 형식으로 저장하고 출처의 경로·버전·참조와 TypeScript 타입을 갱신한 뒤 두 계약을 비교합니다.
 
 ```sh
-make contract-export
-cp src/contracts/openapi.json src/frontend/contracts/openapi.json
-make frontend-api-generate
+make contract-sync
 make contract-check frontend-api-check frontend-typecheck
 make verify-plan
 make verify
 ```
+
+`make contract-export`는 제공자 JSON만 갱신합니다. `make frontend-api-generate`는
+기존 소비자 JSON에서 타입만 생성합니다. 변경 없이 검사하려면 위 명령에서 첫 줄을 생략합니다.
+계약 비교는 공백과 객체 키 순서를 무시합니다. 경로·메서드·컴포넌트 추가도 양쪽에 반영해야 합니다.
 
 제공자와 [소비자 스냅샷](../src/frontend/contracts/openapi.json), [출처](../src/frontend/contracts/source.json),
 [생성 타입](../src/frontend/src/api/generated/openapi.ts), 호출부를 같은 브랜치와 커밋에서 관리합니다.
@@ -36,7 +39,8 @@ JSON과 생성 타입은 직접 편집하지 않습니다. 입력·응답과 함
   API Key는 만료·비활성 여부를 검사하고 사용량을 기록합니다.
 - 도메인 오류: `{ detail: { error, message, details? } }`.
   동일 상태 코드의 인증/API Key 오류는 `anyOf`로 보존합니다.
-- 입력 검증 실패: 422, `HTTPValidationError` 형식.
+- 입력 검증 실패는 422와 `detail` 배열로 전달합니다. 입력 오류와 도메인 오류가 모두 422인 경로는 [OpenAPI 응답 생성기](../src/backend/app/http/openapi.py)가 `RequestValidationErrorResponse`와 도메인 오류를 `anyOf`로 표시합니다.
+- 보드 이미지 업로드의 `expected_revision`은 ASCII 숫자 1~10자리로 전송합니다. [업로드 라우터](../src/backend/app/routers/v1/board_media.py)가 0부터 2³¹−1까지 허용하고 명세에 `minimum`, `maximum`으로 표시합니다.
 - 응답 시작 전 예상하지 못한 오류: 500, `{ error: "INTERNAL_ERROR", message }`.
   도메인 500의 `detail` 형식과 구분하여 현재 동작을 그대로 기록합니다.
   없는 경로·메서드 같은 프레임워크 오류는 도메인 오류 계약 밖입니다.

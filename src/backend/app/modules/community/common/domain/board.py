@@ -2,9 +2,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.common.domain.community.board_layout_document import BoardLayoutDocument
-from app.common.domain.community.board_media import BoardMediaSummary
 from app.common.domain.community.board_policy import ActionPolicy
-from app.common.domain.community.canvas_feed import CanvasFeedItem
 from app.modules.community.common.domain.entity import (
     Board,
     BoardMember,
@@ -13,6 +11,7 @@ from app.modules.community.common.domain.entity import (
     Shelf,
     ShelfPolicy,
 )
+from app.modules.community.common.interface import BoardMediaSummary, CanvasFeedItem
 
 
 @dataclass(frozen=True, slots=True)

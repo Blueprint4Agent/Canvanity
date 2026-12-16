@@ -12,25 +12,25 @@ from sqlalchemy import (
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community_errors import BoardErrorCode, BoardException
-from app.common.domain.community.board_audit import BoardMediaAuditChange
-from app.common.domain.community.board_media import (
+from app.common.community_errors import BoardErrorCode
+from app.common.domain.community.board_policy import BoardMediaSlot
+from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.domain.board_audit import BoardMediaAuditChange
+from app.modules.community.common.domain.board_media import (
     MAX_BOARD_MEDIA_ASSETS,
     MAX_BOARD_REVISION,
     MAX_PENDING_BOARD_MEDIA,
-    BoardMediaSummary,
-    BoardMediaUpdateResponse,
     now,
     utc,
 )
-from app.common.domain.community.board_policy import BoardMediaSlot
-from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.exceptions import BoardException
 from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMediaAsset,
     BoardMediaRef,
     BoardMemberAudit,
 )
+from app.modules.community.common.interface import BoardMediaSummary, BoardMediaUpdateResult
 from app.modules.community.common.repository.board_media import (
     BoardMediaRepository as BoardMediaRepositoryPort,
 )
@@ -108,7 +108,7 @@ class BoardMediaTransaction:
         )
 
     async def reserve(self, board: "Board", user_id: int, **values) -> BoardMediaAsset:
-        from app.common.domain.community.asset import PENDING_UPLOAD_SECONDS
+        from app.modules.community.common.domain.asset import PENDING_UPLOAD_SECONDS
         from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
 
         total = await self._db.scalar(
@@ -143,7 +143,7 @@ class BoardMediaTransaction:
         slot: BoardMediaSlot,
         asset_id: UUID | None,
         reason: str,
-    ) -> BoardMediaUpdateResponse:
+    ) -> BoardMediaUpdateResult:
         from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
 
         reference = await self._db.get(BoardMediaRef, (board.id, slot))
@@ -175,7 +175,7 @@ class BoardMediaTransaction:
         ):
             raise BoardException(BoardErrorCode.MEDIA_CONFLICT)
         if old_id is None and asset_id is None:
-            return BoardMediaUpdateResponse(
+            return BoardMediaUpdateResult(
                 board_id=board.id,
                 slot=slot,
                 media=None,
@@ -224,7 +224,7 @@ class BoardMediaTransaction:
             )
         )
         await self._db.flush()
-        return BoardMediaUpdateResponse(
+        return BoardMediaUpdateResult(
             board_id=board.id, slot=slot, media=summary, board_revision=board.revision, changed=True
         )
 

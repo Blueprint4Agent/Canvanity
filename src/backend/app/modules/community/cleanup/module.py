@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from app.common.domain.community.asset_keys import valid_asset_key
+from app.modules.community.common.domain.asset_keys import valid_asset_key
 from app.modules.community.common.repository.asset import AssetRepository
 
 from .domain.storage import CleanupTarget

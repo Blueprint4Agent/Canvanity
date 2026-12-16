@@ -4,15 +4,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community_errors import TagErrorCode, TagException
-from app.common.domain.community.tag import TagCatalogResponse, TagCreationResult, TagResponse
+from app.common.community_errors import TagErrorCode
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.tag.interface import TagModule
+from app.modules.community.common.exceptions import TagException
+from app.modules.community.common.interface import TagResult
+from app.modules.community.tag.interface import TagCatalogResult, TagCreationResult, TagModule
 from app.routers.v1.tag import router
 
 pytestmark = pytest.mark.api_test
-TAG = TagResponse(id=UUID("00000000-0000-0000-0000-000000000001"), name="C++")
+TAG = TagResult(id=UUID("00000000-0000-0000-0000-000000000001"), name="C++")
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def tag_api(sample_user, mock_module):
 
 def test_public_search_has_only_tag_summary_and_bounded_query(tag_api):
     client, module, _ = tag_api
-    module.search.return_value = TagCatalogResponse(items=[TAG])
+    module.search.return_value = TagCatalogResult(items=[TAG])
     result = client.get("/api/v1/tags", params={"q": " C++ ", "limit": 5})
     assert result.status_code == 200
     assert result.json() == {"items": [{"id": str(TAG.id), "name": "C++"}]}

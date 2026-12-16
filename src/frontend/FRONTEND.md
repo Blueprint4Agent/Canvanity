@@ -161,9 +161,9 @@ flowchart LR
 - 백엔드 OpenAPI는 API 계약의 단일 기준입니다.
 - 생성 소스:
 
-1. 버전 관리 기준: `contracts/openapi.json` — `make api-generate`
-2. 계약 도입 시 로컬 스냅샷과 `contracts/source.json`을 Canvanity의 같은 PR에서 갱신합니다. 실행 중인 서버는 필요하지 않습니다.
-3. SSE·readiness도 생성 타입을 사용하며 동작 계약은 `contracts/README.md`, 한국어는 `notes/ko/contracts/README.md` 참고
+1. 저장소 루트에서 `make contract-sync`로 제공자 계약과 이 디렉터리의 `contracts/openapi.json`, `contracts/source.json`, 생성 타입을 함께 갱신합니다.
+2. 실행 중인 서버는 필요하지 않습니다. 계약과 호출부를 같은 PR에서 검증합니다.
+3. SSE·readiness도 생성 타입을 사용합니다. [프런트 계약](contracts/README.md)과 [전체 계약](../../notes/contracts.md)을 참고하세요.
 
 - 필수 생성 파일:
 
@@ -173,9 +173,9 @@ flowchart LR
 
 1. API/hook/page 레이어에서 `src/api/generated/openapi.ts` 타입을 사용
 2. OpenAPI 기반 엔드포인트에 대해 중복된 수기 계약 타입 유지 금지
-3. 백엔드 API 스키마가 바뀌면 API 호출부 수정 전에 고정된 로컬 계약을 갱신하고 `make api-generate` 실행
+3. 백엔드 API 스키마가 바뀌면 API 호출부 수정 전에 저장소 루트에서 `make contract-sync` 실행
 4. `npm run build`는 기본적으로 서버 비의존(OpenAPI fetch 없음)
-5. 로컬 계약 갱신 + 빌드는 `npm run build:sync` 사용
+5. `npm run build:sync`는 현재 소비자 계약에서 타입을 다시 생성한 뒤 빌드하며 제공자 계약을 복사하지 않습니다.
 6. 로컬 계약 타입 갱신이 필요하면 `npm run build:strict`(또는 `npm run generate:api`) 사용
 
 ## 4) 도메인 API/Error/Hook 규칙 (1:1:1, 필수)

@@ -47,7 +47,7 @@ def test_creation_validates_public_contract_before_module(changes, sample_user, 
 
 
 def test_member_patch_schema_matches_omission_and_null_rules():
-    from app.routers.common.board import BoardMemberPatchForm
+    from app.routers.v1.board.members import BoardMemberPatchForm
 
     schema = BoardMemberPatchForm.model_json_schema()
     assert set(schema["required"]) == {"expected_revision", "reason"}

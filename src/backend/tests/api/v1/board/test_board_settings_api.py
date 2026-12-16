@@ -6,15 +6,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from app.common.domain.community.board import (
-    BOARD_SETTING_FIELDS,
-    BoardSummary,
-    BoardUpdateResponse,
-)
+from app.common.domain.community.board_fields import BOARD_SETTING_FIELDS
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board.interface import BoardModule
-from app.routers.common.board import BoardSettingsPatchForm
+from app.modules.community.board.interface import BoardModule, BoardSummary, BoardUpdateResult
+from app.routers.v1.board.boards import BoardSettingsPatchForm
 from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
@@ -45,7 +41,7 @@ def test_settings_requires_bearer():
 
 def test_settings_route_response_and_patch_contract(settings_api):
     client, module = settings_api
-    module.update.return_value = BoardUpdateResponse(
+    module.update.return_value = BoardUpdateResult(
         board=BoardSummary(
             id=UUID(PATH.rsplit("/", 1)[1]),
             owner_id=1,
@@ -66,7 +62,7 @@ def test_settings_route_response_and_patch_contract(settings_api):
         PATH, json={"expected_revision": 0, "reason": "  관리  ", "rules": "규칙"}
     )
     assert response.status_code == 200, response.text
-    assert response.json() == TypeAdapter(BoardUpdateResponse).dump_python(
+    assert response.json() == TypeAdapter(BoardUpdateResult).dump_python(
         module.update.return_value, mode="json"
     )
     assert response.headers["cache-control"] == "private, no-store"

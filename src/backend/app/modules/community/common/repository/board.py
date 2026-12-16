@@ -5,25 +5,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.domain.community.board import (
-    BoardAuditQuery,
-    BoardCreateForm,
-    BoardGradeCreateForm,
-    BoardGradeDeleteForm,
-    BoardGradeOrderForm,
-    BoardGradePatchForm,
-    BoardMemberPatchForm,
-    BoardMembersQuery,
-    BoardPoliciesForm,
-    BoardSettingsPatchForm,
-    ShelfCreateForm,
-    ShelfOrderForm,
-    ShelfPatchForm,
-    ShelfPoliciesForm,
-)
-from app.common.domain.community.board_layout import BoardLayoutSaveForm
 from app.common.domain.community.board_layout_document import BoardLayoutDocument
-from app.common.domain.community.board_media import BoardMediaSummary
 from app.modules.community.common.domain.board import (
     BoardGradeData,
     BoardHomeData,
@@ -40,6 +22,24 @@ from app.modules.community.common.domain.entity import (
     Shelf,
     ShelfPolicy,
 )
+from app.modules.community.common.interface import (
+    BoardAuditQuery,
+    BoardCreateCommand,
+    BoardGradeCreateCommand,
+    BoardGradeDeleteCommand,
+    BoardGradeOrderCommand,
+    BoardGradePatchCommand,
+    BoardLayoutSaveCommand,
+    BoardMediaSummary,
+    BoardMemberPatchCommand,
+    BoardMembersQuery,
+    BoardPoliciesCommand,
+    BoardSettingsPatchCommand,
+    ShelfCreateCommand,
+    ShelfOrderCommand,
+    ShelfPatchCommand,
+    ShelfPoliciesCommand,
+)
 
 
 class BoardTransaction(Protocol):
@@ -55,16 +55,16 @@ class BoardTransaction(Protocol):
         self,
         board: Board,
         actor_user_id: int,
-        form: BoardSettingsPatchForm,
+        form: BoardSettingsPatchCommand,
         interests: list[Interest] | None,
     ) -> list[str]: ...
-    async def create_board(self, user_id: int, form: BoardCreateForm) -> Board: ...
+    async def create_board(self, user_id: int, form: BoardCreateCommand) -> Board: ...
     async def locked_board(self, board_id: UUID) -> Board | None: ...
     async def layout(self, board_id: UUID) -> BoardLayout | None: ...
     def layout_document(self, layout: BoardLayout) -> BoardLayoutDocument: ...
     async def layout_source_shelves(self, board_id: UUID) -> set[UUID]: ...
     async def save_layout(
-        self, layout: BoardLayout, actor_user_id: int, form: BoardLayoutSaveForm
+        self, layout: BoardLayout, actor_user_id: int, form: BoardLayoutSaveCommand
     ) -> None: ...
     async def member(self, board_id: UUID, user_id: int) -> BoardMember | None: ...
     async def subscribed(self, board_id: UUID, user_id: int) -> bool: ...
@@ -78,7 +78,7 @@ class BoardTransaction(Protocol):
         board: Board,
         actor_user_id: int,
         grades: list[BoardMemberGrade],
-        form: BoardGradeCreateForm,
+        form: BoardGradeCreateCommand,
     ) -> BoardMemberGrade: ...
     async def change_grade(
         self,
@@ -86,14 +86,14 @@ class BoardTransaction(Protocol):
         actor_user_id: int,
         grades: list[BoardMemberGrade],
         grade: BoardMemberGrade,
-        form: BoardGradePatchForm,
+        form: BoardGradePatchCommand,
     ) -> BoardMemberGrade: ...
     async def reorder_grades(
         self,
         board: Board,
         actor_user_id: int,
         grades: list[BoardMemberGrade],
-        form: BoardGradeOrderForm,
+        form: BoardGradeOrderCommand,
     ) -> list[BoardMemberGrade]: ...
     async def delete_grade(
         self,
@@ -102,7 +102,7 @@ class BoardTransaction(Protocol):
         grades: list[BoardMemberGrade],
         grade: BoardMemberGrade,
         replacement: BoardMemberGrade,
-        form: BoardGradeDeleteForm,
+        form: BoardGradeDeleteCommand,
     ) -> list[BoardMemberGrade]: ...
     async def member_count(self, board_id: UUID) -> int: ...
     async def canvas_count(self, board_id: UUID, shelf_id: UUID | None = None) -> int: ...
@@ -112,13 +112,13 @@ class BoardTransaction(Protocol):
         self, board_id: UUID
     ) -> tuple[dict[str, BoardPolicy], dict[tuple[UUID, str], ShelfPolicy]]: ...
     async def create_shelf(
-        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfCreateForm
+        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfCreateCommand
     ) -> Shelf: ...
     async def change_shelf(
-        self, board: Board, actor_id: int, shelf: Shelf, form: ShelfPatchForm
+        self, board: Board, actor_id: int, shelf: Shelf, form: ShelfPatchCommand
     ) -> None: ...
     async def reorder_shelves(
-        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfOrderForm
+        self, board: Board, actor_id: int, shelves: list[Shelf], form: ShelfOrderCommand
     ) -> list[Shelf]: ...
     async def delete_shelf(
         self, board: Board, actor_id: int, shelf: Shelf, reason: str
@@ -128,7 +128,7 @@ class BoardTransaction(Protocol):
         board: Board,
         actor_id: int,
         shelf_id: UUID | None,
-        form: BoardPoliciesForm | ShelfPoliciesForm,
+        form: BoardPoliciesCommand | ShelfPoliciesCommand,
     ) -> None: ...
     async def lock_active_user(self, user_id: int) -> bool: ...
     async def join_member(self, board: Board, user_id: int, grade_id: UUID) -> BoardMember: ...
@@ -151,7 +151,7 @@ class BoardTransaction(Protocol):
         before: tuple[datetime, int] | None,
     ) -> list[BoardMemberData]: ...
     async def update_member(
-        self, board: Board, member: BoardMember, actor_user_id: int, form: BoardMemberPatchForm
+        self, board: Board, member: BoardMember, actor_user_id: int, form: BoardMemberPatchCommand
     ) -> BoardMemberData: ...
     async def list_member_audit(
         self, board_id: UUID, query: BoardAuditQuery, *, before: tuple[datetime, UUID] | None

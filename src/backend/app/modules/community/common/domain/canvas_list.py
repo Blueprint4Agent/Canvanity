@@ -2,8 +2,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
-from app.common.domain.community.canvas import CanvasPublicationInfo
-from app.common.domain.community.tag import TagResponse
 from app.modules.community.common.domain.entity import (
     Board,
     BoardMember,
@@ -12,6 +10,7 @@ from app.modules.community.common.domain.entity import (
     Canvas,
     ShelfPolicy,
 )
+from app.modules.community.common.interface import CanvasPublicationInfo, TagResult
 
 
 @dataclass(frozen=True)
@@ -43,4 +42,4 @@ class CanvasListData:
     grades: dict[UUID, BoardMemberGrade] = field(default_factory=dict)
     policies: dict[UUID, dict[str, BoardPolicy]] = field(default_factory=dict)
     overrides: dict[tuple[UUID, str], ShelfPolicy] = field(default_factory=dict)
-    tags: dict[UUID, list[TagResponse]] = field(default_factory=dict)
+    tags: dict[UUID, list[TagResult]] = field(default_factory=dict)

@@ -10,15 +10,14 @@ from sqlalchemy import event, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community_errors import AuthException, BoardErrorCode, BoardException
-from app.common.domain.community.board import BoardCreateForm, BoardDeleteForm
-from app.common.domain.community.board_home import BoardHomeResponse
-from app.common.domain.community.board_layout import BoardLayoutSaveForm
+from app.common.community_errors import BoardErrorCode
 from app.common.domain.community.board_layout_document import BoardLayoutDocument
 from app.infrastructure.database.provider import get_db
+from app.modules.community.board.interface import BoardDeleteCommand, BoardHomeResult
 from app.modules.community.board.module import BoardModuleImpl
 from app.modules.community.board_layout.module import BoardLayoutModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.exceptions import AuthException, BoardException
 from app.modules.community.common.infrastructure.board_repository import BoardRepository
 from app.modules.community.common.infrastructure.schema import (
     Asset,
@@ -35,6 +34,7 @@ from app.modules.community.common.infrastructure.schema import (
     Shelf,
     ShelfPolicy,
 )
+from app.modules.community.common.interface import BoardCreateCommand, BoardLayoutSaveCommand
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster, window
 from tests.integration.api.v1.canvas.test_canvas_feed import AT, seed_feed
@@ -47,12 +47,12 @@ def services(test_db):
     return BoardModuleImpl(permissions, repository), BoardLayoutModuleImpl(permissions, repository)
 
 
-def home_json(home: BoardHomeResponse) -> str:
-    return TypeAdapter(BoardHomeResponse).dump_json(home).decode()
+def home_json(home: BoardHomeResult) -> str:
+    return TypeAdapter(BoardHomeResult).dump_json(home).decode()
 
 
 def form(document, revision=0):
-    return BoardLayoutSaveForm(
+    return BoardLayoutSaveCommand(
         expected_revision=revision,
         reason="공식 홈 운영",
         document=BoardLayoutDocument.model_validate(document),
@@ -186,7 +186,7 @@ async def assert_storage(test_db):
     assert await layout.save(r.owner.id, board_id, form(desired, 1)) == saved
     with pytest.raises(BoardException) as stale:
         await layout.save(r.owner.id, board_id, form(desired))
-    assert stale.value.code == BoardErrorCode.LAYOUT_CONFLICT.code
+    assert stale.value.code == BoardErrorCode.LAYOUT_CONFLICT
     assert await state(test_db, board_id) == after
     for method in ("flush", "commit"):
         with patch.object(AsyncSession, method, side_effect=SQLAlchemyError("isolated failure")):
@@ -194,7 +194,7 @@ async def assert_storage(test_db):
                 await layout.save(
                     r.owner.id, board_id, form({"schema_version": 1, "widgets": []}, 1)
                 )
-            assert failed.value.code == BoardErrorCode.UNAVAILABLE.code
+            assert failed.value.code == BoardErrorCode.UNAVAILABLE
         assert await state(test_db, board_id) == after
     for source in (
         {"board_id": str(r.boards[1].id)},
@@ -205,7 +205,7 @@ async def assert_storage(test_db):
         bad["widgets"][2]["source"] = source
         with pytest.raises(BoardException) as invalid:
             await layout.save(r.owner.id, board_id, form(bad, 1))
-        assert invalid.value.code == BoardErrorCode.INVALID_LAYOUT_SOURCE.code
+        assert invalid.value.code == BoardErrorCode.INVALID_LAYOUT_SOURCE
     # High grades and global admin are not official layout roles. Inactive roles never suffice.
     for role, status, expected in (
         ("member", "active", False),
@@ -254,16 +254,18 @@ async def assert_storage(test_db):
         await layout.save(
             r.owner.id, board_id, form({"schema_version": 1, "widgets": []}, 2**31 - 1)
         )
-    assert overflow.value.code == BoardErrorCode.LAYOUT_REVISION_EXHAUSTED.code
+    assert overflow.value.code == BoardErrorCode.LAYOUT_REVISION_EXHAUSTED
     async with test_db() as db:
         (await db.get(BoardLayout, board_id)).revision = 1
         (await db.get(User, r.reader.id)).is_active = True
         (await db.get(BoardMember, (board_id, r.reader.id))).role = "member"
         await db.commit()
-    empty = await boards.create(r.owner.id, BoardCreateForm(name="삭제 검증", slug="delete-layout"))
+    empty = await boards.create(
+        r.owner.id, BoardCreateCommand(name="삭제 검증", slug="delete-layout")
+    )
     await layout.save(r.owner.id, empty.id, form({"schema_version": 1, "widgets": []}))
     await boards.delete_board(
-        r.owner.id, empty.id, BoardDeleteForm(expected_revision=0, confirm_slug=empty.slug)
+        r.owner.id, empty.id, BoardDeleteCommand(expected_revision=0, confirm_slug=empty.slug)
     )
     async with test_db() as db:
         assert await db.get(BoardLayout, empty.id) is None
@@ -415,7 +417,9 @@ async def assert_projection(test_db, r):
 
 async def assert_collection_bounds(test_db, r):
     boards, layouts = services(test_db)
-    target = await boards.create(r.owner.id, BoardCreateForm(name="위젯 상한", slug="bounded-home"))
+    target = await boards.create(
+        r.owner.id, BoardCreateCommand(name="위젯 상한", slug="bounded-home")
+    )
     current = await layouts.get(r.owner.id, target.id)
     async with test_db() as db:
         shelf = await db.scalar(

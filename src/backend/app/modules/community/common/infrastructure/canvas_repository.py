@@ -17,20 +17,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas import (
-    CANVAS_FIELDS,
-    MAX_CANVAS_REVISION,
-    CanvasCreateForm,
-    CanvasDocumentSaveForm,
-    CanvasLikeResponse,
-    CanvasPatchForm,
-    CanvasPublishForm,
-    utc_now,
-)
+from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent, CanvasImageNode
-from app.common.domain.community.tag import TagResponse
+from app.common.domain.community.canvas_fields import CANVAS_FIELDS
+from app.common.domain.community.values import MAX_CANVAS_REVISION
 from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.domain.canvas import utc_now
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.board_repository import BoardTransaction
 from app.modules.community.common.infrastructure.schema import (
     Canvas,
@@ -42,6 +35,14 @@ from app.modules.community.common.infrastructure.schema import (
     Shelf,
 )
 from app.modules.community.common.infrastructure.tag_repository import TagTransaction
+from app.modules.community.common.interface import (
+    CanvasCreateCommand,
+    CanvasDocumentSaveCommand,
+    CanvasLikeResult,
+    CanvasPatchCommand,
+    CanvasPublishCommand,
+    TagResult,
+)
 from app.modules.community.common.repository.canvas import CanvasRepository as CanvasRepositoryPort
 
 
@@ -64,7 +65,7 @@ class CanvasTransaction:
     async def document(self, canvas_id: UUID) -> CanvasDocument | None:
         return await self._db.get(CanvasDocument, canvas_id)
 
-    async def tags(self, canvas_id: UUID) -> list[TagResponse]:
+    async def tags(self, canvas_id: UUID) -> list[TagResult]:
         return await TagTransaction(self._db).canvas_tags(canvas_id)
 
     async def publication(
@@ -78,14 +79,14 @@ class CanvasTransaction:
             )
         return await self._db.get(CanvasPublication, canvas_id)
 
-    async def like_state(self, canvas_id: UUID, user_id: int | None) -> CanvasLikeResponse:
+    async def like_state(self, canvas_id: UUID, user_id: int | None) -> CanvasLikeResult:
         count = await self._db.scalar(
             select(func.count()).select_from(CanvasLike).where(CanvasLike.canvas_id == canvas_id)
         )
         liked = (
             user_id is not None and await self._db.get(CanvasLike, (canvas_id, user_id)) is not None
         )
-        return CanvasLikeResponse(count=count, liked=liked)
+        return CanvasLikeResult(count=count, liked=liked)
 
     async def set_like(self, canvas_id: UUID, user_id: int, *, liked: bool) -> None:
         # The service holds the Board write lock before reaching this mutation.
@@ -100,7 +101,7 @@ class CanvasTransaction:
         counter = await self._db.get(CanvasPublicationCounter, canvas_id)
         return counter.revision if counter is not None else 0
 
-    async def publication_tags(self, canvas_id: UUID) -> list[TagResponse]:
+    async def publication_tags(self, canvas_id: UUID) -> list[TagResult]:
         rows = (
             await self._db.scalars(
                 select(CanvasPublicationTag)
@@ -108,7 +109,7 @@ class CanvasTransaction:
                 .order_by(CanvasPublicationTag.position)
             )
         ).all()
-        return [TagResponse(id=row.tag_id, name=row.name) for row in rows]
+        return [TagResult(id=row.tag_id, name=row.name) for row in rows]
 
     async def _advance_publication(self, canvas_id: UUID) -> int:
         counter = await self._db.get(CanvasPublicationCounter, canvas_id)
@@ -131,7 +132,7 @@ class CanvasTransaction:
             )
         return current
 
-    async def publish(self, canvas: Canvas, form: CanvasPublishForm) -> CanvasPublication:
+    async def publish(self, canvas: Canvas, form: CanvasPublishCommand) -> CanvasPublication:
         from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
 
         document = await self._db.scalar(
@@ -208,7 +209,7 @@ class CanvasTransaction:
         await self._db.delete(publication)
         await self._db.flush()
 
-    async def save_document(self, canvas: Canvas, form: CanvasDocumentSaveForm) -> int:
+    async def save_document(self, canvas: Canvas, form: CanvasDocumentSaveCommand) -> int:
         # Same-session composition avoids a second transaction and circular initialization.
         from app.modules.community.common.infrastructure.asset_repository import AssetTransaction
 
@@ -255,7 +256,7 @@ class CanvasTransaction:
             select(Shelf).where(Shelf.board_id == board_id, Shelf.id == shelf_id)
         )
 
-    async def create(self, board_id: UUID, user_id: int, form: CanvasCreateForm) -> Canvas:
+    async def create(self, board_id: UUID, user_id: int, form: CanvasCreateCommand) -> Canvas:
         canvas = Canvas(
             board_id=board_id,
             author_id=user_id,
@@ -273,7 +274,7 @@ class CanvasTransaction:
         await TagTransaction(self._db).replace_canvas_tags(canvas.id, form.tag_ids)
         return canvas
 
-    async def patch(self, canvas: Canvas, form: CanvasPatchForm) -> None:
+    async def patch(self, canvas: Canvas, form: CanvasPatchCommand) -> None:
         changes = {
             key: getattr(form, key)
             for key in CANVAS_FIELDS

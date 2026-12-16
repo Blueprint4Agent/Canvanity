@@ -1,21 +1,24 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.canvas_comment import CommentCreateForm, CommentResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas_comment.interface import CanvasCommentModule
+from app.modules.community.canvas_comment.interface import (
+    CanvasCommentModule,
+    CommentCreateCommand,
+    CommentResult,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int
     canvas_id: UUID
-    form: CommentCreateForm
+    body: str
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: CommentResponse
+    value: CommentResult
 
 
 class CreateCanvasComment(BaseUseCase[Input, Output]):
@@ -23,4 +26,5 @@ class CreateCanvasComment(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.create(data.user_id, data.canvas_id, data.form))
+        form = CommentCreateCommand(body=data.body)
+        return Output(await self._module.create(data.user_id, data.canvas_id, form))

@@ -14,14 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import (
-    AssetErrorCode,
-    AssetException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.board import BoardCreateForm
-from app.common.domain.community.canvas import CanvasCreateForm, CanvasDocumentSaveForm, utc_now
+from app.common.community_errors import AssetErrorCode, CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
@@ -31,7 +24,9 @@ from app.modules.community.asset.module import AssetModuleImpl
 from app.modules.community.board.module import BoardModuleImpl
 from app.modules.community.canvas.module import CanvasModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas import utc_now
 from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.exceptions import AssetException, CanvasException
 from app.modules.community.common.infrastructure.asset_repository import (
     AssetRepository,
     AssetTransaction,
@@ -52,6 +47,11 @@ from app.modules.community.common.infrastructure.schema import (
     Canvas,
     CanvasAssetRef,
     CanvasDocument,
+)
+from app.modules.community.common.interface import (
+    BoardCreateCommand,
+    CanvasCreateCommand,
+    CanvasDocumentSaveCommand,
 )
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
@@ -81,9 +81,9 @@ async def assert_document_transactions(test_db, root):
         db.add_all([owner, writer])
         await db.commit()
     boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
-    board = await boards.create(owner.id, BoardCreateForm(name="저장 경쟁", slug="document-cas"))
+    board = await boards.create(owner.id, BoardCreateCommand(name="저장 경쟁", slug="document-cas"))
     foreign = await boards.create(
-        owner.id, BoardCreateForm(name="보존할 보드", slug="document-foreign")
+        owner.id, BoardCreateCommand(name="보존할 보드", slug="document-foreign")
     )
     home = await boards.home(owner.id, board_id=board.id)
     shelf = next(s.id for s in home.shelves if s.is_default)
@@ -111,7 +111,7 @@ async def assert_document_transactions(test_db, root):
     service = CanvasModuleImpl(access, CanvasRepository(test_db))
     canvas = (
         await service.create(
-            writer.id, board.id, CanvasCreateForm(shelf_id=shelf, title="한글 본문")
+            writer.id, board.id, CanvasCreateCommand(shelf_id=shelf, title="한글 본문")
         )
     ).canvas
     storage = LocalObjectStorage(root, 8 * 1024 * 1024)
@@ -131,7 +131,7 @@ async def assert_document_transactions(test_db, root):
         return await service.save_document(
             writer.id,
             canvas.id,
-            CanvasDocumentSaveForm(
+            CanvasDocumentSaveCommand(
                 expected_revision=revision,
                 document=CanvasContent.model_validate(canvas_document(*ids)),
             ),
@@ -189,8 +189,7 @@ async def assert_document_transactions(test_db, root):
         assert sum(not isinstance(item, Exception) for item in raced) == 1, raced
         loser = next(item for item in raced if isinstance(item, Exception))
         assert (
-            isinstance(loser, CanvasException)
-            and loser.code == CanvasErrorCode.DOCUMENT_CONFLICT.code
+            isinstance(loser, CanvasException) and loser.code == CanvasErrorCode.DOCUMENT_CONFLICT
         )
         assert loser.details == {"current_revision": 2}
         winner = first.id if not isinstance(raced[0], Exception) else second.id
@@ -230,12 +229,12 @@ async def assert_document_transactions(test_db, root):
             with patch(target, **options):
                 with pytest.raises(CanvasException) as rejected:
                     await save(2, first.id, second.id)
-            assert rejected.value.code == CanvasErrorCode.UNAVAILABLE.code
+            assert rejected.value.code == CanvasErrorCode.UNAVAILABLE
             assert await state() == before
         before = await state()
         with pytest.raises(AssetException) as invalid:
             await save(2, uuid4())
-        assert invalid.value.code == AssetErrorCode.INVALID_REFERENCE.code
+        assert invalid.value.code == AssetErrorCode.INVALID_REFERENCE
         assert await state() == before
 
         # A policy transaction commits while save waits on the same Board lock.
@@ -261,7 +260,7 @@ async def assert_document_transactions(test_db, root):
                     await blocker.commit()
                     with pytest.raises(CanvasException) as denied:
                         await asyncio.wait_for(pending, 5)
-                    assert denied.value.code == CanvasErrorCode.FORBIDDEN.code
+                    assert denied.value.code == CanvasErrorCode.FORBIDDEN
                 finally:
                     if not pending.done():
                         pending.cancel()
@@ -355,7 +354,7 @@ async def assert_document_transactions(test_db, root):
                             assert claim is not None
                             with pytest.raises(AssetException) as denied:
                                 await asyncio.wait_for(saving, 5)
-                            assert denied.value.code == AssetErrorCode.INVALID_REFERENCE.code
+                            assert denied.value.code == AssetErrorCode.INVALID_REFERENCE
                     finally:
                         release.set()
                         for task in (saving, claiming):

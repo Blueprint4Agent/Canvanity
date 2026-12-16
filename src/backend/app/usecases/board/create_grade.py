@@ -1,21 +1,24 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board import BoardGradeCreateForm, BoardGradeResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board_grade.interface import BoardGradeModule
+from app.modules.community.board_grade.interface import BoardGradeModule, BoardGradeResult
+from app.modules.community.common.interface import BoardGradeCreateCommand
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int
     board_id: UUID
-    form: BoardGradeCreateForm
+    expected_revision: int
+    reason: str
+    name: str
+    rank: int
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardGradeResponse
+    value: BoardGradeResult
 
 
 class CreateGrade(BaseUseCase[Input, Output]):
@@ -23,4 +26,10 @@ class CreateGrade(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.create(data.user_id, data.board_id, data.form))
+        command = BoardGradeCreateCommand(
+            expected_revision=data.expected_revision,
+            reason=data.reason,
+            name=data.name,
+            rank=data.rank,
+        )
+        return Output(await self._module.create(data.user_id, data.board_id, command))

@@ -8,10 +8,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.common.domain.community.asset_limits import MAX_BOARD_MEDIA_REQUEST_BYTES
-from app.common.domain.community.board_media import BoardMediaSummary, BoardMediaUpdateResponse
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
 from app.modules.community.board_media.interface import BoardMediaModule
+from app.modules.community.common.interface import BoardMediaSummary, BoardMediaUpdateResult
 from app.routers.v1.board_media import router
 
 pytestmark = pytest.mark.api_test
@@ -27,7 +27,7 @@ def media_api(sample_user, mock_module):
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     app.dependency_overrides[get_current_token_user] = lambda: None
     module = mock_module(BoardMediaModule)
-    module.upload.return_value = BoardMediaUpdateResponse(
+    module.upload.return_value = BoardMediaUpdateResult(
         board_id=BOARD,
         slot="cover",
         media=BoardMediaSummary(
@@ -43,7 +43,7 @@ def media_api(sample_user, mock_module):
         board_revision=1,
         changed=True,
     )
-    module.remove.return_value = BoardMediaUpdateResponse(
+    module.remove.return_value = BoardMediaUpdateResult(
         board_id=BOARD, slot="cover", media=None, board_revision=2, changed=True
     )
     module.read.return_value = b"webp"

@@ -11,14 +11,15 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas_feed import CanvasFeedQuery
+from app.common.community_errors import CanvasErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.modules.community.board_subscription.module import BoardSubscriptionModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.board_repository import BoardRepository
 from app.modules.community.common.infrastructure.schema import BoardMember, BoardSubscription
+from app.modules.community.common.interface import CanvasFeedQuery
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.canvas.test_canvas_feed import ids, seed_feed
 
@@ -90,7 +91,7 @@ def test_postgres_subscriptions_selected_feed_race_cursor_and_cascade():
                     scope="unused",
                     subscribed=True,
                 )
-            assert wrong_user.value.code == CanvasErrorCode.INVALID_CURSOR.code
+            assert wrong_user.value.code == CanvasErrorCode.INVALID_CURSOR
             async with test_db() as db:
                 member = await db.get(BoardMember, (r.boards[0].id, reader))
                 member.status = "banned"

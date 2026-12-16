@@ -9,21 +9,14 @@ import pytest
 from sqlalchemy import delete, event, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.community_errors import AuthException, CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas import (
-    CanvasCreateForm,
-    CanvasDocumentSaveForm,
-    CanvasPatchForm,
-    CanvasPublishForm,
-    CanvasRevisionForm,
-    CanvasUnpublishForm,
-)
+from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent
-from app.common.domain.community.canvas_list import CanvasListQuery
 from app.infrastructure.database.base import Base
 from app.infrastructure.database.provider import get_db
 from app.modules.community.canvas_list.infrastructure.repository import CanvasListRepository
+from app.modules.community.canvas_list.interface import CanvasListQuery
 from app.modules.community.canvas_list.module import CanvasListModuleImpl
+from app.modules.community.common.exceptions import AuthException, CanvasException
 from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMember,
@@ -34,6 +27,14 @@ from app.modules.community.common.infrastructure.schema import (
     CanvasPublicationCounter,
     Shelf,
     ShelfPolicy,
+)
+from app.modules.community.common.interface import (
+    CanvasCreateCommand,
+    CanvasDocumentSaveCommand,
+    CanvasPatchCommand,
+    CanvasPublishCommand,
+    CanvasRevisionCommand,
+    CanvasUnpublishCommand,
 )
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
@@ -124,7 +125,7 @@ async def assert_queries(test_db, r):
     ):
         with pytest.raises(CanvasException) as denied:
             await listing(r, **scope)
-        assert denied.value.code == CanvasErrorCode.NOT_FOUND.code
+        assert denied.value.code == CanvasErrorCode.NOT_FOUND
     owned = await listing(r, shelf_id=r.shelves[0].id)
     assert ids(owned) == [994, 991, 990, 900]
     await assert_parity(r, owned)
@@ -162,7 +163,7 @@ async def assert_queries(test_db, r):
     ):
         with pytest.raises(CanvasException) as missing:
             await listing(r, **query)
-        assert missing.value.code == CanvasErrorCode.NOT_FOUND.code
+        assert missing.value.code == CanvasErrorCode.NOT_FOUND
     for item in response.items:
         assert item.canvas.title == "노출 금지 초안 제목"
         assert [tag.id for tag in item.canvas.tags] == [r.new.id]
@@ -320,7 +321,7 @@ async def assert_lifecycle(test_db, r):
     created = await r.canvas.create(
         r.writer.id,
         r.boards[0].id,
-        CanvasCreateForm(shelf_id=r.shelves[0].id, title="생성", tag_ids=[r.old.id]),
+        CanvasCreateCommand(shelf_id=r.shelves[0].id, title="생성", tag_ids=[r.old.id]),
     )
     canvas_id = created.canvas.id
     async with test_db() as db:
@@ -335,7 +336,7 @@ async def assert_lifecycle(test_db, r):
         await r.canvas.save_document(
             r.writer.id,
             canvas_id,
-            CanvasDocumentSaveForm(expected_revision=0, document=CanvasContent()),
+            CanvasDocumentSaveCommand(expected_revision=0, document=CanvasContent()),
         )
     newest = (await listing(r)).items[0]
     assert (
@@ -352,7 +353,7 @@ async def assert_lifecycle(test_db, r):
         await r.canvas.change(
             r.writer.id,
             canvas_id,
-            CanvasPatchForm(expected_revision=0, title="최신 초안", tag_ids=[r.new.id]),
+            CanvasPatchCommand(expected_revision=0, title="최신 초안", tag_ids=[r.new.id]),
         )
     changed = (await listing(r)).items[0]
     assert changed.canvas.revision == 1 and changed.document_revision == 1
@@ -360,7 +361,7 @@ async def assert_lifecycle(test_db, r):
     await r.canvas.publish(
         r.writer.id,
         canvas_id,
-        CanvasPublishForm(
+        CanvasPublishCommand(
             expected_metadata_revision=1,
             expected_document_revision=1,
             expected_publication_revision=0,
@@ -369,10 +370,10 @@ async def assert_lifecycle(test_db, r):
     posted = (await listing(r)).items[0]
     assert posted.last_modified_at == changed.last_modified_at and posted.publication_revision == 1
     await r.canvas.unpublish(
-        r.writer.id, canvas_id, CanvasUnpublishForm(expected_publication_revision=1)
+        r.writer.id, canvas_id, CanvasUnpublishCommand(expected_publication_revision=1)
     )
     assert (await listing(r)).items[0].last_modified_at == changed.last_modified_at
-    await r.canvas.trash(r.writer.id, canvas_id, CanvasRevisionForm(expected_revision=1))
+    await r.canvas.trash(r.writer.id, canvas_id, CanvasRevisionCommand(expected_revision=1))
     assert canvas_id not in [item.canvas.id for item in (await listing(r)).items]
     for delta, expired in (
         (timedelta(microseconds=-1), False),
@@ -395,7 +396,7 @@ async def assert_lifecycle(test_db, r):
         "app.modules.community.canvas.module.utc_now",
         return_value=AT - timedelta(microseconds=1),
     ):
-        await r.canvas.restore(r.writer.id, canvas_id, CanvasRevisionForm(expected_revision=2))
+        await r.canvas.restore(r.writer.id, canvas_id, CanvasRevisionCommand(expected_revision=2))
     restored = next(item for item in (await listing(r)).items if item.canvas.id == canvas_id)
     assert restored.publication is None and restored.publication_revision == 2
     assert restored.canvas.status == "draft" and restored.trash_expires_at is None
@@ -432,14 +433,14 @@ def test_missing_document_and_sql_failure_are_503_without_silently_hiding_rows(i
             await db.commit()
         with pytest.raises(CanvasException) as missing:
             await listing(r)
-        assert missing.value.code == CanvasErrorCode.UNAVAILABLE.code
+        assert missing.value.code == CanvasErrorCode.UNAVAILABLE
         with patch(
             "sqlalchemy.ext.asyncio.AsyncSession.execute",
             side_effect=SQLAlchemyError("test failure"),
         ):
             with pytest.raises(CanvasException) as failure:
                 await listing(r)
-        assert failure.value.code == CanvasErrorCode.UNAVAILABLE.code
+        assert failure.value.code == CanvasErrorCode.UNAVAILABLE
         assert isinstance(failure.value.__cause__, SQLAlchemyError)
 
     integration_client.portal.call(run)

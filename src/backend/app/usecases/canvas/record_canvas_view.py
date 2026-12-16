@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.canvas_stats import CanvasViewResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas_stats.interface import CanvasStatsModule
+from app.modules.community.canvas_stats.interface import CanvasStatsModule, CanvasViewResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +13,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: CanvasViewResponse
+    value: CanvasViewResult
 
 
 class RecordCanvasView(BaseUseCase[Input, Output]):

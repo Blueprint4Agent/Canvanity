@@ -1,38 +1,39 @@
 """Board-local classification and policy use cases; all persistence stays in models/board.py."""
 
+from dataclasses import replace
 from uuid import UUID
 
-from app.common.community_errors import (
-    BoardErrorCode,
-    BoardException,
-    ShelfErrorCode,
-    ShelfException,
-)
-from app.common.domain.community.board import (
-    ACTIONS,
-    MAX_BOARD_SHELVES,
-    BoardPoliciesForm,
-    BoardPoliciesResponse,
-    PolicyChangeForm,
-    ShelfCreateForm,
-    ShelfDetail,
-    ShelfOrderForm,
-    ShelfPatchForm,
-    ShelfPoliciesForm,
-    ShelfPoliciesResponse,
-    ShelfResponse,
-    ShelvesResponse,
-)
+from app.common.community_errors import BoardErrorCode, ShelfErrorCode
+from app.common.domain.community.board_fields import MAX_BOARD_SHELVES
 from app.common.domain.community.board_policy import BoardPolicyActions, ShelfPolicyActions
 from app.modules.community.common.domain.board import action_policy
 from app.modules.community.common.domain.board_permission import BoardPermissionPolicy
+from app.modules.community.common.domain.board_rules import ACTIONS
 from app.modules.community.common.domain.entity import (
     Board,
     BoardMember,
     Shelf,
 )
+from app.modules.community.common.exceptions import BoardException, ShelfException
+from app.modules.community.common.interface import (
+    BoardPoliciesCommand,
+    PolicyChangeCommand,
+    ShelfCreateCommand,
+    ShelfOrderCommand,
+    ShelfPatchCommand,
+    ShelfPoliciesCommand,
+)
 from app.modules.community.common.repository.board import BoardRepository, BoardTransaction
+from app.modules.community.shelf.interface import (
+    BoardPoliciesResult,
+    ShelfDetail,
+    ShelfPoliciesResult,
+    ShelfResult,
+    ShelvesResult,
+)
 
+from .domain.name import ShelfName
+from .domain.slug import ShelfSlug
 from .interface import ShelfModule
 
 
@@ -89,7 +90,7 @@ class ShelfModuleImpl(ShelfModule):
                 expected_revision=expected_revision,
             )
         except BoardException as error:
-            if error.code.error == BoardErrorCode.NOT_FOUND.code.error:
+            if error.code == BoardErrorCode.NOT_FOUND:
                 raise ShelfException(ShelfErrorCode.NOT_FOUND) from None
             raise
         # Read again after the Board lock: another writer may have removed the shelf while waiting.
@@ -126,23 +127,24 @@ class ShelfModuleImpl(ShelfModule):
 
     async def list(
         self, user_id: int | None, board_id: UUID, *, manage: bool = False
-    ) -> ShelvesResponse:
+    ) -> ShelvesResult:
         async with self.repository.transaction(write=False) as tx:
             board, member = await self._board(tx, user_id, board_id, manage=manage)
             items = await self._items(tx, board, member, await tx.shelves(board.id))
             if not manage:
                 items = [s for s in items if s.is_visible and s.capabilities["read_canvas"]]
-            return ShelvesResponse(items=items, board_revision=board.revision)
+            return ShelvesResult(items=items, board_revision=board.revision)
 
-    async def get(self, user_id: int | None, shelf_id: UUID) -> ShelfResponse:
+    async def get(self, user_id: int | None, shelf_id: UUID) -> ShelfResult:
         async with self.repository.transaction(write=False) as tx:
             board, member, shelf, _ = await self._target(tx, user_id, shelf_id)
             item = (await self._items(tx, board, member, [shelf]))[0]
             if not item.capabilities["read_canvas"]:
                 raise ShelfException(ShelfErrorCode.NOT_FOUND)
-            return ShelfResponse(shelf=item, board_revision=board.revision)
+            return ShelfResult(shelf=item, board_revision=board.revision)
 
-    async def create(self, user_id: int, board_id: UUID, form: ShelfCreateForm) -> ShelfResponse:
+    async def create(self, user_id: int, board_id: UUID, form: ShelfCreateCommand) -> ShelfResult:
+        form = replace(form, name=ShelfName(form.name).value, slug=ShelfSlug(form.slug).value)
         async with self.repository.transaction() as tx:
             board, member = await self._board(
                 tx,
@@ -158,13 +160,18 @@ class ShelfModuleImpl(ShelfModule):
             if any(s.slug == form.slug for s in shelves):
                 raise ShelfException(ShelfErrorCode.SLUG_TAKEN)
             shelf = await tx.create_shelf(board, user_id, shelves, form)
-            result = ShelfResponse(
+            result = ShelfResult(
                 shelf=(await self._items(tx, board, member, [shelf]))[0],
                 board_revision=board.revision,
             )
         return result
 
-    async def change(self, user_id: int, shelf_id: UUID, form: ShelfPatchForm) -> ShelfResponse:
+    async def change(self, user_id: int, shelf_id: UUID, form: ShelfPatchCommand) -> ShelfResult:
+        form = replace(
+            form,
+            name=ShelfName(form.name).value if form.name is not None else None,
+            slug=ShelfSlug(form.slug).value if form.slug is not None else None,
+        )
         async with self.repository.transaction() as tx:
             board, member, shelf, shelves = await self._target(
                 tx,
@@ -179,13 +186,13 @@ class ShelfModuleImpl(ShelfModule):
             ):
                 raise ShelfException(ShelfErrorCode.SLUG_TAKEN)
             await tx.change_shelf(board, user_id, shelf, form)
-            result = ShelfResponse(
+            result = ShelfResult(
                 shelf=(await self._items(tx, board, member, [shelf]))[0],
                 board_revision=board.revision,
             )
         return result
 
-    async def reorder(self, user_id: int, board_id: UUID, form: ShelfOrderForm) -> ShelvesResponse:
+    async def reorder(self, user_id: int, board_id: UUID, form: ShelfOrderCommand) -> ShelvesResult:
         async with self.repository.transaction() as tx:
             board, member = await self._board(
                 tx,
@@ -199,12 +206,12 @@ class ShelfModuleImpl(ShelfModule):
             if set(form.shelf_ids) != {s.id for s in shelves}:
                 raise ShelfException(ShelfErrorCode.INVALID_ORDER)
             ordered = await tx.reorder_shelves(board, user_id, shelves, form)
-            result = ShelvesResponse(
+            result = ShelvesResult(
                 items=await self._items(tx, board, member, ordered), board_revision=board.revision
             )
         return result
 
-    async def delete(self, user_id: int, shelf_id: UUID, form: PolicyChangeForm) -> int:
+    async def delete(self, user_id: int, shelf_id: UUID, form: PolicyChangeCommand) -> int:
         async with self.repository.transaction() as tx:
             board, _, shelf, shelves = await self._target(
                 tx,
@@ -239,14 +246,14 @@ class ShelfModuleImpl(ShelfModule):
     @staticmethod
     async def _policy_response(
         tx: BoardTransaction, board: Board, shelf_id: UUID | None
-    ) -> BoardPoliciesResponse | ShelfPoliciesResponse:
+    ) -> BoardPoliciesResult | ShelfPoliciesResult:
         policies, overrides = await tx.policy_rows(board.id)
         if set(policies) != set(ACTIONS):
             raise BoardException(BoardErrorCode.UNAVAILABLE)
 
         base = {action: action_policy(policies[action]) for action in ACTIONS}
         if shelf_id is None:
-            return BoardPoliciesResponse(
+            return BoardPoliciesResult(
                 board_id=board.id, actions=BoardPolicyActions(**base), board_revision=board.revision
             )
         custom = {
@@ -255,7 +262,7 @@ class ShelfModuleImpl(ShelfModule):
             else None
             for action in ACTIONS
         }
-        return ShelfPoliciesResponse(
+        return ShelfPoliciesResult(
             board_id=board.id,
             shelf_id=shelf_id,
             actions=ShelfPolicyActions(**custom),
@@ -265,14 +272,14 @@ class ShelfModuleImpl(ShelfModule):
             board_revision=board.revision,
         )
 
-    async def board_policies(self, user_id: int, board_id: UUID) -> BoardPoliciesResponse:
+    async def board_policies(self, user_id: int, board_id: UUID) -> BoardPoliciesResult:
         async with self.repository.transaction(write=False) as tx:
             board, _ = await self._board(tx, user_id, board_id, manage=True)
             return await self._policy_response(tx, board, None)
 
     async def set_board_policies(
-        self, user_id: int, board_id: UUID, form: BoardPoliciesForm
-    ) -> BoardPoliciesResponse:
+        self, user_id: int, board_id: UUID, form: BoardPoliciesCommand
+    ) -> BoardPoliciesResult:
         async with self.repository.transaction() as tx:
             board, _ = await self._board(
                 tx,
@@ -287,14 +294,14 @@ class ShelfModuleImpl(ShelfModule):
             result = await self._policy_response(tx, board, None)
         return result
 
-    async def shelf_policies(self, user_id: int, shelf_id: UUID) -> ShelfPoliciesResponse:
+    async def shelf_policies(self, user_id: int, shelf_id: UUID) -> ShelfPoliciesResult:
         async with self.repository.transaction(write=False) as tx:
             board, _, shelf, _ = await self._target(tx, user_id, shelf_id, manage=True)
             return await self._policy_response(tx, board, shelf.id)
 
     async def set_shelf_policies(
-        self, user_id: int, shelf_id: UUID, form: ShelfPoliciesForm
-    ) -> ShelfPoliciesResponse:
+        self, user_id: int, shelf_id: UUID, form: ShelfPoliciesCommand
+    ) -> ShelfPoliciesResult:
         async with self.repository.transaction() as tx:
             board, _, shelf, _ = await self._target(
                 tx,

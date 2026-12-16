@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board_layout import BoardLayoutResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board_layout.interface import BoardLayoutModule
+from app.modules.community.board_layout.interface import BoardLayoutModule, BoardLayoutResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +13,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardLayoutResponse
+    value: BoardLayoutResult
 
 
 class GetLayout(BaseUseCase[Input, Output]):

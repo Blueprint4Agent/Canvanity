@@ -2,9 +2,11 @@
 
 from uuid import UUID
 
-from app.common.community_errors import AuthErrorCode, AuthException, BoardErrorCode, BoardException
-from app.common.domain.community.board_layout import BoardLayoutResponse, BoardLayoutSaveForm
+from app.common.community_errors import AuthErrorCode, BoardErrorCode
+from app.modules.community.board_layout.interface import BoardLayoutResult
 from app.modules.community.common.domain.board_permission import BoardPermissionPolicy
+from app.modules.community.common.exceptions import AuthException, BoardException
+from app.modules.community.common.interface import BoardLayoutSaveCommand
 from app.modules.community.common.repository.board import BoardRepository
 
 from .interface import BoardLayoutModule
@@ -19,17 +21,17 @@ class BoardLayoutModuleImpl(BoardLayoutModule):
         self.permissions = permissions
         self.repository = repository
 
-    async def get(self, user_id: int, board_id: UUID) -> BoardLayoutResponse:
+    async def get(self, user_id: int, board_id: UUID) -> BoardLayoutResult:
         return await self._manage(user_id, board_id, None)
 
     async def save(
-        self, user_id: int, board_id: UUID, form: BoardLayoutSaveForm
-    ) -> BoardLayoutResponse:
+        self, user_id: int, board_id: UUID, form: BoardLayoutSaveCommand
+    ) -> BoardLayoutResult:
         return await self._manage(user_id, board_id, form)
 
     async def _manage(
-        self, user_id: int, board_id: UUID, form: BoardLayoutSaveForm | None
-    ) -> BoardLayoutResponse:
+        self, user_id: int, board_id: UUID, form: BoardLayoutSaveCommand | None
+    ) -> BoardLayoutResult:
         async with self.repository.transaction() as tx:
             board = await tx.locked_board(board_id)
             if board is None:
@@ -59,7 +61,7 @@ class BoardLayoutModuleImpl(BoardLayoutModule):
                         raise BoardException(BoardErrorCode.INVALID_LAYOUT_SOURCE)
                 await tx.save_layout(layout, user_id, form)
             document = tx.layout_document(layout)
-            result = BoardLayoutResponse(
+            result = BoardLayoutResult(
                 board_id=board_id, document=document, layout_revision=layout.revision
             )
         return result

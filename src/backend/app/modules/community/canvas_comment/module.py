@@ -7,23 +7,26 @@ import re
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.board import BOARD_STAFF_ROLES
-from app.common.domain.community.canvas import MAX_CANVAS_REVISION, as_utc
-from app.common.domain.community.canvas_comment import (
+from app.common.community_errors import CanvasErrorCode
+from app.common.domain.community.canvas_fields import as_utc, validate_comment_edit
+from app.common.domain.community.values import MAX_CANVAS_REVISION
+from app.modules.community.canvas_comment.interface import (
     CommentCapabilities,
-    CommentCreateForm,
+    CommentCreateCommand,
     CommentPage,
-    CommentPatchForm,
+    CommentPatchCommand,
     CommentQuery,
-    CommentResponse,
-    CommentRevisionForm,
+    CommentResult,
+    CommentRevisionCommand,
 )
 from app.modules.community.canvas_comment.repository import CommentRepository, CommentTransaction
+from app.modules.community.common.domain.board_rules import BOARD_STAFF_ROLES
 from app.modules.community.common.domain.canvas_access import CanvasAccessPolicy
 from app.modules.community.common.domain.cursor import unique_json_object
 from app.modules.community.common.domain.entity import CanvasComment
+from app.modules.community.common.exceptions import CanvasException
 
+from .domain.text import CommentBody
 from .interface import CanvasCommentModule
 
 
@@ -49,9 +52,9 @@ class CanvasCommentModuleImpl(CanvasCommentModule):
     @staticmethod
     def _response(
         row: CanvasComment, user_id: int | None, *, can_create: bool, staff: bool, can_manage: bool
-    ) -> CommentResponse:
+    ) -> CommentResult:
         own = user_id is not None and row.author_id == user_id
-        return CommentResponse(
+        return CommentResult(
             id=row.id,
             canvas_id=row.canvas_id,
             author_id=row.author_id,
@@ -126,7 +129,7 @@ class CanvasCommentModuleImpl(CanvasCommentModule):
                 can_create=can_create,
             )
 
-    async def get(self, user_id: int | None, canvas_id: UUID, comment_id: UUID) -> CommentResponse:
+    async def get(self, user_id: int | None, canvas_id: UUID, comment_id: UUID) -> CommentResult:
         async with self.repository.transaction(write=False) as tx:
             can_create, staff, can_manage = await self._context(tx, user_id, canvas_id)
             row = await tx.comment(canvas_id, comment_id)
@@ -141,13 +144,14 @@ class CanvasCommentModuleImpl(CanvasCommentModule):
             )
 
     async def create(
-        self, user_id: int, canvas_id: UUID, form: CommentCreateForm
-    ) -> CommentResponse:
+        self, user_id: int, canvas_id: UUID, form: CommentCreateCommand
+    ) -> CommentResult:
+        body = CommentBody(form.body)
         async with self.repository.transaction() as tx:
             can_create, staff, can_manage = await self._context(tx, user_id, canvas_id, write=True)
             if not can_create:
                 raise CanvasException(CanvasErrorCode.FORBIDDEN)
-            row = await tx.add_comment(canvas_id, user_id, form.body)
+            row = await tx.add_comment(canvas_id, user_id, body.value)
             return self._response(
                 row, user_id, can_create=can_create, staff=staff, can_manage=can_manage
             )
@@ -157,10 +161,24 @@ class CanvasCommentModuleImpl(CanvasCommentModule):
         user_id: int,
         canvas_id: UUID,
         comment_id: UUID,
-        form: CommentPatchForm | CommentRevisionForm,
+        form: CommentPatchCommand | CommentRevisionCommand,
         *,
-        delete=False,
-    ) -> CommentResponse:
+        delete: bool = False,
+    ) -> CommentResult:
+        if not isinstance(delete, bool):
+            raise ValueError("Invalid comment deletion flag.")
+        if delete:
+            if not isinstance(form, CommentRevisionCommand) or isinstance(
+                form, CommentPatchCommand
+            ):
+                raise ValueError("Deletion only accepts a revision.")
+            body, status, reason = None, "deleted", None
+        else:
+            if not isinstance(form, CommentPatchCommand):
+                raise ValueError("Expected a comment edit.")
+            validate_comment_edit(form.body, form.status, form.reason)
+            body = CommentBody(form.body).value if form.body is not None else None
+            status, reason = form.status, form.reason
         async with self.repository.transaction() as tx:
             can_create, staff, can_manage = await self._context(tx, user_id, canvas_id, write=True)
             row = await tx.comment(canvas_id, comment_id)
@@ -169,9 +187,7 @@ class CanvasCommentModuleImpl(CanvasCommentModule):
             own = row.author_id == user_id
             if delete:
                 allowed = can_manage and (own or staff)
-                body, status, reason = None, "deleted", None
             else:
-                body, status, reason = form.body, form.status, form.reason
                 allowed = (
                     (own and can_create and row.status == "visible")
                     if body is not None

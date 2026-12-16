@@ -14,11 +14,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.domain.community.board import BoardDeleteForm
-from app.common.domain.community.board_media import BoardMediaChangeForm
 from app.infrastructure.database.provider import get_db
 from app.infrastructure.object_storage.base import StorageError, StorageErrorCode
+from app.modules.community.board.interface import BoardDeleteCommand
 from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.board_media.interface import BoardMediaChangeCommand
 from app.modules.community.board_media.module import BoardMediaModuleImpl
 from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
@@ -350,7 +350,7 @@ def test_failure_compensation_preserves_original_selection_and_confirmed_ready(
                     r.ids["admin"],
                     r.board_id,
                     "cover",
-                    BoardMediaChangeForm(expected_revision=revision_value, reason="취소"),
+                    BoardMediaChangeCommand(expected_revision=revision_value, reason="취소"),
                     chunks(),
                 )
 
@@ -450,7 +450,7 @@ def test_delete_board_rollback_pending_late_put_and_tombstone_reopen(media, monk
         await BoardModuleImpl(BoardPermissions(), BoardRepository(get_db)).delete_board(
             r.ids["owner"],
             r.board_id,
-            BoardDeleteForm(expected_revision=expected, confirm_slug=r.board["slug"]),
+            BoardDeleteCommand(expected_revision=expected, confirm_slug=r.board["slug"]),
         )
 
     expected = revision(r)

@@ -10,6 +10,7 @@ const result = spawnSync(
         resolve(root, "scripts/verification_contract.py"),
         resolve(root, "src/contracts/openapi.json"),
         resolve(frontend, "contracts/openapi.json"),
+        resolve(frontend, "contracts/source.json"),
     ],
     { stdio: "inherit" },
 );

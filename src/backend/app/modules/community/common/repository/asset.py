@@ -2,8 +2,8 @@ from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 from uuid import UUID
 
-from app.common.domain.community.asset import CleanupClaim
-from app.common.domain.community.asset_keys import AssetNamespace
+from app.modules.community.common.domain.asset import CleanupClaim
+from app.modules.community.common.domain.asset_keys import AssetNamespace
 from app.modules.community.common.domain.canvas_access import CanvasAccessReader
 from app.modules.community.common.domain.entity import Asset, Canvas
 

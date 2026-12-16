@@ -12,14 +12,15 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas_comment import CommentCreateForm
+from app.common.community_errors import CanvasErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.modules.community.canvas_comment.infrastructure.repository import CommentRepository
+from app.modules.community.canvas_comment.interface import CommentCreateCommand
 from app.modules.community.canvas_comment.module import CanvasCommentModuleImpl
 from app.modules.community.canvas_like.module import CanvasLikeModuleImpl
 from app.modules.community.canvas_stats.module import CanvasStatsModuleImpl
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.canvas_repository import CanvasRepository
 from app.modules.community.common.infrastructure.canvas_stats_repository import (
     CanvasStatsRepository,
@@ -82,7 +83,7 @@ def test_postgres_stats_daily_race_window_current_access_and_cascades():
                 r.writer.id, cid, liked=True
             )
             await CanvasCommentModuleImpl(r.canvas.access, CommentRepository(test_db)).create(
-                r.writer.id, cid, CommentCreateForm(body="집계 원본")
+                r.writer.id, cid, CommentCreateCommand(body="집계 원본")
             )
             results = await asyncio.gather(*[service.record(r.reader.id, cid) for _ in range(6)])
             assert sum(item.recorded for item in results) == 1
@@ -131,7 +132,7 @@ def test_postgres_stats_daily_race_window_current_access_and_cascades():
             for action in (service.get, service.record):
                 with pytest.raises(CanvasException) as denied:
                     await action(r.reader.id, cid)
-                assert denied.value.code == CanvasErrorCode.NOT_FOUND.code
+                assert denied.value.code == CanvasErrorCode.NOT_FOUND
             async with test_db() as db:
                 await db.execute(delete(User).where(User.id == r.reader.id))
                 await db.commit()

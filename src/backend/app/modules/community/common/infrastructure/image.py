@@ -4,9 +4,10 @@ from io import BytesIO
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
-from app.common.community_errors import AssetErrorCode, AssetException
+from app.common.community_errors import AssetErrorCode
 from app.common.domain.community.asset_limits import MAX_IMAGE_BYTES
 from app.modules.community.common.domain.image import ImageEncoder, NormalizedImage
+from app.modules.community.common.exceptions import AssetException
 
 MAX_IMAGE_PIXELS = 16_000_000
 MAX_IMAGE_FRAMES = 100

@@ -313,6 +313,73 @@ def test_photo_errors_match_each_transport(contract_app):
     assert "413" not in read and "413" not in delete and "422" not in delete
 
 
+def test_domain_422_keeps_the_request_validation_array(contract_app):
+    """Declaring domain failures must not hide FastAPI's input errors."""
+    spec = contract_app.openapi()
+    schemas = spec["components"]["schemas"]
+    for path, methods in spec["paths"].items():
+        for method, operation in methods.items():
+            body = operation.get("requestBody", {}).get("content", {})
+            if not operation.get("parameters") and not body.keys() & {
+                "application/json",
+                "multipart/form-data",
+            }:
+                continue
+            response = operation["responses"].get("422", {})
+            media = response.get("content", {}).get("application/json", {})
+            if not media.get("examples"):
+                continue
+            variants = media["schema"]["anyOf"]
+            details = [
+                schemas[item["$ref"].split("/")[-1]]["properties"]["detail"] for item in variants
+            ]
+            assert any(detail.get("type") == "array" for detail in details), (method, path)
+            assert any("$ref" in detail for detail in details), (method, path)
+
+
+def test_board_list_documents_validation_cursor_and_repository_failures(contract_app):
+    """Both 422 payloads are observable without database access."""
+    client = TestClient(contract_app)
+    invalid_limit = client.get("/api/v1/boards?limit=0")
+    invalid_cursor = client.get("/api/v1/boards?cursor=invalid")
+    assert invalid_limit.status_code == invalid_cursor.status_code == 422
+    assert invalid_limit.json()["detail"][0]["loc"] == ["query", "limit"]
+    responses = contract_app.openapi()["paths"]["/api/v1/boards"]["get"]["responses"]
+    examples = responses["422"]["content"]["application/json"]["examples"]
+    assert examples["BOARD_INVALID_CURSOR"]["value"] == invalid_cursor.json()
+    assert "BOARD_UNAVAILABLE" in responses["503"]["content"]["application/json"]["examples"]
+
+
+def test_board_media_delete_omits_upload_failures(contract_app):
+    """Removing a media reference never accepts or processes a file."""
+    media = contract_app.openapi()["paths"]["/api/v1/boards/{board_id}/media/{slot}"]
+    upload = media["put"]["responses"]
+    remove = media["delete"]["responses"]
+    assert "413" in upload and "413" not in remove
+    assert remove["422"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "/HTTPValidationError"
+    )
+    assert set(remove["409"]["content"]["application/json"]["examples"]) == {
+        "BOARD_REVISION_CONFLICT",
+        "BOARD_REVISION_EXHAUSTED",
+    }
+    assert set(remove["503"]["content"]["application/json"]["examples"]) == {"BOARD_UNAVAILABLE"}
+
+
+def test_shelf_grade_errors_are_limited_to_policy_changes(contract_app):
+    paths = contract_app.openapi()["paths"]
+    for path, method in (
+        ("/api/v1/boards/{board_id}/shelves", "post"),
+        ("/api/v1/boards/{board_id}/shelves/order", "patch"),
+        ("/api/v1/shelves/{shelf_id}", "patch"),
+        ("/api/v1/shelves/{shelf_id}", "delete"),
+        ("/api/v1/boards/{board_id}/policies", "put"),
+        ("/api/v1/shelves/{shelf_id}/policies", "put"),
+    ):
+        media = paths[path][method]["responses"]["422"]["content"]["application/json"]
+        assert ("BOARD_INVALID_GRADE" in media.get("examples", {})) == path.endswith("/policies")
+
+
 def test_json_requests_reject_unknown_fields_and_document_patch(contract_app):
     """All JSON bodies, including optional refresh, use a closed request model."""
     spec = contract_app.openapi()
@@ -540,3 +607,15 @@ def test_login_declares_errors_on_fastapi_route(contract_app):
     assert type(route) is APIRoute
     examples = route.responses[401]["content"]["application/json"]["examples"]
     assert "INVALID_CREDENTIALS" in examples
+
+
+def test_board_media_multipart_revision_has_openapi_integer_bounds(contract_app):
+    spec = contract_app.openapi()
+    upload = spec["paths"]["/api/v1/boards/{board_id}/media/{slot}"]["put"]
+    body = upload["requestBody"]["content"]["multipart/form-data"]["schema"]
+    schema = spec["components"]["schemas"][body["$ref"].split("/")[-1]]
+    revision = schema["properties"]["expected_revision"]
+    assert revision["type"] == "integer"
+    assert revision["minimum"] == 0
+    assert revision["maximum"] == 2**31 - 1
+    assert not {"ge", "le"}.intersection(revision)

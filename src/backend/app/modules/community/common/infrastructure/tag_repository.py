@@ -3,8 +3,9 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.tag import TagResponse
+from app.common.community_errors import CanvasErrorCode
+from app.modules.community.common.exceptions import CanvasException
+from app.modules.community.common.interface import TagResult
 
 from .schema import CanvasTag, Tag
 
@@ -13,7 +14,7 @@ class TagTransaction:
     def __init__(self, db: AsyncSession):
         self._db = db
 
-    async def canvas_tags(self, canvas_id: UUID) -> list[TagResponse]:
+    async def canvas_tags(self, canvas_id: UUID) -> list[TagResult]:
         rows = (
             await self._db.scalars(
                 select(Tag)
@@ -22,7 +23,7 @@ class TagTransaction:
                 .order_by(Tag.normalized_name, Tag.id)
             )
         ).all()
-        return [TagResponse(id=row.id, name=row.name) for row in rows]
+        return [TagResult(id=row.id, name=row.name) for row in rows]
 
     async def replace_canvas_tags(self, canvas_id: UUID, tag_ids: list[UUID]) -> bool:
         requested = set(tag_ids)

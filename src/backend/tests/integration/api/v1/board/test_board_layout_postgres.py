@@ -13,13 +13,14 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import AuthException, BoardErrorCode, BoardException
-from app.common.domain.community.canvas import CanvasPatchForm, CanvasPublishForm
+from app.common.community_errors import BoardErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.common.exceptions import AuthException, BoardException
 from app.modules.community.common.infrastructure.board_repository import BoardTransaction
 from app.modules.community.common.infrastructure.canvas_feed_repository import CanvasFeedRepository
 from app.modules.community.common.infrastructure.schema import Board, BoardMember, BoardPolicy
+from app.modules.community.common.interface import CanvasPatchCommand, CanvasPublishCommand
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_layout import (
     assert_collection_bounds,
@@ -61,7 +62,7 @@ async def assert_races(test_db, r):
     assert sum(not isinstance(value, Exception) for value in results) == 1
     assert (
         sum(
-            isinstance(value, BoardException) and value.code == BoardErrorCode.LAYOUT_CONFLICT.code
+            isinstance(value, BoardException) and value.code == BoardErrorCode.LAYOUT_CONFLICT
             for value in results
         )
         == 1
@@ -107,7 +108,7 @@ async def assert_races(test_db, r):
                 await blocker.commit()
                 with pytest.raises(BoardException) as revoked:
                     await asyncio.wait_for(pending, 5)
-                assert revoked.value.code == BoardErrorCode.FORBIDDEN.code
+                assert revoked.value.code == BoardErrorCode.FORBIDDEN
             finally:
                 if not pending.done():
                     pending.cancel()
@@ -139,7 +140,7 @@ async def assert_races(test_db, r):
             await r.canvas.change(
                 r.writer.id,
                 r.canvases[0].id,
-                CanvasPatchForm(
+                CanvasPatchCommand(
                     expected_revision=3,
                     title="동시 새 공개 제목",
                     tag_ids=[r.new.id],
@@ -148,7 +149,7 @@ async def assert_races(test_db, r):
             await r.canvas.publish(
                 r.writer.id,
                 r.canvases[0].id,
-                CanvasPublishForm(
+                CanvasPublishCommand(
                     expected_metadata_revision=4,
                     expected_document_revision=2,
                     expected_publication_revision=1,

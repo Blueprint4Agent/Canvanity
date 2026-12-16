@@ -5466,6 +5466,20 @@ export interface components {
              */
             token_type: string;
         };
+        /** RequestValidationErrorResponse */
+        RequestValidationErrorResponse: {
+            /** Detail */
+            detail: components["schemas"]["RequestValidationIssue"][];
+        };
+        /** RequestValidationIssue */
+        RequestValidationIssue: {
+            /** Loc */
+            loc: (string | number)[];
+            /** Msg */
+            msg: string;
+            /** Type */
+            type: string;
+        };
         /** ResendVerificationForm */
         ResendVerificationForm: {
             /** Email */
@@ -7034,7 +7048,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuthErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["AuthErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Internal Server Error */
@@ -9965,7 +9981,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -9975,6 +9993,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InternalErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
         };
@@ -10043,7 +10070,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -10290,7 +10319,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -10383,7 +10414,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -10819,7 +10852,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -10913,7 +10948,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -11347,7 +11384,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -11459,7 +11498,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssetErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["AssetErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -11549,22 +11590,13 @@ export interface operations {
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
-            /** @description Content Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssetErrorResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Unexpected server error */
@@ -11582,9 +11614,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["BoardErrorResponse"]
-                        | components["schemas"]["AssetErrorResponse"];
+                    "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
         };
@@ -11734,7 +11764,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -11820,7 +11852,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -12007,7 +12041,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -12187,7 +12223,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -12362,7 +12400,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["BoardErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -12535,13 +12575,13 @@ export interface operations {
                         | components["schemas"]["ShelfErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Unexpected server error */
@@ -12636,8 +12676,8 @@ export interface operations {
                 };
                 content: {
                     "application/json":
-                        | components["schemas"]["BoardErrorResponse"]
-                        | components["schemas"]["ShelfErrorResponse"];
+                        | components["schemas"]["ShelfErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -13331,7 +13371,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssetErrorResponse"];
+                    "application/json":
+                        | components["schemas"]["AssetErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -16402,13 +16444,13 @@ export interface operations {
                         | components["schemas"]["ShelfErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Unexpected server error */
@@ -16498,13 +16540,13 @@ export interface operations {
                         | components["schemas"]["ShelfErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardErrorResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Unexpected server error */
@@ -16767,7 +16809,8 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["BoardErrorResponse"]
-                        | components["schemas"]["ShelfErrorResponse"];
+                        | components["schemas"]["ShelfErrorResponse"]
+                        | components["schemas"]["RequestValidationErrorResponse"];
                 };
             };
             /** @description Unexpected server error */

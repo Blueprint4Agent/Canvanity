@@ -9,18 +9,12 @@ from dataclasses import asdict
 from datetime import datetime
 from uuid import UUID
 
-from app.common.community_errors import (
-    AuthErrorCode,
-    AuthException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.canvas_feed import (
-    CanvasFeedCursor,
-    CanvasFeedQuery,
-    CanvasFeedResponse,
-)
+from app.common.community_errors import AuthErrorCode, CanvasErrorCode
+from app.modules.community.canvas_feed.domain.cursor import CanvasFeedCursor
+from app.modules.community.canvas_feed.interface import CanvasFeedResult
 from app.modules.community.common.domain.cursor import unique_json_object
+from app.modules.community.common.exceptions import AuthException, CanvasException
+from app.modules.community.common.interface import CanvasFeedQuery
 from app.modules.community.common.repository.canvas_feed import CanvasFeedRepository
 
 from .interface import CanvasFeedModule
@@ -61,7 +55,7 @@ class CanvasFeedModuleImpl(CanvasFeedModule):
 
     async def list(
         self, user_id: int | None, query: CanvasFeedQuery, *, scope: str, subscribed: bool = False
-    ) -> CanvasFeedResponse:
+    ) -> CanvasFeedResult:
         if subscribed:
             if user_id is None:
                 raise AuthException(AuthErrorCode.INVALID_TOKEN)
@@ -95,4 +89,4 @@ class CanvasFeedModuleImpl(CanvasFeedModule):
                 .decode()
                 .rstrip("=")
             )
-        return CanvasFeedResponse(items=items, next_cursor=cursor)
+        return CanvasFeedResult(items=items, next_cursor=cursor)

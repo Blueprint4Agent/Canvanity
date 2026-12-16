@@ -60,10 +60,13 @@ class DeleteAccount(BaseUseCase[Input, Output]):
     @transactional
     async def execute(self, data: Input) -> Output:
         user = await self._user.deletion_recipient(data.user_id, data.email)
-        await self._verification.consume_deletion_code(user.id, data.code)
+        # Authenticate before disclosing deletion restrictions, without spending the code.
+        await self._verification.check_deletion_code(user.id, data.code)
         remove = await self._user.prepare_deletion(user.id, data.email)
         await self._billing.authorize_deletion(user.id)
         await self._community.authorize_deletion(user.id)
+        # Recheck atomically in case the code expired or another request consumed it.
+        await self._verification.consume_deletion_code(user.id, data.code)
         self._outbox.record_deletion(user.id, user.email, data.language)
         return Output(await remove())
 

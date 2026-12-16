@@ -4,19 +4,36 @@ from uuid import UUID
 from fastapi import APIRouter, Response, status
 
 from app.common.community_errors import CanvasErrorCode
+from app.common.domain.community.canvas_fields import CanvasVisibility
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.canvas import (
-    CanvasCreateForm,
+from app.routers.common.requests import CanvasSummary, CanvasTagFields, CanvasTitle
+from app.routers.common.responses import (
+    CanvasCapabilities,
     CanvasMetadataValidationErrorResponse,
-    CanvasPublicationResponse,
+    CanvasPublicationInfo,
+    CanvasPublicationMetadata,
     CanvasResponse,
 )
 from app.usecases.canvas.create_canvas import CreateCanvas, Input as CreateCanvasInput
 from app.usecases.canvas.get_canvas import GetCanvas, Input as GetCanvasInput
 
 from .responses import READ_CODES, READ_ERRORS
+
+
+class CanvasCreateForm(CanvasTagFields):
+    shelf_id: UUID
+    title: CanvasTitle
+    summary: CanvasSummary = ""
+    visibility: CanvasVisibility = "members"
+
+
+class CanvasPublicationResponse(CanvasPublicationInfo):
+    canvas: CanvasPublicationMetadata
+    view: Literal["publication"] = "publication"
+    capabilities: CanvasCapabilities
+
 
 router = APIRouter()
 
@@ -44,7 +61,19 @@ async def create_canvas(
     user: SessionUser,
     operation: CreateCanvas,
 ) -> CanvasResponse:
-    result = (await operation.execute(CreateCanvasInput(user.id, board_id, form.to_domain()))).value
+    result = (
+        await operation.execute(
+            CreateCanvasInput(
+                user.id,
+                board_id,
+                shelf_id=form.shelf_id,
+                title=form.title,
+                summary=form.summary,
+                visibility=form.visibility,
+                tag_ids=form.tag_ids,
+            )
+        )
+    ).value
     response.headers["Location"] = f"/api/v1/canvases/{result.canvas.id}"
     response.headers["Cache-Control"] = "private, no-store"
     return result

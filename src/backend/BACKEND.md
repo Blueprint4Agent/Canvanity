@@ -45,7 +45,9 @@ flowchart LR
 ### HTTP 경계
 
 - `app/routers/v1/router.py`를 `/api/v1`에 등록합니다. FastAPI 의존성은 `app/http/dependencies/`에 둡니다. 세션 전용, API 키 허용, 관리자 및 사용자 목록 권한은 각 경로의 인증 계약을 따릅니다. 요청 크기 제한, 쿠키, 헤더, 리다이렉트와 SSE 프레임은 전송 계층에 둡니다.
-- 커뮤니티의 HTTP 요청·응답 Pydantic 모델은 [app/routers/common/](app/routers/common/)에 둡니다. 라우터는 검증된 요청을 도메인 값으로 변환합니다. [관심사 요청](app/routers/common/interest.py)의 `to_domain()`이 한 예입니다. 새 JSON 입력은 [`RequestModel`](app/routers/common/requests.py)로 알 수 없는 필드를 거부합니다. 유스케이스와 모듈은 라우터를 가져오지 않고 [공유 값과 계약](app/common/domain/community/) 및 [오류](app/common/community_errors.py)를 사용합니다.
+- 단일 라우터에서만 쓰는 요청·응답 모델은 [해당 라우터](app/routers/v1/board/boards.py)에 둡니다. 여러 라우터가 사용하는 입력, 응답, 필드 타입만 [routers/common](app/routers/common/)의 `requests.py`, `responses.py`, `types.py`에 둡니다. 새 JSON 입력은 [RequestModel](app/routers/common/requests.py)로 알 수 없는 필드를 거부합니다. 라우터는 필요한 필드만 유스케이스의 `Input`에 전달합니다.
+- 라우터와 업무 계층 양쪽에서 필요한 [주소·가입 조건](app/common/domain/community/board_fields.py)이나 저장 문서 규칙만 [공통 도메인](app/common/domain/community/)에 둡니다. [보드 주소 값 객체](app/modules/community/board/domain/slug.py)처럼 기능 전용 값은 모듈이 소유하고 HTTP를 거치지 않아도 검증합니다. 업무 명령과 결과는 기능별 `interface.py`에, 여러 기능이나 공용 저장소에서 함께 쓰는 계약은 [커뮤니티 공용 인터페이스](app/modules/community/common/interface.py)에 둡니다.
+- 라우터가 오류 응답을 문서화할 때 [오류 코드](app/common/community_errors.py)를 공유합니다. [업무 예외](app/modules/community/common/exceptions.py)는 모듈에서 발생시키고 HTTP 상태와 응답 본문은 전송 계층에서 결정합니다.
 - 라우터 데코레이터 아래에 `@inject`를 붙이고 키워드 전용 인자로 유스케이스를 선언합니다. 요청을 유스케이스 입력으로 변환한 뒤 `await operation.execute(data)`를 호출합니다. `main.py`의 직접 등록 경로도 업무를 위임합니다.
 - 모놀리식 빌드는 `app/static/dist`에 배치합니다. SPA fallback은 비 API HTML 탐색에 한정하며 API 오류와 누락된 정적 파일의 404를 유지합니다. [배포 가이드](../../notes/deployment.md)를 따릅니다.
 
@@ -160,6 +162,8 @@ flowchart LR
 8. 백업/복구 작업은 `src/backend/DB_BACKUP_RESTORE.md`를 따름
 
 ## Trace ID 연결
+
+[서버 스팬](app/infrastructure/observability/tracing.py)에서 `http.url`, `http.target`, `url.full`의 쿼리를 제거하고 `url.query`를 비웁니다. OAuth 콜백의 코드와 상태 값은 실제 요청 처리에만 사용합니다.
 
 로그와 `X-Trace-ID`는 유효한 활성 OpenTelemetry span의 trace ID를 우선 사용합니다.
 FastAPI 계측이 사용자 미들웨어 바깥을 감싸므로 요청 컨텍스트 미들웨어에서 서버 span을 읽습니다.

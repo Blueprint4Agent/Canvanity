@@ -5,9 +5,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.common.domain.community.board import ACTIONS
-from app.common.domain.community.board_audit import ShelfState
 from app.infrastructure.database.provider import get_db
+from app.modules.community.common.domain.board_audit import ShelfState
+from app.modules.community.common.domain.board_rules import ACTIONS
 from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardMember,
@@ -16,7 +16,7 @@ from app.modules.community.common.infrastructure.schema import (
     Shelf,
     ShelfPolicy,
 )
-from app.routers.common.board import ActionPolicy
+from app.routers.common.types import ActionPolicy
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD
 from tests.integration.api.v1.board.test_board_member_administration import (
     revision,

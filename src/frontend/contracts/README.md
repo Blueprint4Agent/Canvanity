@@ -3,7 +3,9 @@
 타입 생성 입력은 이 디렉터리의 `openapi.json`이고 출처는 `source.json`입니다.
 루트 `src/contracts/openapi.json`과 소비자 계약·생성 타입을 Canvanity의 같은 커밋/PR에서 갱신합니다.
 출처의 `ref: same-commit`은 현재 통합 변경을 뜻합니다.
-루트 `make frontend-api-generate`로 타입을 만들고 `make verify-plan` → `make verify`를 실행합니다.
+저장소 루트의 `make contract-sync`로 백엔드 계약을 내보내고 소비자 계약·출처·타입을 갱신합니다.
+검사만 할 때는 `make contract-check frontend-api-check frontend-typecheck`를 사용합니다.
+전체 변경 범위는 `make verify-plan` → `make verify`로 검증합니다.
 설치·빌드는 고정된 로컬 입력을 사용하며 실행 중인 서버에서 계약을 가져오지 않습니다.
 
 현재 동작 기준은 같은 커밋의 루트 `notes/contracts.md`와 도메인 구현 계약입니다.
@@ -22,7 +24,7 @@ JSON 요청에는 계약에 선언된 필드만 담습니다. 프로필 변경�
 
 ## 관리자 사용자 목록
 
-`GET /api/v1/auth/admin/users`는 DB 역할이 `admin`인 사용자만 접근합니다.
+`GET /api/v1/auth/admin/users`는 DB 역할이 `admin` 또는 `manager`인 사용자만 접근합니다.
 bootstrap 관리자도 같은 권한 검사를 적용합니다. `page`(1 이상), `page_size`(1~100,
 기본 20), `search`(이름/이메일의 문자 그대로 검색, 최대 200자), `role`, `is_active`
 필터를 지원합니다. 사용자 ID 내림차순 목록, 필터 결과 수와 전체 계정 통계를 반환합니다.

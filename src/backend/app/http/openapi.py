@@ -29,6 +29,16 @@ class ErrorResponse(BaseModel):
     detail: ErrorDetail
 
 
+class RequestValidationIssue(BaseModel):
+    loc: list[str | int]
+    msg: str
+    type: str
+
+
+class RequestValidationErrorResponse(BaseModel):
+    detail: list[RequestValidationIssue]
+
+
 def _group_codes(group: str) -> tuple[str, ...]:
     return tuple(code for code, spec in HTTP_ERRORS.items() if spec.group == group)
 
@@ -74,7 +84,7 @@ _API_KEY_ERRORS = ("API_KEY_INVALID", "API_KEY_USER_MISMATCH")
 
 
 def error_responses(
-    *codes: str, extra: dict[int, dict[str, Any]] | None = None
+    *codes: str, extra: dict[int, dict[str, Any]] | None = None, include_validation: bool = True
 ) -> dict[int, dict[str, Any]]:
     """Group declared failures by status and keep one example for each code."""
     result: dict[int, dict[str, Any]] = {}
@@ -97,7 +107,10 @@ def error_responses(
             "summary": code,
             "value": _example(code),
         }
-    # Request validation may share a status with a domain failure.
+    # FastAPI omits its validation schema when an endpoint declares a domain 422.
+    validation = status.HTTP_422_UNPROCESSABLE_CONTENT
+    if include_validation and validation in result and validation not in (extra or {}):
+        result[validation]["model"] |= RequestValidationErrorResponse
     for number, response in (extra or {}).items():
         if number in result:
             result[number]["model"] |= response["model"]
