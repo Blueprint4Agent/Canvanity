@@ -17,13 +17,14 @@ from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.dependencies.uploads import BoardMediaRoute, upload_chunks
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.usecases.community.board_media import (
-    ReadBoardMedia,
-    ReadBoardMediaInput,
+from app.usecases.board_media.read_board_media import Input as ReadBoardMediaInput, ReadBoardMedia
+from app.usecases.board_media.remove_board_media import (
+    Input as RemoveBoardMediaInput,
     RemoveBoardMedia,
-    RemoveBoardMediaInput,
+)
+from app.usecases.board_media.upload_board_media import (
+    Input as UploadBoardMediaInput,
     UploadBoardMedia,
-    UploadBoardMediaInput,
 )
 
 router = APIRouter(route_class=BoardMediaRoute)

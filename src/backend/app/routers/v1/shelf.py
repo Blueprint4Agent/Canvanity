@@ -18,28 +18,16 @@ from app.common.community.errors import BoardErrorCode, ShelfErrorCode
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.usecases.community.shelf import (
-    BoardPolicies,
-    BoardPoliciesInput,
-    ChangeShelf,
-    ChangeShelfInput,
-    CreateShelf,
-    CreateShelfInput,
-    DeleteShelf,
-    DeleteShelfInput,
-    GetShelf,
-    GetShelfInput,
-    ListShelves,
-    ListShelvesInput,
-    ReorderShelves,
-    ReorderShelvesInput,
-    SetBoardPolicies,
-    SetBoardPoliciesInput,
-    SetShelfPolicies,
-    SetShelfPoliciesInput,
-    ShelfPolicies,
-    ShelfPoliciesInput,
-)
+from app.usecases.shelf.board_policies import BoardPolicies, Input as BoardPoliciesInput
+from app.usecases.shelf.change_shelf import ChangeShelf, Input as ChangeShelfInput
+from app.usecases.shelf.create_shelf import CreateShelf, Input as CreateShelfInput
+from app.usecases.shelf.delete_shelf import DeleteShelf, Input as DeleteShelfInput
+from app.usecases.shelf.get_shelf import GetShelf, Input as GetShelfInput
+from app.usecases.shelf.list_shelves import Input as ListShelvesInput, ListShelves
+from app.usecases.shelf.reorder_shelves import Input as ReorderShelvesInput, ReorderShelves
+from app.usecases.shelf.set_board_policies import Input as SetBoardPoliciesInput, SetBoardPolicies
+from app.usecases.shelf.set_shelf_policies import Input as SetShelfPoliciesInput, SetShelfPolicies
+from app.usecases.shelf.shelf_policies import Input as ShelfPoliciesInput, ShelfPolicies
 
 router = APIRouter()
 

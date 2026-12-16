@@ -10,7 +10,7 @@ logger = get_logger(__name__)
 
 
 async def _cleanup() -> int:
-    from app.usecases.community.cleanup import cleanup_canvas_views
+    from app.usecases.community_cleanup.prune_canvas_views import cleanup_canvas_views
 
     try:
         return await cleanup_canvas_views()

@@ -1,6 +1,6 @@
 # 캔버스 저장과 공개
 
-캔버스는 한 [보드와 선반](boards.md)에 속한다. 편집 상태와 공개 여부가 독립적이므로 이미 게시된 글의 초안을 수정할 수 있다. API 경로는 `/api/v1` 기준이다. 개별 글의 `/like`·`/comments`·`/stats`·`/view` 등 하위 경로는 `/canvases/{id}` 뒤에 붙인다. 변경에는 Bearer 세션이 필요하다. [요청과 응답](../src/contracts/openapi.json)과 [유스케이스](../src/backend/app/usecases/community/canvas.py)에서 필드별 조건을 확인한다.
+캔버스는 한 [보드와 선반](boards.md)에 속한다. 편집 상태와 공개 여부가 독립적이므로 이미 게시된 글의 초안을 수정할 수 있다. API 경로는 `/api/v1` 기준이다. 개별 글의 `/like`·`/comments`·`/stats`·`/view` 등 하위 경로는 `/canvases/{id}` 뒤에 붙인다. 변경에는 Bearer 세션이 필요하다. [요청과 응답](../src/contracts/openapi.json)과 [유스케이스](../src/backend/app/usecases/canvas/)에서 필드별 조건을 확인한다.
 
 ## 초안과 세 가지 버전
 

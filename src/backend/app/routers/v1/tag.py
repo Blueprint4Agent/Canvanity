@@ -7,7 +7,8 @@ from app.common.community.tag import TagCatalogResponse, TagCreateForm, TagRespo
 from app.http.dependencies.authentication import SessionUser
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.usecases.community.tag import CreateTag, CreateTagInput, SearchTags, SearchTagsInput
+from app.usecases.tag.create_tag import CreateTag, Input as CreateTagInput
+from app.usecases.tag.search_tags import Input as SearchTagsInput, SearchTags
 
 router = APIRouter()
 

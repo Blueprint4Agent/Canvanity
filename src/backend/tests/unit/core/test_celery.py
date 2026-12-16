@@ -175,9 +175,9 @@ def test_cleanup_workers_bind_storage_and_release_resources_on_failure(monkeypat
         assert limit == 20 and retry_id is None
         raise RuntimeError("failed drain")
 
-    monkeypatch.setattr("app.usecases.community.cleanup.cleanup_assets", fail)
+    monkeypatch.setattr("app.usecases.community_cleanup.cleanup_assets.cleanup_assets", fail)
     monkeypatch.setattr(
-        "app.usecases.community.cleanup.cleanup_canvas_views",
+        "app.usecases.community_cleanup.prune_canvas_views.cleanup_canvas_views",
         AsyncMock(side_effect=RuntimeError("failed prune")),
     )
     try:
