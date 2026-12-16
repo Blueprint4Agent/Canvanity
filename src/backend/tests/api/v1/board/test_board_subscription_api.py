@@ -6,12 +6,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.domain.community.board import BoardSubscriptionResponse
-from app.common.domain.community.canvas_feed import CanvasFeedResponse
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board_subscription.interface import BoardSubscriptionModule
-from app.modules.community.canvas_feed.interface import CanvasFeedModule
+from app.modules.community.board_subscription.interface import (
+    BoardSubscriptionModule,
+    BoardSubscriptionResult,
+)
+from app.modules.community.canvas_feed.interface import CanvasFeedModule, CanvasFeedResult
 from app.routers.v1.router import board_router, canvas_router
 
 pytestmark = pytest.mark.api_test
@@ -27,11 +28,11 @@ def api(sample_user, mock_module):
     app.include_router(board_router, prefix="/api/v1")
     app.include_router(canvas_router, prefix="/api/v1")
     subscriptions = mock_module(BoardSubscriptionModule)
-    subscriptions.get.return_value = subscriptions.set.return_value = BoardSubscriptionResponse(
+    subscriptions.get.return_value = subscriptions.set.return_value = BoardSubscriptionResult(
         subscribed=True
     )
     feed = mock_module(CanvasFeedModule)
-    feed.list.return_value = CanvasFeedResponse(items=[])
+    feed.list.return_value = CanvasFeedResult(items=[])
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     return TestClient(app), subscriptions, feed
 

@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.canvas import CanvasLikeResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
 from app.modules.community.canvas_like.interface import CanvasLikeModule
+from app.modules.community.common.interface import CanvasLikeResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +15,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: CanvasLikeResponse
+    value: CanvasLikeResult
 
 
 class SetCanvasLike(BaseUseCase[Input, Output]):

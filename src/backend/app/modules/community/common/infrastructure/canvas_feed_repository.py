@@ -6,17 +6,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.board import BOARD_STAFF_ROLES
-from app.common.domain.community.canvas import CanvasPublicationMetadata, as_utc
-from app.common.domain.community.canvas_feed import (
-    CanvasFeedItem,
-    CanvasFeedLocation,
-    CanvasFeedQuery,
-    CanvasFeedRows,
-)
-from app.common.domain.community.tag import TagResponse
+from app.common.community_errors import CanvasErrorCode
+from app.common.domain.community.canvas_fields import as_utc
 from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.domain.board_rules import BOARD_STAFF_ROLES
+from app.modules.community.common.domain.canvas_feed import CanvasFeedRows
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.schema import (
     Board,
     BoardInterest,
@@ -32,6 +27,13 @@ from app.modules.community.common.infrastructure.schema import (
     ShelfPolicy,
 )
 from app.modules.community.common.infrastructure.users import users
+from app.modules.community.common.interface import (
+    CanvasFeedItem,
+    CanvasFeedLocation,
+    CanvasFeedQuery,
+    CanvasPublicationMetadata,
+    TagResult,
+)
 from app.modules.community.common.repository.canvas_feed import (
     CanvasFeedRepository as CanvasFeedRepositoryPort,
 )
@@ -282,7 +284,7 @@ class CanvasFeedRepository(CanvasFeedRepositoryPort):
                 )
                 items[row["canvas_id"]] = item
             if row["tag_id"] is not None:
-                item.canvas.tags.append(TagResponse(id=row["tag_id"], name=row["tag_name"]))
+                item.canvas.tags.append(TagResult(id=row["tag_id"], name=row["tag_name"]))
         return list(items.values())
 
     @classmethod

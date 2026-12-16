@@ -1,21 +1,21 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.canvas import CanvasResponse, CanvasRevisionForm
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
 from app.modules.community.canvas.interface import CanvasModule
+from app.modules.community.common.interface import CanvasResult, CanvasRevisionCommand
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int
     canvas_id: UUID
-    form: CanvasRevisionForm
+    expected_revision: int
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: CanvasResponse
+    value: CanvasResult
 
 
 class RestoreCanvas(BaseUseCase[Input, Output]):
@@ -23,4 +23,5 @@ class RestoreCanvas(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.restore(data.user_id, data.canvas_id, data.form))
+        form = CanvasRevisionCommand(expected_revision=data.expected_revision)
+        return Output(await self._module.restore(data.user_id, data.canvas_id, form))

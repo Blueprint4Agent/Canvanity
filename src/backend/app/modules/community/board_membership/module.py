@@ -6,24 +6,19 @@ import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from app.common.community_errors import BoardErrorCode, BoardException
-from app.common.domain.community.board import (
-    GRADE_AUDIT_ACTIONS,
-    MAX_BOARD_USER_ID,
-    SHELF_AUDIT_ACTIONS,
-    BoardAuditPageResponse,
-    BoardAuditQuery,
-    BoardMemberAuditResponse,
+from app.common.community_errors import BoardErrorCode
+from app.common.domain.community.board_fields import MAX_BOARD_USER_ID
+from app.modules.community.board_membership.interface import (
+    BoardAuditPageResult,
+    BoardMemberAuditResult,
     BoardMemberDetail,
-    BoardMemberInviteForm,
-    BoardMemberListResponse,
-    BoardMemberPatchForm,
+    BoardMemberInviteCommand,
+    BoardMemberListResult,
     BoardMemberPublic,
-    BoardMembersQuery,
-    BoardMemberUpdateResponse,
-    MembershipSummary,
+    BoardMemberUpdateResult,
 )
-from app.common.domain.community.board_audit import (
+from app.modules.community.common.domain.board import BoardMemberData
+from app.modules.community.common.domain.board_audit import (
     BoardAuditState,
     BoardGradeAuditChange,
     BoardLayoutAuditChange,
@@ -33,9 +28,16 @@ from app.common.domain.community.board_audit import (
     PolicyAuditChange,
     ShelfAuditChange,
 )
-from app.modules.community.common.domain.board import BoardMemberData
 from app.modules.community.common.domain.board_permission import BoardPermissionPolicy
+from app.modules.community.common.domain.board_rules import GRADE_AUDIT_ACTIONS, SHELF_AUDIT_ACTIONS
 from app.modules.community.common.domain.entity import BoardMemberAudit
+from app.modules.community.common.exceptions import BoardException
+from app.modules.community.common.interface import (
+    BoardAuditQuery,
+    BoardMemberPatchCommand,
+    BoardMembersQuery,
+    MembershipSummary,
+)
 from app.modules.community.common.repository.board import BoardRepository
 
 from .interface import BoardMembershipModule
@@ -96,8 +98,8 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
             await tx.leave_member(board, member)
 
     async def invite(
-        self, user_id: int, board_id: UUID, form: BoardMemberInviteForm
-    ) -> BoardMemberUpdateResponse:
+        self, user_id: int, board_id: UUID, form: BoardMemberInviteCommand
+    ) -> BoardMemberUpdateResult:
         async with self.repository.transaction() as tx:
             board = await tx.locked_board(board_id)
             if board is None:
@@ -118,7 +120,7 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
                 if grade is None:
                     raise BoardException(BoardErrorCode.UNAVAILABLE)
                 result = await tx.invite_member(board, user_id, form.user_id, grade.id, form.reason)
-            response = BoardMemberUpdateResponse(
+            response = BoardMemberUpdateResult(
                 member=self._detail(result), board_revision=board.revision
             )
         return response
@@ -183,7 +185,7 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
 
     async def members(
         self, user_id: int, board_id: UUID, query: BoardMembersQuery
-    ) -> BoardMemberListResponse:
+    ) -> BoardMemberListResult:
         async with self.repository.transaction(write=False) as tx:
             board = await tx.read_board(board_id)
             if board is None:
@@ -214,13 +216,13 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
                 if len(rows) > query.limit
                 else None
             )
-            return BoardMemberListResponse(
+            return BoardMemberListResult(
                 scope=scope, items=items, next_cursor=cursor, board_revision=board.revision
             )
 
     async def change_member(
-        self, user_id: int, board_id: UUID, target_user_id: int, form: BoardMemberPatchForm
-    ) -> BoardMemberUpdateResponse:
+        self, user_id: int, board_id: UUID, target_user_id: int, form: BoardMemberPatchCommand
+    ) -> BoardMemberUpdateResult:
         async with self.repository.transaction() as tx:
             board = await tx.locked_board(board_id)
             if board is None:
@@ -242,13 +244,13 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
                 if grade is None or grade.board_id != board_id:
                     raise BoardException(BoardErrorCode.INVALID_GRADE)
             updated = await tx.update_member(board, target.member, user_id, form)
-            result = BoardMemberUpdateResponse(
+            result = BoardMemberUpdateResult(
                 member=self._detail(updated), board_revision=board.revision
             )
         return result
 
     @classmethod
-    def _audit_entry(cls, row: BoardMemberAudit) -> BoardMemberAuditResponse:
+    def _audit_entry(cls, row: BoardMemberAudit) -> BoardMemberAuditResult:
         changes = row.changes
         before = changes.get("before")
         after = changes.get("after")
@@ -274,7 +276,7 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
             or layout_change
             or media_change
         )
-        return BoardMemberAuditResponse(
+        return BoardMemberAuditResult(
             id=row.id,
             actor_user_id=row.actor_user_id,
             target_user_id=row.target_user_id,
@@ -304,7 +306,7 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
 
     async def member_audit(
         self, user_id: int, board_id: UUID, query: BoardAuditQuery
-    ) -> BoardAuditPageResponse:
+    ) -> BoardAuditPageResult:
         async with self.repository.transaction(write=False) as tx:
             board = await tx.read_board(board_id)
             if board is None:
@@ -342,7 +344,7 @@ class BoardMembershipModuleImpl(BoardMembershipModule):
                 if len(rows) > query.limit
                 else None
             )
-            return BoardAuditPageResponse(
+            return BoardAuditPageResult(
                 items=[self._audit_entry(row) for row in rows[: query.limit]],
                 next_cursor=cursor,
                 board_revision=board.revision,

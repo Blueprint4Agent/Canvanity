@@ -7,13 +7,14 @@ from uuid import uuid4
 
 import pytest
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
+from app.common.community_errors import CanvasErrorCode
 from app.modules.community.common.domain.board_permission import BoardPermissions
 from app.modules.community.common.domain.canvas_access import (
     BoardAccessReader,
     CanvasAccess,
     CanvasAccessReader,
 )
+from app.modules.community.common.exceptions import CanvasException
 
 
 def test_shelf_read_override_gates_every_action_even_for_staff():

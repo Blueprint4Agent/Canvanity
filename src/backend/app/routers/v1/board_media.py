@@ -4,19 +4,17 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, Response, UploadFile, status
+from pydantic import BaseModel, BeforeValidator, Field
 
 from app.common.community_errors import AssetErrorCode, BoardErrorCode
 from app.common.domain.community.board_policy import BoardMediaSlot
+from app.common.domain.community.values import MAX_INT32
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
-from app.http.dependencies.uploads import BoardMediaRoute, upload_chunks
+from app.http.dependencies.uploads import BoardMediaRoute, parse_multipart_integer, upload_chunks
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.board_media import (
-    BoardMediaChangeForm,
-    BoardMediaMultipartError,
-    BoardMediaUpdateResponse,
-)
-from app.routers.common.form_fields import AuditReason, MultipartInt32
+from app.routers.common.requests import AuditReason, RequestModel
+from app.routers.common.responses import BoardMediaSummary
 from app.usecases.board_media.read_board_media import Input as ReadBoardMediaInput, ReadBoardMedia
 from app.usecases.board_media.remove_board_media import (
     Input as RemoveBoardMediaInput,
@@ -27,18 +25,34 @@ from app.usecases.board_media.upload_board_media import (
     UploadBoardMedia,
 )
 
+BoardMediaRevision = Annotated[int, Field(ge=0, le=MAX_INT32, strict=True)]
+MultipartRevision = Annotated[BoardMediaRevision, BeforeValidator(parse_multipart_integer)]
+
+
+class BoardMediaChangeForm(RequestModel):
+    expected_revision: BoardMediaRevision
+    reason: AuditReason
+
+
+class BoardMediaMultipartError(BaseModel):
+    detail: str
+
+
+class BoardMediaUpdateResponse(BaseModel):
+    board_id: UUID
+    slot: BoardMediaSlot
+    media: BoardMediaSummary | None
+    board_revision: int
+    changed: bool
+
+
 router = APIRouter(route_class=BoardMediaRoute)
-WRITE_ERRORS = error_responses(
+WRITE_CODES = (
     BoardErrorCode.NOT_FOUND,
     BoardErrorCode.FORBIDDEN,
     BoardErrorCode.CONFLICT,
     BoardErrorCode.REVISION_EXHAUSTED,
-    BoardErrorCode.MEDIA_LIMIT_REACHED,
-    BoardErrorCode.MEDIA_CONFLICT,
     BoardErrorCode.UNAVAILABLE,
-    AssetErrorCode.INVALID_IMAGE,
-    AssetErrorCode.TOO_LARGE,
-    AssetErrorCode.UNAVAILABLE,
 )
 
 
@@ -46,7 +60,14 @@ WRITE_ERRORS = error_responses(
     "/boards/{board_id}/media/{slot}",
     response_model=BoardMediaUpdateResponse,
     responses={
-        **WRITE_ERRORS,
+        **error_responses(
+            *WRITE_CODES,
+            BoardErrorCode.MEDIA_LIMIT_REACHED,
+            BoardErrorCode.MEDIA_CONFLICT,
+            AssetErrorCode.INVALID_IMAGE,
+            AssetErrorCode.TOO_LARGE,
+            AssetErrorCode.UNAVAILABLE,
+        ),
         status.HTTP_400_BAD_REQUEST: {
             "model": BoardMediaMultipartError,
             "description": "multipart 파일/필드 개수 또는 텍스트 part 한도 초과.",
@@ -58,7 +79,7 @@ async def upload_board_media(
     board_id: UUID,
     slot: BoardMediaSlot,
     response: Response,
-    expected_revision: Annotated[MultipartInt32, Form()],
+    expected_revision: Annotated[MultipartRevision, Form()],
     reason: Annotated[AuditReason, Form()],
     file: UploadFile = File(...),
     *,
@@ -72,10 +93,9 @@ async def upload_board_media(
                     user.id,
                     board_id,
                     slot,
-                    BoardMediaChangeForm(
-                        expected_revision=expected_revision, reason=reason
-                    ).to_domain(),
-                    chunks,
+                    expected_revision=expected_revision,
+                    reason=reason,
+                    chunks=chunks,
                 )
             )
         ).value
@@ -87,7 +107,7 @@ async def upload_board_media(
 @router.delete(
     "/boards/{board_id}/media/{slot}",
     response_model=BoardMediaUpdateResponse,
-    responses=WRITE_ERRORS,
+    responses=error_responses(*WRITE_CODES),
 )
 @inject
 async def remove_board_media(
@@ -101,7 +121,15 @@ async def remove_board_media(
 ) -> BoardMediaUpdateResponse:
     response.headers["Cache-Control"] = "private, no-store"
     return (
-        await operation.execute(RemoveBoardMediaInput(user.id, board_id, slot, form.to_domain()))
+        await operation.execute(
+            RemoveBoardMediaInput(
+                user.id,
+                board_id,
+                slot,
+                expected_revision=form.expected_revision,
+                reason=form.reason,
+            )
+        )
     ).value
 
 

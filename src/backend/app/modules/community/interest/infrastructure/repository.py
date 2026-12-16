@@ -2,16 +2,17 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from app.common.community_errors import AuthErrorCode, AuthException
-from app.common.domain.community.interest import (
-    InterestAdminResponse,
-    InterestCatalogResponse,
-    InterestCreateForm,
-    InterestResponse,
-    InterestUpdateForm,
-)
+from app.common.community_errors import AuthErrorCode
 from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.exceptions import AuthException
 from app.modules.community.common.infrastructure.schema import Interest, InterestAlias
+from app.modules.community.interest.interface import (
+    InterestAdminResult,
+    InterestCatalogResult,
+    InterestCreateCommand,
+    InterestResult,
+    InterestUpdateCommand,
+)
 
 from ..repository import InterestRepository
 
@@ -20,7 +21,7 @@ class SqlInterestRepository(InterestRepository):
     def __init__(self, db: OpenSession):
         self._open = db
 
-    async def list_active(self) -> InterestCatalogResponse:
+    async def list_active(self) -> InterestCatalogResult:
         async with self._open() as db:
             items = (
                 await db.scalars(
@@ -30,9 +31,9 @@ class SqlInterestRepository(InterestRepository):
                     .order_by(Interest.sort_order, Interest.id)
                 )
             ).all()
-            return InterestCatalogResponse(
+            return InterestCatalogResult(
                 items=[
-                    InterestResponse(
+                    InterestResult(
                         id=item.slug,
                         name_ko=item.name_ko,
                         name_en=item.name_en,
@@ -42,7 +43,7 @@ class SqlInterestRepository(InterestRepository):
                 ]
             )
 
-    async def create(self, form: InterestCreateForm) -> InterestAdminResponse:
+    async def create(self, form: InterestCreateCommand) -> InterestAdminResult:
         try:
             async with self._open() as db:
                 item = Interest(
@@ -56,7 +57,7 @@ class SqlInterestRepository(InterestRepository):
                 item.aliases = [InterestAlias(alias=term) for term in terms]
                 db.add(item)
                 await db.commit()
-                return InterestAdminResponse(
+                return InterestAdminResult(
                     id=item.slug,
                     name_ko=item.name_ko,
                     name_en=item.name_en,
@@ -67,7 +68,7 @@ class SqlInterestRepository(InterestRepository):
         except IntegrityError as error:
             raise AuthException(code=AuthErrorCode.INTEREST_ALREADY_EXISTS) from error
 
-    async def update(self, slug: str, form: InterestUpdateForm) -> InterestAdminResponse | None:
+    async def update(self, slug: str, form: InterestUpdateCommand) -> InterestAdminResult | None:
         try:
             async with self._open() as db:
                 item = await db.scalar(
@@ -84,7 +85,7 @@ class SqlInterestRepository(InterestRepository):
                 terms = form.search_terms(list(existing))
                 item.aliases = [existing.get(term) or InterestAlias(alias=term) for term in terms]
                 await db.commit()
-                return InterestAdminResponse(
+                return InterestAdminResult(
                     id=item.slug,
                     name_ko=item.name_ko,
                     name_en=item.name_en,
@@ -95,7 +96,7 @@ class SqlInterestRepository(InterestRepository):
         except IntegrityError as error:
             raise AuthException(code=AuthErrorCode.INTEREST_ALREADY_EXISTS) from error
 
-    async def list_admin(self) -> list[InterestAdminResponse]:
+    async def list_admin(self) -> list[InterestAdminResult]:
         async with self._open() as db:
             items = (
                 await db.scalars(
@@ -105,7 +106,7 @@ class SqlInterestRepository(InterestRepository):
                 )
             ).all()
             return [
-                InterestAdminResponse(
+                InterestAdminResult(
                     id=item.slug,
                     name_ko=item.name_ko,
                     name_en=item.name_en,

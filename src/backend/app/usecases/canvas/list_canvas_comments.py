@@ -1,16 +1,22 @@
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
-from app.common.domain.community.canvas_comment import CommentPage, CommentQuery
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas_comment.interface import CanvasCommentModule
+from app.modules.community.canvas_comment.interface import (
+    CanvasCommentModule,
+    CommentPage,
+    CommentQuery,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
     user_id: int | None
     canvas_id: UUID
-    query: CommentQuery
+    status: Literal["visible", "all"] = "visible"
+    limit: int = 20
+    cursor: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,4 +29,5 @@ class ListCanvasComments(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.list(data.user_id, data.canvas_id, data.query))
+        query = CommentQuery(status=data.status, limit=data.limit, cursor=data.cursor)
+        return Output(await self._module.list(data.user_id, data.canvas_id, query))

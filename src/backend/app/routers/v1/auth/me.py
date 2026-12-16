@@ -238,6 +238,7 @@ async def change_password(
     },
     responses=error_responses(
         *UPLOAD_PHOTO_ERRORS,
+        include_validation=False,  # Raw request.stream() bypasses FastAPI body validation.
     ),
 )
 @inject

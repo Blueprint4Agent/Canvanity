@@ -1,12 +1,12 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.canvas import (
-    CanvasDocumentResponse,
-    CanvasPublicationDocumentResponse,
-)
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas.interface import CanvasModule
+from app.modules.community.canvas.interface import (
+    CanvasDocumentResult,
+    CanvasModule,
+    CanvasPublicationDocumentResult,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,7 +18,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: CanvasDocumentResponse | CanvasPublicationDocumentResponse
+    value: CanvasDocumentResult | CanvasPublicationDocumentResult
 
 
 class GetCanvasDocument(BaseUseCase[Input, Output]):

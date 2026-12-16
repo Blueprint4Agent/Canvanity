@@ -5,15 +5,16 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from app.common.community_errors import BoardErrorCode, BoardException
-from app.common.domain.community.board import (
-    BoardGradeResponse,
-    BoardGradesResponse,
-)
+from app.common.community_errors import BoardErrorCode
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board_grade.interface import BoardGradeModule
-from app.routers.common.board import BoardGradePatchForm
+from app.modules.community.board_grade.interface import (
+    BoardGradeModule,
+    BoardGradeResult,
+    BoardGradesResult,
+)
+from app.modules.community.common.exceptions import BoardException
+from app.routers.v1.board.grades import BoardGradePatchForm
 from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
@@ -51,9 +52,9 @@ def test_grade_router_contract(grade_api, method, suffix, body, operation, expec
         GRADE_DATA if operation in {"create", "change"} else [GRADE_DATA]
     )
     getattr(module, operation).return_value = (
-        TypeAdapter(BoardGradeResponse).validate_python(data)
+        TypeAdapter(BoardGradeResult).validate_python(data)
         if operation in {"create", "change"}
-        else TypeAdapter(BoardGradesResponse).validate_python(data)
+        else TypeAdapter(BoardGradesResult).validate_python(data)
     )
     payload = {"expected_revision": 3, "reason": "등급 설정", **body} if body else None
     response = client.request(method, PATH + suffix, json=payload)

@@ -209,6 +209,7 @@ class BackendSelectionTests(unittest.TestCase):
         self.assertFalse(scope["browser"])
         self.assertEqual(scope["backend_impact"]["domains"], ["probe"])
         commands = v.targets(scope, True, "all")
+        self.assertTrue(any("contract-check" in command for command in commands))
         self.assertIn(["make", "-C", "src/frontend", "api-check"], commands)
         self.assertNotIn("test-production", str(commands))
         self.assertTrue(

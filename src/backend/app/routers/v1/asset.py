@@ -1,17 +1,34 @@
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, Response, UploadFile, status
+from pydantic import BaseModel, ConfigDict
 
 from app.common.community_errors import AssetErrorCode, CanvasErrorCode
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.dependencies.uploads import upload_chunks
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.asset import AssetResponse
 from app.usecases.asset.delete_asset import DeleteAsset, Input as DeleteAssetInput
 from app.usecases.asset.read_asset import Input as ReadAssetInput, ReadAsset
 from app.usecases.asset.upload_asset import Input as UploadAssetInput, UploadAsset
+
+
+class AssetResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    canvas_id: UUID
+    content_type: Literal["image/webp"]
+    byte_size: int
+    width: int
+    height: int
+    frame_count: int
+    state: Literal["ready"]
+    expires_at: datetime | None
+    created_at: datetime
+    url: str
+
 
 router = APIRouter()
 COMMON = (

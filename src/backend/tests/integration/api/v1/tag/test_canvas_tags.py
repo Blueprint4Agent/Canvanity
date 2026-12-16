@@ -12,11 +12,11 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
-from app.common.community_errors import AuthErrorCode, AuthException, TagErrorCode, TagException
-from app.common.domain.community.tag import TagCreateForm, TagSearchQuery
+from app.common.community_errors import AuthErrorCode, TagErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.database.provider import get_db
+from app.modules.community.common.exceptions import AuthException, TagException
 from app.modules.community.common.infrastructure.schema import (
     Canvas,
     CanvasDocument,
@@ -24,6 +24,7 @@ from app.modules.community.common.infrastructure.schema import (
     Tag,
 )
 from app.modules.community.tag.infrastructure.repository import SqlTagRepository as TagRepository
+from app.modules.community.tag.interface import TagCreateCommand, TagSearchQuery
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import images as images, upload
@@ -97,7 +98,7 @@ def test_sqlite_concurrent_get_or_create_preserves_first_display_name(integratio
         repository = TagRepository(get_db)
         results = await asyncio.gather(
             *[
-                repository.get_or_create(user_id, TagCreateForm(name=name))
+                repository.get_or_create(user_id, TagCreateCommand(name=name))
                 for name in ["Straße", "STRASSE", " strasse ", "straße"]
             ]
         )
@@ -245,18 +246,18 @@ def test_tag_repository_rechecks_active_account_and_translates_unknown_database_
             (await db.get(User, user_id)).is_active = False
             await db.commit()
         with pytest.raises(AuthException) as inactive:
-            await repository.get_or_create(user_id, TagCreateForm(name="거부"))
-        assert inactive.value.code == AuthErrorCode.USER_NOT_FOUND.code
+            await repository.get_or_create(user_id, TagCreateCommand(name="거부"))
+        assert inactive.value.code == AuthErrorCode.USER_NOT_FOUND
         with patch.object(AsyncSession, "scalars", side_effect=SQLAlchemyError("search failed")):
             with pytest.raises(TagException) as unavailable:
                 await repository.search(TagSearchQuery())
-        assert unavailable.value.code == TagErrorCode.UNAVAILABLE.code
+        assert unavailable.value.code == TagErrorCode.UNAVAILABLE
         async with get_db() as db:
             (await db.get(User, user_id)).is_active = True
             await db.commit()
         with patch.object(AsyncSession, "commit", side_effect=SQLAlchemyError("create failed")):
             with pytest.raises(TagException):
-                await repository.get_or_create(user_id, TagCreateForm(name="rollback"))
+                await repository.get_or_create(user_id, TagCreateCommand(name="rollback"))
         assert (await repository.search(TagSearchQuery())).items == []
 
     integration_client.portal.call(check)

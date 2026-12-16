@@ -11,12 +11,13 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas_comment import CommentCreateForm, CommentPatchForm
+from app.common.community_errors import CanvasErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.modules.community.canvas_comment.infrastructure.repository import CommentRepository
+from app.modules.community.canvas_comment.interface import CommentCreateCommand, CommentPatchCommand
 from app.modules.community.canvas_comment.module import CanvasCommentModuleImpl
+from app.modules.community.common.exceptions import CanvasException
 from app.modules.community.common.infrastructure.schema import Canvas, CanvasComment
 from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
@@ -69,14 +70,14 @@ def test_postgres_comments_migration_cas_orphan_and_canvas_cascade():
             await migrate("0032_canvas_comments")
             assert await r.canvas.get(None, cid) == before
             service = CanvasCommentModuleImpl(r.canvas.access, CommentRepository(test_db))
-            row = await service.create(r.writer.id, cid, CommentCreateForm(body="원본"))
+            row = await service.create(r.writer.id, cid, CommentCreateCommand(body="원본"))
             results = await asyncio.gather(
                 *[
                     service.change(
                         r.writer.id,
                         cid,
                         row.id,
-                        CommentPatchForm(expected_revision=0, body=f"수정{i}"),
+                        CommentPatchCommand(expected_revision=0, body=f"수정{i}"),
                     )
                     for i in range(2)
                 ],
@@ -86,7 +87,7 @@ def test_postgres_comments_migration_cas_orphan_and_canvas_cascade():
             loser = next(x for x in results if isinstance(x, Exception))
             assert (
                 isinstance(loser, CanvasException)
-                and loser.code == CanvasErrorCode.COMMENT_CONFLICT.code
+                and loser.code == CanvasErrorCode.COMMENT_CONFLICT
             )
             with pytest.raises(RuntimeError, match="refusing destructive downgrade"):
                 await migrate("0031_canvas_likes", True)
@@ -95,7 +96,7 @@ def test_postgres_comments_migration_cas_orphan_and_canvas_cascade():
                 r.owner.id,
                 cid,
                 row.id,
-                CommentPatchForm(
+                CommentPatchCommand(
                     expected_revision=latest.revision, status="hidden", reason="운영 검토"
                 ),
             )
@@ -105,7 +106,7 @@ def test_postgres_comments_migration_cas_orphan_and_canvas_cascade():
                 assert (await db.get(CanvasComment, row.id)).author_id is None
             with pytest.raises(CanvasException) as hidden:
                 await service.get(None, cid, row.id)
-            assert hidden.value.code == CanvasErrorCode.NOT_FOUND.code
+            assert hidden.value.code == CanvasErrorCode.NOT_FOUND
             assert (await service.get(r.owner.id, cid, row.id)).status == "hidden"
             async with test_db() as db:
                 await db.execute(delete(Canvas).where(Canvas.id == cid))

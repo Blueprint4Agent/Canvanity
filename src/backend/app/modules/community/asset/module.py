@@ -5,18 +5,14 @@ import hashlib
 from collections.abc import AsyncIterable
 from uuid import UUID, uuid4
 
-from app.common.community_errors import (
-    AssetErrorCode,
-    AssetException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.asset import AssetResponse
-from app.common.domain.community.canvas import as_utc
+from app.common.community_errors import AssetErrorCode, CanvasErrorCode
+from app.common.domain.community.canvas_fields import as_utc
 from app.common.logging import report_error
+from app.modules.community.asset.interface import AssetResult
 from app.modules.community.common.domain.canvas_access import CanvasAccessPolicy
 from app.modules.community.common.domain.entity import Asset
 from app.modules.community.common.domain.image import ImageEncoder, ImageStorage
+from app.modules.community.common.exceptions import AssetException, CanvasException
 from app.modules.community.common.repository.asset import AssetRepository
 
 from .interface import AssetModule
@@ -36,8 +32,8 @@ class AssetModuleImpl(AssetModule):
         self.encoder = encoder
 
     @staticmethod
-    def summary(asset: Asset) -> AssetResponse:
-        return AssetResponse(
+    def summary(asset: Asset) -> AssetResult:
+        return AssetResult(
             id=asset.id,
             canvas_id=asset.canvas_id,
             content_type=asset.content_type,
@@ -60,7 +56,7 @@ class AssetModuleImpl(AssetModule):
 
     async def upload(
         self, user_id: int, canvas_id: UUID, chunks: AsyncIterable[bytes]
-    ) -> AssetResponse:
+    ) -> AssetResult:
         async with self.repository.transaction(write=False) as tx:
             board, member, canvas = await self.access.context(tx.context, user_id, canvas_id)
             await self.access.require_write(tx.context, board, member, canvas.shelf_id)

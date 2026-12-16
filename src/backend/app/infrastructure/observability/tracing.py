@@ -5,10 +5,11 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.types import Scope
 
 from app.config.runtime import application_config, telemetry_config
 
@@ -16,6 +17,20 @@ TRACING_EXCLUDED_URLS = "/metrics,/health/live,/health/ready"
 _TRACER_PROVIDER: TracerProvider | None = None
 _REDIS_INSTRUMENTED = False
 _INSTRUMENTED_SQLALCHEMY_ENGINE_IDS: set[int] = set()
+
+
+def _remove_request_query(span: trace.Span, scope: Scope) -> None:
+    """Strip both legacy and stable HTTP query attributes without changing the ASGI request."""
+    if not scope.get("query_string") or not isinstance(span, ReadableSpan):
+        return
+
+    attributes = span.attributes or {}
+    for key in ("http.url", "http.target", "url.full"):
+        value = attributes.get(key)
+        if isinstance(value, str) and "?" in value:
+            span.set_attribute(key, value.partition("?")[0])
+    if "url.query" in attributes:
+        span.set_attribute("url.query", "")
 
 
 def setup_tracing(app: FastAPI) -> None:
@@ -27,6 +42,7 @@ def setup_tracing(app: FastAPI) -> None:
     FastAPIInstrumentor.instrument_app(
         app,
         tracer_provider=provider,
+        server_request_hook=_remove_request_query,
         excluded_urls=TRACING_EXCLUDED_URLS,
         exclude_spans=["receive", "send"],
     )

@@ -1,5 +1,6 @@
 """Bound upload bodies before JSON or multipart decoding and close open files."""
 
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -7,18 +8,23 @@ from fastapi import Request, Response, UploadFile
 from fastapi.routing import APIRoute
 from starlette.types import Message
 
-from app.common.community_errors import (
-    AssetErrorCode,
-    AssetException,
-    BoardErrorCode,
-    BoardException,
-    CanvasErrorCode,
-    CanvasException,
-)
+from app.common.community_errors import AssetErrorCode, BoardErrorCode, CanvasErrorCode
 from app.common.domain.community.asset_limits import MAX_BOARD_MEDIA_REQUEST_BYTES
 from app.common.domain.community.board_layout_limits import MAX_BOARD_LAYOUT_REQUEST_BYTES
 from app.common.domain.community.canvas_limits import MAX_CANVAS_DOCUMENT_REQUEST_BYTES
 from app.common.exceptions import DomainError
+
+
+class _UploadTooLarge(DomainError):
+    def __init__(self, code: BoardErrorCode | CanvasErrorCode | AssetErrorCode):
+        self.code = code
+        super().__init__()
+
+
+def parse_multipart_integer(value: object) -> int:
+    if not isinstance(value, str) or re.fullmatch(r"[0-9]{1,10}", value) is None:
+        raise ValueError("Use an unsigned ASCII decimal integer.")
+    return int(value)
 
 
 @asynccontextmanager
@@ -61,7 +67,7 @@ class BoardLayoutRoute(APIRoute):
             bounded = await _bounded_request(
                 request,
                 MAX_BOARD_LAYOUT_REQUEST_BYTES,
-                BoardException(BoardErrorCode.LAYOUT_TOO_LARGE),
+                _UploadTooLarge(BoardErrorCode.LAYOUT_TOO_LARGE),
             )
             return await handler(bounded)
 
@@ -76,7 +82,7 @@ class CanvasDocumentRoute(APIRoute):
             bounded = await _bounded_request(
                 request,
                 MAX_CANVAS_DOCUMENT_REQUEST_BYTES,
-                CanvasException(CanvasErrorCode.DOCUMENT_TOO_LARGE),
+                _UploadTooLarge(CanvasErrorCode.DOCUMENT_TOO_LARGE),
             )
             return await handler(bounded)
 
@@ -91,7 +97,7 @@ class BoardMediaRoute(APIRoute):
             if request.method != "PUT":
                 return await handler(request)
             bounded = await _bounded_request(
-                request, MAX_BOARD_MEDIA_REQUEST_BYTES, AssetException(AssetErrorCode.TOO_LARGE)
+                request, MAX_BOARD_MEDIA_REQUEST_BYTES, _UploadTooLarge(AssetErrorCode.TOO_LARGE)
             )
             async with bounded.form(max_files=1, max_fields=2, max_part_size=2048):
                 return await handler(bounded)

@@ -6,9 +6,7 @@ from app.common.community_errors import BoardErrorCode
 from app.http.dependencies.authentication import SessionUser
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.board import (
-    MembershipSummary,
-)
+from app.routers.common.responses import MembershipSummary
 from app.usecases.board.join_board import Input as JoinBoardInput, JoinBoard
 from app.usecases.board.leave_board import Input as LeaveBoardInput, LeaveBoard
 

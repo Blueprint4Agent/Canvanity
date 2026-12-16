@@ -168,22 +168,20 @@ def test_disabled_delivery_erases_without_smtp(integration_client, monkeypatch):
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("isolated_account_codes")
 @pytest.mark.parametrize("fail_commit", [False, True])
 def test_deletion_notice_commits_with_user_removal_and_survives_broker_failure(
     integration_client, monkeypatch, fail_commit, caplog
 ):
     """Scenario: deletion and encrypted recipient commit together; broker outage cannot undo deletion."""
     from app.modules.user.common.infrastructure.schema import User
+    from tests.fixtures.account import request_delete_code
     from tests.integration.api.v1.billing.test_billing_integration import login
 
     # Given: a real account with a validated deletion proof, no outbound broker.
     headers = login(integration_client)
     user = integration_client.get("/api/v1/auth/me", headers=headers).json()
-    monkeypatch.setattr(mail_config, "EMAIL_ENABLED", True)
-    monkeypatch.setattr(
-        "app.modules.auth.verification.module.VerificationModuleImpl.consume_deletion_code",
-        AsyncMock(return_value=None),
-    )
+    code = request_delete_code(integration_client, headers, monkeypatch)
     monkeypatch.setattr(
         outbox_wakeup,
         "wake_lifecycle",
@@ -198,7 +196,7 @@ def test_deletion_notice_commits_with_user_removal_and_survives_broker_failure(
         "DELETE",
         "/api/v1/auth/me",
         headers={**headers, "Accept-Language": "ko-KR"},
-        json={"email": user["email"], "code": "123456"},
+        json={"email": user["email"], "code": code},
     )
     assert response.status_code == (500 if fail_commit else 204)
     assert caplog.text.count("OUTBOX_WAKE_FAILED") == (0 if fail_commit else 1)

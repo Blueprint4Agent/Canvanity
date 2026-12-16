@@ -23,8 +23,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.common.domain.community.asset import JOB_STATES
 from app.infrastructure.database.base import Base
+from app.modules.community.common.domain.asset import JOB_STATES
 
 DocumentJSON = JSON().with_variant(JSONB(), "postgresql")
 

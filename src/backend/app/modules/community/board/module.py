@@ -3,36 +3,46 @@
 import base64
 import hashlib
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.common.community_errors import AuthErrorCode, AuthException, BoardErrorCode, BoardException
-from app.common.domain.community.board import (
-    BoardCreateForm,
-    BoardDeleteForm,
-    BoardOwnershipTransferForm,
-    BoardOwnershipTransferResponse,
-    BoardPageResponse,
-    BoardSettingsPatchForm,
-    BoardSummary,
-    BoardUpdateResponse,
-    MembershipSummary,
-    ShelfSummary,
+from app.common.community_errors import AuthErrorCode, BoardErrorCode
+from app.common.domain.community.board_fields import (
+    MAX_DESCRIPTION_LENGTH,
+    normalize_text,
+    validate_join_policy,
 )
-from app.common.domain.community.board_home import (
+from app.common.domain.community.board_layout_document import BoardLayoutDocument
+from app.modules.community.board.interface import (
     BoardCoverData,
-    BoardHomeResponse,
+    BoardDeleteCommand,
+    BoardHomeResult,
     BoardIntroData,
+    BoardOwnershipTransferCommand,
+    BoardOwnershipTransferResult,
+    BoardPageResult,
+    BoardSummary,
+    BoardUpdateResult,
     CanvasCollectionData,
     ShelfNavigationData,
 )
-from app.common.domain.community.board_layout_document import BoardLayoutDocument
-from app.common.domain.community.board_media import BoardMediaSummary
-from app.common.domain.community.board_policy import GradeSummary
 from app.modules.community.common.domain.board_permission import BoardPermissionPolicy
 from app.modules.community.common.domain.entity import Board
+from app.modules.community.common.exceptions import AuthException, BoardException
+from app.modules.community.common.interface import (
+    BoardCreateCommand,
+    BoardMediaSummary,
+    BoardSettingsPatchCommand,
+    GradeSummary,
+    MembershipSummary,
+    ShelfSummary,
+)
 from app.modules.community.common.repository.board import BoardRepository
 
+from .domain.interest_selection import InterestSelection
+from .domain.name import BoardName
+from .domain.slug import BoardSlug
 from .interface import BoardModule
 
 
@@ -45,7 +55,19 @@ class BoardModuleImpl(BoardModule):
         self.permissions = permissions
         self.repository = repository
 
-    async def create(self, user_id: int, form: BoardCreateForm) -> BoardSummary:
+    async def create(self, user_id: int, form: BoardCreateCommand) -> BoardSummary:
+        try:
+            validate_join_policy(form.visibility, form.join_policy)
+            description = normalize_text(form.description, MAX_DESCRIPTION_LENGTH)
+        except ValueError as error:
+            raise BoardException(BoardErrorCode.INVALID_SETTINGS) from error
+        form = replace(
+            form,
+            description=description,
+            name=BoardName(form.name).value,
+            slug=BoardSlug(form.slug).value,
+            interest_ids=list(InterestSelection(form.interest_ids).value),
+        )
         async with self.repository.transaction(create_slug=form.slug) as tx:
             if not await tx.lock_creator(user_id):
                 raise AuthException(code=AuthErrorCode.USER_NOT_FOUND)
@@ -62,8 +84,15 @@ class BoardModuleImpl(BoardModule):
         return result
 
     async def update(
-        self, user_id: int, board_id: UUID, form: BoardSettingsPatchForm
-    ) -> BoardUpdateResponse:
+        self, user_id: int, board_id: UUID, form: BoardSettingsPatchCommand
+    ) -> BoardUpdateResult:
+        form = replace(
+            form,
+            name=BoardName(form.name).value if form.name is not None else None,
+            interest_ids=list(InterestSelection(form.interest_ids).value)
+            if form.interest_ids is not None
+            else None,
+        )
         async with self.repository.transaction() as tx:
             board = await tx.locked_board(board_id)
             if board is None:
@@ -72,11 +101,17 @@ class BoardModuleImpl(BoardModule):
             self.permissions.check_settings_change(board, actor, form)
             if board.revision != form.expected_revision:
                 raise BoardException(BoardErrorCode.CONFLICT, {"current_revision": board.revision})
-            visibility = form.visibility or board.visibility
-            join_policy = form.join_policy or board.join_policy
-            if visibility == "private" and (
-                join_policy != "invite"
-                or (board.visibility == "public" and form.join_policy != "invite")
+            visibility = form.visibility if form.visibility is not None else board.visibility
+            join_policy = form.join_policy if form.join_policy is not None else board.join_policy
+            try:
+                validate_join_policy(visibility, join_policy)
+            except ValueError as error:
+                raise BoardException(BoardErrorCode.INVALID_SETTINGS) from error
+            # Switching to private requires a deliberate invitation policy in this update.
+            if (
+                board.visibility == "public"
+                and visibility == "private"
+                and form.join_policy is None
             ):
                 raise BoardException(BoardErrorCode.INVALID_SETTINGS)
             interests = None
@@ -86,7 +121,7 @@ class BoardModuleImpl(BoardModule):
                     raise BoardException(BoardErrorCode.INVALID_INTEREST)
                 interests = [by_slug[slug] for slug in form.interest_ids]
             slugs = await tx.update_settings(board, user_id, form, interests)
-            result = BoardUpdateResponse(
+            result = BoardUpdateResult(
                 board=self._summary(board, slugs, (await tx.media_batch([board.id]))[board.id]),
                 rules=board.rules,
                 board_revision=board.revision,
@@ -128,7 +163,7 @@ class BoardModuleImpl(BoardModule):
         q: str,
         interest_id: str | None,
         mine: bool,
-    ) -> BoardPageResponse:
+    ) -> BoardPageResult:
         if mine and user_id is None:
             raise AuthException(code=AuthErrorCode.INVALID_TOKEN)
         fingerprint = hashlib.sha256(
@@ -174,11 +209,11 @@ class BoardModuleImpl(BoardModule):
                 .decode()
                 .rstrip("=")
             )
-        return BoardPageResponse(items=items, next_cursor=next_cursor)
+        return BoardPageResult(items=items, next_cursor=next_cursor)
 
     async def home(
         self, user_id: int | None, *, board_id: UUID | None = None, slug: str | None = None
-    ) -> BoardHomeResponse:
+    ) -> BoardHomeResult:
         data = await self.repository.home_data(user_id, board_id=board_id, slug=slug)
         if data is None:
             raise BoardException(BoardErrorCode.NOT_FOUND)
@@ -244,7 +279,7 @@ class BoardModuleImpl(BoardModule):
             if member
             else None
         )
-        return BoardHomeResponse(
+        return BoardHomeResult(
             board=summary,
             rules=board.rules,
             membership=membership,
@@ -260,8 +295,8 @@ class BoardModuleImpl(BoardModule):
         )
 
     async def transfer_ownership(
-        self, user_id: int, board_id: UUID, form: BoardOwnershipTransferForm
-    ) -> BoardOwnershipTransferResponse:
+        self, user_id: int, board_id: UUID, form: BoardOwnershipTransferCommand
+    ) -> BoardOwnershipTransferResult:
         async with self.repository.transaction() as tx:
             board = await tx.locked_board(board_id)
             if board is None:
@@ -281,7 +316,7 @@ class BoardModuleImpl(BoardModule):
             if not await tx.lock_active_user(target.user_id):
                 raise BoardException(BoardErrorCode.INVALID_OWNERSHIP_TARGET)
             await tx.transfer_ownership(board, owner, target, form.reason)
-            result = BoardOwnershipTransferResponse(
+            result = BoardOwnershipTransferResult(
                 board_id=board_id,
                 previous_owner_id=user_id,
                 owner_id=target.user_id,
@@ -289,7 +324,7 @@ class BoardModuleImpl(BoardModule):
             )
         return result
 
-    async def delete_board(self, user_id: int, board_id: UUID, form: BoardDeleteForm) -> None:
+    async def delete_board(self, user_id: int, board_id: UUID, form: BoardDeleteCommand) -> None:
         async with self.repository.transaction(deleting=True) as tx:
             board = await tx.locked_board(board_id)
             if board is None:

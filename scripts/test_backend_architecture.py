@@ -38,12 +38,18 @@ class GenericSchemaBoundaryTests(unittest.TestCase):
         self.assertTrue(allowed(route, "app.usecases.canvas.create_canvas.Input"))
         self.assertFalse(allowed(route, "app.usecases.canvas.CreateCanvas"))
         self.assertFalse(allowed(route, "app.usecases.community_cleanup.prune_canvas_views.PruneCanvasViews"))
-        self.assertTrue(allowed(route, "app.routers.common.canvas.CanvasCreateForm"))
+        self.assertTrue(allowed(route, "app.routers.common.requests.RequestModel"))
+        self.assertFalse(allowed(route, "app.routers.common.canvas.CanvasCreateForm"))
         self.assertTrue(allowed(route, "app.common.community_errors.CanvasErrorCode"))
         self.assertFalse(allowed(route, "app.common.community_errors.CanvasException"))
         self.assertFalse(allowed(route, "app.common.domain.community.canvas.CanvasCreateForm"))
-        self.assertFalse(allowed("app.usecases.canvas.create_canvas", "app.routers.common.canvas.CanvasCreateForm"))
-        self.assertTrue(allowed("app.usecases.canvas.create_canvas", "app.common.domain.community.canvas.Canvas"))
+        self.assertTrue(allowed(route, "app.common.domain.community.canvas_document.CanvasContent"))
+        self.assertTrue(allowed("app.routers.v1.board.boards", "app.common.domain.community.board_fields.normalize_slug"))
+        self.assertTrue(allowed("app.routers.v1.board.boards", "app.routers.common.requests.patch_schema"))
+        self.assertFalse(allowed(route, "app.routers.common.requests.patch_schema"))
+        self.assertFalse(allowed("app.routers.v1.auth.me", "app.common.domain.community.canvas.CanvasCreateForm"))
+        self.assertFalse(allowed("app.usecases.canvas.create_canvas", "app.routers.common.requests.RequestModel"))
+        self.assertFalse(allowed("app.usecases.canvas.create_canvas", "app.common.domain.community.canvas.Canvas"))
         self.assertFalse(allowed("app.usecases.sign_in.login", "app.common.domain.community.canvas.Canvas"))
         self.assertFalse(allowed("app.routers.v1.auth.me", "app.routers.common.canvas.CanvasCreateForm"))
         self.assertTrue(allowed(route, "app.http.dependencies.authentication.OptionalTokenUser"))
@@ -72,7 +78,8 @@ class GenericSchemaBoundaryTests(unittest.TestCase):
             for target in (
                 "sqlalchemy.select", "app.infrastructure.database.interface.CurrentSession",
                 common + ".infrastructure.schema.Canvas", adapter + ".CanvasRepository",
-                "app.routers.common.canvas.CanvasCreateForm",
+                "app.routers.common.requests.RequestModel", "app.routers.common.responses.CanvasResponse",
+                "app.routers.v1.canvas.drafts.CanvasCreateForm", "fastapi.Request", "starlette.responses.JSONResponse",
             ):
                 self.assertFalse(allowed(source, target), (source, target))
         client = "app.infrastructure.object_storage.base.ObjectStorage"
@@ -82,15 +89,151 @@ class GenericSchemaBoundaryTests(unittest.TestCase):
 
     def test_only_persisted_community_documents_need_schema_validation(self):
         allowed = checker.modular_import_allowed
-        for name in ("board_audit", "board_layout_document", "canvas_document"):
-            document = "app.common.domain.community." + name
+        for document in ("app.modules.community.common.domain.board_audit",
+                         "app.common.domain.community.board_layout_document",
+                         "app.common.domain.community.canvas_document"):
             self.assertTrue(allowed(document, "pydantic.BaseModel"))
             self.assertFalse(allowed(document, "sqlalchemy.select"))
-            self.assertFalse(allowed(document, "app.routers.common.canvas.CanvasCreateForm"))
+            self.assertFalse(allowed(document, "app.routers.v1.canvas.drafts.CanvasCreateForm"))
         for owner in ("app.modules.community.canvas.module", "app.modules.community.canvas.interface",
                       "app.modules.community.common.domain.canvas_access", "app.common.domain.community.canvas"):
             self.assertFalse(allowed(owner, "pydantic.BaseModel"), owner)
-        self.assertTrue(allowed("app.routers.common.canvas", "app.common.domain.community.canvas"))
+        self.assertTrue(allowed("app.routers.common.requests", "app.common.domain.community.canvas_fields"))
+
+    def test_community_business_contracts_and_exceptions_have_one_owner(self):
+        allowed = checker.modular_import_allowed
+        common = "app.modules.community.common"
+        leaf = "app.modules.community.canvas"
+        operation = "app.usecases.canvas.create_canvas"
+        command = leaf + ".interface.CreateCommand"
+        shared = common + ".interface.Metadata"
+        failure = common + ".exceptions.CanvasException"
+        for layer in ("module", "repository", "domain.cursor", "infrastructure.repository"):
+            self.assertTrue(allowed(leaf + "." + layer, command))
+            self.assertTrue(allowed(leaf + "." + layer, shared))
+            self.assertTrue(allowed(leaf + "." + layer, failure))
+            self.assertFalse(allowed(common + "." + layer, command))
+            self.assertFalse(allowed("app.modules.community.canvas_feed." + layer, command))
+        self.assertTrue(allowed(operation, command))
+        self.assertTrue(allowed(operation, shared))
+        self.assertFalse(allowed(operation, failure))
+        self.assertFalse(allowed(operation, leaf + ".module.CanvasImpl"))
+        self.assertFalse(allowed(operation, leaf + ".interface._Private"))
+        self.assertFalse(allowed("app.usecases.board.create_board", command))
+        self.assertFalse(allowed("app.routers.v1.canvas.drafts", command))
+        self.assertTrue(allowed(common + ".interface", common + ".domain.values.Revision"))
+        self.assertTrue(allowed(leaf + ".interface", common + ".domain.values.AuditedChange"))
+        self.assertTrue(allowed("app.modules.community.board_membership.interface",
+                                common + ".domain.board_audit.BoardAuditState"))
+        self.assertFalse(allowed(leaf + ".interface", common + ".domain.board_audit.BoardAuditState"))
+        self.assertTrue(allowed(common + ".interface", common + ".domain.board_audit.BoardAuditState"))
+        self.assertTrue(allowed(common + ".interface", failure))
+        self.assertFalse(allowed(common + ".interface", common + ".domain.values.internal"))
+        self.assertFalse(allowed(common + ".interface", common + ".repository.canvas.Repository"))
+        uploads = "app.http.dependencies.uploads"
+        self.assertTrue(allowed(uploads, "app.common.exceptions.DomainError"))
+        self.assertTrue(allowed(uploads, "app.common.community_errors.CanvasErrorCode"))
+        self.assertFalse(allowed(uploads, "app.common.community_errors.CanvasException"))
+        self.assertFalse(allowed(uploads, failure))
+        self.assertFalse(allowed("app.common.community_errors", "app.common.exceptions.DomainError"))
+
+    def test_shared_community_errors_only_contain_str_enum_codes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "src/backend/app"
+            errors = app / "common/community_errors.py"
+            errors.parent.mkdir(parents=True)
+            with patch.object(checker, "ROOT", root), patch.object(checker, "APP", app):
+                for base, status in (("StrEnum", 0), ("Exception", 1)):
+                    errors.write_text(f"from enum import StrEnum\nclass CanvasErrorCode({base}): pass\n")
+                    with self.subTest(base=base), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as output:
+                        self.assertEqual(checker.main(), status, output.getvalue())
+
+    def test_community_interface_exports_are_checked_against_actual_declarations(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "src/backend/app"
+            leaf = app / "modules/community/canvas"
+            leaf.mkdir(parents=True)
+            (leaf / "interface.py").write_text(
+                "from dataclasses import dataclass as record\n"
+                "from enum import StrEnum\nfrom typing import Protocol as Port\n"
+                "@record(frozen=True)\nclass Command: pass\n"
+                "class State(StrEnum): pass\nclass CanvasModule(Port): pass\n"
+                "class ConcreteModule: pass\nAlias = ConcreteModule\n"
+            )
+            flow = app / "usecases/canvas/create_canvas.py"
+            flow.parent.mkdir(parents=True)
+            with patch.object(checker, "ROOT", root), patch.object(checker, "APP", app):
+                for symbol, status in (("Command, State, CanvasModule", 0), ("ConcreteModule", 1), ("Alias", 1)):
+                    flow.write_text(f"from app.modules.community.canvas.interface import {symbol}\n")
+                    with self.subTest(symbol=symbol), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+                        self.assertEqual(checker.main(), status, errors.getvalue())
+                flow.unlink()
+                (leaf / "repository.py").write_text("from .interface import CanvasModule as Port\n")
+                with redirect_stderr(StringIO()) as errors:
+                    self.assertEqual(checker.main(), 1)
+                    self.assertIn("module Protocol", errors.getvalue())
+
+    def test_community_transport_stops_at_router(self):
+        adapter = "app.modules.community.common.infrastructure.canvas_repository"
+        for target in ("app.routers.common.requests.RequestModel", "app.routers.common.responses.CanvasResponse",
+                       "app.http.responses.cookies.clear_refresh_cookies", "starlette.requests.Request",
+                       "fastapi.responses.JSONResponse", "pydantic.BaseModel"):
+            self.assertFalse(checker.modular_import_allowed(adapter, target), target)
+        self.assertTrue(checker.modular_import_allowed(adapter, "pydantic.ValidationError"))
+
+    def test_community_request_inheritance_validation_and_conversion(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "src/backend/app"
+            for package in ("routers/common", "routers/v1/canvas", "usecases/canvas"):
+                (app / package).mkdir(parents=True)
+            (app / "routers/common/requests.py").write_text(
+                "from pydantic import BaseModel\nclass RequestModel(BaseModel): pass\n"
+            )
+            (app / "usecases/canvas/create_canvas.py").write_text(
+                "from app.common.usecase import BaseInput\nclass Input(BaseInput): pass\n"
+            )
+            route = app / "routers/v1/canvas/drafts.py"
+            cases = (
+                ("RequestModel", "form.to_domain()", ""),
+                ("BaseModel", "form.to_domain()", "must inherit RequestModel"),
+                ("RequestModel", "form", "convert HTTP objects"),
+                ("RequestModel", "value=form", "convert HTTP objects"),
+                ("RequestModel", "CanvasCreateForm()", "convert HTTP objects"),
+            )
+            for base, value, reason in cases:
+                route.write_text(
+                    "from typing import Annotated\nfrom fastapi import Query\n"
+                    "from pydantic import BaseModel, model_validator\n"
+                    "from app.routers.common.requests import RequestModel\n"
+                    "from app.usecases.canvas.create_canvas import Input as CreateInput\n"
+                    f"class Parent({base}): pass\n"
+                    "class CanvasCreateForm(Parent):\n"
+                    "    @model_validator(mode='after')\n"
+                    "    def check(self): raise ValueError('bad field')\n"
+                    "@router.post('/')\n"
+                    "async def create(form: Annotated[CanvasCreateForm, Query()]):\n"
+                    f"    return await operation.execute(CreateInput({value}))\n"
+                )
+                with (self.subTest(base=base, value=value), patch.object(checker, "ROOT", root),
+                      patch.object(checker, "APP", app), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors):
+                    self.assertEqual(checker.main(), int(bool(reason)), errors.getvalue())
+                    self.assertIn(reason, errors.getvalue())
+
+    def test_shared_field_aliases_do_not_hide_repository_types(self):
+        models = (
+            "from typing import Annotated\n"
+            "from pydantic import Field, AfterValidator, StringConstraints\n"
+            "Slug = Annotated[str, StringConstraints(min_length=2)]\n"
+            "BoardSlug = Annotated[Slug, AfterValidator(str.strip)]\n"
+            "InterestIds = Annotated[list[str], Field(max_length=3)]\n"
+            "class Repository: pass\n"
+            "Rows = Annotated[list[Repository], Field(max_length=3)]\n"
+        )
+        self.assertEqual(self.check_fixture(models, "BoardSlug, InterestIds"), 0)
+        self.assertEqual(self.check_fixture(models, "Rows"), 1)
 
     def test_community_module_requires_an_actual_protocol_even_for_an_aliased_repository(self):
         with TemporaryDirectory() as directory:

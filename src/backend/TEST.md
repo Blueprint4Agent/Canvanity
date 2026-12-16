@@ -16,6 +16,9 @@
 3. 이 문서
 
 ## 1) 테스트 전략 (De Facto, 프로젝트 적응형)
+- [커뮤니티 모듈 주입 검사](tests/unit/core/test_interface_resolution.py)는 기능별 인터페이스와 구현의 대응 및 실제 컨테이너의 정책 주입을 검사합니다. `common/interface.py`는 공용 데이터 계약입니다.
+- [보드 값 검증](tests/unit/modules/test_board_values.py)은 HTTP를 거치지 않아도 잘못된 값이 트랜잭션 전에 거절되는지 확인합니다. [오류 계약](tests/test_openapi_contract.py)과 [서버 스팬 속성](tests/test_tracing.py)은 응답 형식과 쿼리 노출 여부를 각각 검사합니다.
+
 
 권장 피라미드:
 1. Smoke: 앱 부팅 및 핵심 라우트 가용성

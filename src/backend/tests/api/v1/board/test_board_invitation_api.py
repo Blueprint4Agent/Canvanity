@@ -6,10 +6,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from app.common.domain.community.board import BoardMemberDetail, BoardMemberUpdateResponse
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board_membership.interface import BoardMembershipModule
+from app.modules.community.board_membership.interface import (
+    BoardMemberDetail,
+    BoardMembershipModule,
+    BoardMemberUpdateResult,
+)
 from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
@@ -38,7 +41,7 @@ def test_invitation_requires_bearer_authentication():
 
 def test_invitation_route_uses_member_detail_contract(invitation_api):
     client, module = invitation_api
-    module.invite.return_value = BoardMemberUpdateResponse(
+    module.invite.return_value = BoardMemberUpdateResult(
         member=BoardMemberDetail(
             user_id=2,
             name="초대 회원",
@@ -57,7 +60,7 @@ def test_invitation_route_uses_member_detail_contract(invitation_api):
     )
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
-    assert response.json() == TypeAdapter(BoardMemberUpdateResponse).dump_python(
+    assert response.json() == TypeAdapter(BoardMemberUpdateResult).dump_python(
         module.invite.return_value, mode="json"
     )
     module.invite.assert_awaited_once()

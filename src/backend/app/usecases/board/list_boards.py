@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 
-from app.common.domain.community.board import BoardPageResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board.interface import BoardModule
+from app.modules.community.board.interface import BoardModule, BoardPageResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,7 +16,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardPageResponse
+    value: BoardPageResult
 
 
 class ListBoards(BaseUseCase[Input, Output]):

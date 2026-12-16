@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.common.domain.community.tag import normalize_tag_name
-from app.routers.common.tag import TagCreateForm, TagSearchQuery
+from app.routers.v1.tag import TagCreateForm, TagSearchQuery
 
 
 @pytest.mark.parametrize(

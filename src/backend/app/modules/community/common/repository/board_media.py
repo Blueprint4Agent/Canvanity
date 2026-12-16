@@ -2,10 +2,10 @@ from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 from uuid import UUID
 
-from app.common.domain.community.board_media import BoardMediaUpdateResponse
 from app.common.domain.community.board_policy import BoardMediaSlot
 from app.modules.community.common.domain.canvas_access import BoardAccessReader
 from app.modules.community.common.domain.entity import Board, BoardMediaAsset
+from app.modules.community.common.interface import BoardMediaUpdateResult
 
 
 class BoardMediaTransaction(Protocol):
@@ -33,7 +33,7 @@ class BoardMediaTransaction(Protocol):
     ) -> BoardMediaAsset: ...
     async def select(
         self, board: Board, actor_id: int, slot: BoardMediaSlot, asset_id: UUID | None, reason: str
-    ) -> BoardMediaUpdateResponse: ...
+    ) -> BoardMediaUpdateResult: ...
 
 
 class BoardMediaRepository(Protocol):

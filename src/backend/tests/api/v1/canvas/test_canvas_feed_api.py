@@ -6,18 +6,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community_errors import (
-    AuthErrorCode,
-    AuthException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.canvas_feed import CanvasFeedQuery, CanvasFeedResponse
+from app.common.community_errors import AuthErrorCode, CanvasErrorCode
 from app.http.dependencies.authentication import get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
 from app.http.openapi import register_openapi_contracts
-from app.modules.community.canvas_feed.interface import CanvasFeedModule
+from app.modules.community.canvas_feed.interface import CanvasFeedModule, CanvasFeedResult
 from app.modules.community.canvas_feed.module import CanvasFeedModuleImpl
+from app.modules.community.common.exceptions import AuthException, CanvasException
+from app.modules.community.common.interface import CanvasFeedQuery
 from app.routers.v1.events import RealtimeStreamEvent
 from app.routers.v1.router import canvas_router as router
 
@@ -56,7 +52,7 @@ def feed_api(mock_module):
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
     module = mock_module(CanvasFeedModule)
-    module.list.return_value = CanvasFeedResponse(items=[ITEM])
+    module.list.return_value = CanvasFeedResult(items=[ITEM])
     return TestClient(app), module
 
 
@@ -144,7 +140,7 @@ def test_feed_propagates_declared_errors(feed_api, error, status):
     client, module = feed_api
     module.list.side_effect = error
     response = client.get(PATHS[0])
-    assert response.status_code == status and response.json()["detail"]["error"] == error.code.value
+    assert response.status_code == status and response.json()["detail"]["error"] == error.code
 
 
 def encode(value):

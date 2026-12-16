@@ -14,18 +14,20 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import BoardErrorCode, BoardException
-from app.common.domain.community.board import BoardCreateForm, BoardDeleteForm
-from app.common.domain.community.board_media import BoardMediaChangeForm, now
+from app.common.community_errors import BoardErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.infrastructure.object_storage.identity import StorageLocation
 from app.infrastructure.object_storage.local import LocalObjectStorage
+from app.modules.community.board.interface import BoardDeleteCommand
 from app.modules.community.board.module import BoardModuleImpl
+from app.modules.community.board_media.interface import BoardMediaChangeCommand
 from app.modules.community.board_media.module import BoardMediaModuleImpl
 from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
+from app.modules.community.common.domain.board_media import now
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.exceptions import BoardException
 from app.modules.community.common.infrastructure.asset_repository import (
     AssetRepository,
     AssetTransaction,
@@ -50,6 +52,7 @@ from app.modules.community.common.infrastructure.schema import (
     BoardMemberAudit,
     CanvasAssetRef,
 )
+from app.modules.community.common.interface import BoardCreateCommand
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.community_image import encoded_image
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
@@ -162,7 +165,7 @@ async def exercise(test_db, r, storage, location):
             user_id or r.owner.id,
             ident,
             slot,
-            BoardMediaChangeForm(
+            BoardMediaChangeCommand(
                 expected_revision=await revision() if expected is None else expected,
                 reason="실제 PG 검증",
             ),
@@ -230,7 +233,7 @@ async def exercise(test_db, r, storage, location):
             await asyncio.gather(*tasks, return_exceptions=True)
     assert sum(not isinstance(item, Exception) for item in result) == 1, result
     loser = next(item for item in result if isinstance(item, Exception))
-    assert isinstance(loser, BoardException) and loser.code == BoardErrorCode.CONFLICT.code
+    assert isinstance(loser, BoardException) and loser.code == BoardErrorCode.CONFLICT
     winner = next(item for item in result if not isinstance(item, Exception))
     assert len((await rows())[2]) == 1 and await revision() == expected + 1
     assert len(await service.read(None, ident, "cover", winner.media.id)) == winner.media.byte_size
@@ -279,7 +282,7 @@ async def exercise(test_db, r, storage, location):
                         await blocker.commit()
                         with pytest.raises(BoardException) as caught:
                             await asyncio.wait_for(task, 5)
-                        assert caught.value.code == BoardErrorCode.FORBIDDEN.code
+                        assert caught.value.code == BoardErrorCode.FORBIDDEN
             finally:
                 put_release.set()
                 await asyncio.gather(task, return_exceptions=True)
@@ -310,7 +313,7 @@ async def exercise(test_db, r, storage, location):
                 await blocker.commit()
                 with pytest.raises(BoardException) as caught:
                     await asyncio.wait_for(task, 5)
-                assert caught.value.code == BoardErrorCode.NOT_FOUND.code
+                assert caught.value.code == BoardErrorCode.NOT_FOUND
             finally:
                 await asyncio.gather(task, return_exceptions=True)
     async with test_db() as db:
@@ -379,7 +382,7 @@ async def exercise(test_db, r, storage, location):
             r.owner.id,
             ident,
             "cover",
-            BoardMediaChangeForm(expected_revision=await revision(), reason="롤백"),
+            BoardMediaChangeCommand(expected_revision=await revision(), reason="롤백"),
         )
     assert [(a.id, a.state) for a in (await rows())[0]] == [(a.id, a.state) for a in stable[0]]
     async with test_db() as db:
@@ -389,7 +392,7 @@ async def exercise(test_db, r, storage, location):
     await boards.delete_board(
         r.owner.id,
         ident,
-        BoardDeleteForm(expected_revision=await revision(), confirm_slug=r.boards[0].slug),
+        BoardDeleteCommand(expected_revision=await revision(), confirm_slug=r.boards[0].slug),
     )
     async with test_db() as db:
         assert await db.get(Board, ident) is None
@@ -432,7 +435,7 @@ async def cleanup_delete_races(test_db, r, storage, location):
                 r.owner.id,
                 ident,
                 "cover",
-                BoardMediaChangeForm(expected_revision=expected, reason="삭제 경쟁"),
+                BoardMediaChangeCommand(expected_revision=expected, reason="삭제 경쟁"),
                 chunks(),
             )
 
@@ -504,7 +507,7 @@ async def cleanup_delete_races(test_db, r, storage, location):
                             boards.delete_board(
                                 r.owner.id,
                                 ident,
-                                BoardDeleteForm(
+                                BoardDeleteCommand(
                                     expected_revision=2, confirm_slug=board_summary.slug
                                 ),
                             )
@@ -527,7 +530,7 @@ async def cleanup_delete_races(test_db, r, storage, location):
 
     # A put completing after Board deletion and a done tombstone reopens durable cleanup.
     late = await boards.create(
-        r.owner.id, BoardCreateForm(name="늦은 업로드", slug="late-board-put")
+        r.owner.id, BoardCreateCommand(name="늦은 업로드", slug="late-board-put")
     )
     entered, release = asyncio.Event(), asyncio.Event()
     original_put = storage.put
@@ -546,14 +549,14 @@ async def cleanup_delete_races(test_db, r, storage, location):
                 r.owner.id,
                 late.id,
                 "cover",
-                BoardMediaChangeForm(expected_revision=0, reason="늦은 업로드"),
+                BoardMediaChangeCommand(expected_revision=0, reason="늦은 업로드"),
                 chunks(),
             )
         )
         try:
             await asyncio.wait_for(entered.wait(), 5)
             await boards.delete_board(
-                r.owner.id, late.id, BoardDeleteForm(expected_revision=0, confirm_slug=late.slug)
+                r.owner.id, late.id, BoardDeleteCommand(expected_revision=0, confirm_slug=late.slug)
             )
             async with test_db() as db:
                 job = await db.scalar(
@@ -588,7 +591,9 @@ async def upload_delete_races(test_db, r, storage, location):
     boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     original_put = storage.put
     for mode in ("deletion-first", "finalize-first", "expired-claim"):
-        board = await boards.create(r.owner.id, BoardCreateForm(name="업로드 삭제 경쟁", slug=mode))
+        board = await boards.create(
+            r.owner.id, BoardCreateCommand(name="업로드 삭제 경쟁", slug=mode)
+        )
         put_entered, put_release, tx_entered, tx_release, lock_entered = [
             asyncio.Event() for _ in range(5)
         ]
@@ -619,7 +624,7 @@ async def upload_delete_races(test_db, r, storage, location):
                     r.owner.id,
                     board.id,
                     "cover",
-                    BoardMediaChangeForm(expected_revision=0, reason="업로드 경쟁"),
+                    BoardMediaChangeCommand(expected_revision=0, reason="업로드 경쟁"),
                     chunks(),
                 )
             )
@@ -650,7 +655,7 @@ async def upload_delete_races(test_db, r, storage, location):
                             boards.delete_board(
                                 r.owner.id,
                                 board.id,
-                                BoardDeleteForm(expected_revision=0, confirm_slug=board.slug),
+                                BoardDeleteCommand(expected_revision=0, confirm_slug=board.slug),
                             )
                         )
                         await asyncio.wait_for(tx_entered.wait(), 5)
@@ -662,7 +667,7 @@ async def upload_delete_races(test_db, r, storage, location):
                             await asyncio.wait_for(delete_task, 5)
                             with pytest.raises(BoardException) as caught:
                                 await asyncio.wait_for(upload_task, 5)
-                            assert caught.value.code == BoardErrorCode.NOT_FOUND.code
+                            assert caught.value.code == BoardErrorCode.NOT_FOUND
                 elif mode == "finalize-first":
                     original_select = BoardMediaTransaction.select
 
@@ -686,7 +691,9 @@ async def upload_delete_races(test_db, r, storage, location):
                                 boards.delete_board(
                                     r.owner.id,
                                     board.id,
-                                    BoardDeleteForm(expected_revision=0, confirm_slug=board.slug),
+                                    BoardDeleteCommand(
+                                        expected_revision=0, confirm_slug=board.slug
+                                    ),
                                 )
                             )
                             await asyncio.wait_for(lock_entered.wait(), 5)
@@ -696,13 +703,13 @@ async def upload_delete_races(test_db, r, storage, location):
                             assert result.board_revision == 1
                             with pytest.raises(BoardException) as caught:
                                 await asyncio.wait_for(delete_task, 5)
-                            assert caught.value.code == BoardErrorCode.CONFLICT.code
+                            assert caught.value.code == BoardErrorCode.CONFLICT
                     assert await service.read(None, board.id, "cover", result.media.id)
                     # A deliberate retry uses the new revision and records the selected file intent.
                     await boards.delete_board(
                         r.owner.id,
                         board.id,
-                        BoardDeleteForm(expected_revision=1, confirm_slug=board.slug),
+                        BoardDeleteCommand(expected_revision=1, confirm_slug=board.slug),
                     )
                 else:
                     async with test_db() as db:
@@ -718,13 +725,13 @@ async def upload_delete_races(test_db, r, storage, location):
                     put_release.set()
                     with pytest.raises(BoardException) as caught:
                         await asyncio.wait_for(upload_task, 5)
-                    assert caught.value.code == BoardErrorCode.MEDIA_CONFLICT.code
+                    assert caught.value.code == BoardErrorCode.MEDIA_CONFLICT
                     async with test_db() as db:
                         assert (await db.get(AssetDeletionOutbox, job_id)).state == "pending"
                     await boards.delete_board(
                         r.owner.id,
                         board.id,
-                        BoardDeleteForm(expected_revision=0, confirm_slug=board.slug),
+                        BoardDeleteCommand(expected_revision=0, confirm_slug=board.slug),
                     )
             finally:
                 put_release.set()

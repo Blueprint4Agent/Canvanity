@@ -7,11 +7,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas_stats import CanvasStatsResponse, CanvasViewResponse
+from app.common.community_errors import CanvasErrorCode
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.canvas_stats.interface import CanvasStatsModule
+from app.modules.community.canvas_stats.interface import (
+    CanvasStatsModule,
+    CanvasStatsResult,
+    CanvasViewResult,
+)
+from app.modules.community.common.exceptions import CanvasException
 from app.routers.v1.router import canvas_router as router
 
 pytestmark = pytest.mark.api_test
@@ -26,7 +30,7 @@ def api(sample_user, mock_module):
     app.include_router(router, prefix="/api/v1")
     module = mock_module(CanvasStatsModule)
     at = datetime.now(UTC)
-    stats = CanvasStatsResponse(
+    stats = CanvasStatsResult(
         like_count=1,
         comment_count=2,
         view_count=3,
@@ -35,7 +39,7 @@ def api(sample_user, mock_module):
         as_of=at,
     )
     module.get.return_value = stats
-    module.record.return_value = CanvasViewResponse(recorded=True, stats=stats)
+    module.record.return_value = CanvasViewResult(recorded=True, stats=stats)
     app.dependency_overrides[get_current_token_user] = lambda: None
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     return TestClient(app), module

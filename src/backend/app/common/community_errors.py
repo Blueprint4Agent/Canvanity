@@ -1,28 +1,9 @@
-"""Community failure keys. HTTP status and presentation belong to app.http."""
+"""커뮤니티 HTTP 응답과 도메인 예외가 공유하는 오류 코드."""
 
 from enum import StrEnum
-from typing import Self
-
-from app.common.exceptions import DomainError
 
 
-class _Code(StrEnum):
-    @property
-    def code(self) -> Self:
-        return self
-
-    @property
-    def error(self) -> str:
-        return self.value
-
-
-class _CommunityError(DomainError):
-    def __init__(self, code: _Code, details: dict | None = None):
-        self.code = code
-        super().__init__(**(details or {}))
-
-
-class BoardErrorCode(_Code):
+class BoardErrorCode(StrEnum):
     NOT_FOUND = "BOARD_NOT_FOUND"
     FORBIDDEN = "BOARD_FORBIDDEN"
     SLUG_TAKEN = "BOARD_SLUG_TAKEN"
@@ -58,11 +39,7 @@ class BoardErrorCode(_Code):
     UNAVAILABLE = "BOARD_UNAVAILABLE"
 
 
-class BoardException(_CommunityError):
-    code: BoardErrorCode
-
-
-class ShelfErrorCode(_Code):
+class ShelfErrorCode(StrEnum):
     NOT_EMPTY = "SHELF_NOT_EMPTY"
     NOT_FOUND = "SHELF_NOT_FOUND"
     SLUG_TAKEN = "SHELF_SLUG_TAKEN"
@@ -72,11 +49,7 @@ class ShelfErrorCode(_Code):
     INVALID_POLICY = "SHELF_INVALID_POLICY"
 
 
-class ShelfException(_CommunityError):
-    code: ShelfErrorCode
-
-
-class CanvasErrorCode(_Code):
+class CanvasErrorCode(StrEnum):
     NOT_FOUND = "CANVAS_NOT_FOUND"
     FORBIDDEN = "CANVAS_FORBIDDEN"
     INVALID_SHELF = "CANVAS_INVALID_SHELF"
@@ -93,11 +66,7 @@ class CanvasErrorCode(_Code):
     UNAVAILABLE = "CANVAS_UNAVAILABLE"
 
 
-class CanvasException(_CommunityError):
-    code: CanvasErrorCode
-
-
-class AssetErrorCode(_Code):
+class AssetErrorCode(StrEnum):
     LIMIT_REACHED = "ASSET_LIMIT_REACHED"
     NOT_FOUND = "ASSET_NOT_FOUND"
     INVALID_IMAGE = "ASSET_INVALID_IMAGE"
@@ -108,28 +77,13 @@ class AssetErrorCode(_Code):
     UNAVAILABLE = "ASSET_UNAVAILABLE"
 
 
-class AssetException(_CommunityError):
-    code: AssetErrorCode
-
-
-class TagErrorCode(_Code):
+class TagErrorCode(StrEnum):
     UNAVAILABLE = "TAG_UNAVAILABLE"
 
 
-class TagException(_CommunityError):
-    code: TagErrorCode
-
-
-class AuthErrorCode(_Code):
-    BOARD_OWNERSHIP_REQUIRED = "BOARD_OWNERSHIP_REQUIRED"
+class AuthErrorCode(StrEnum):
     INVALID_TOKEN = "INVALID_TOKEN"
     INSUFFICIENT_ROLE = "INSUFFICIENT_ROLE"
     USER_NOT_FOUND = "USER_NOT_FOUND"
     INTEREST_ALREADY_EXISTS = "INTEREST_ALREADY_EXISTS"
     INTEREST_NOT_FOUND = "INTEREST_NOT_FOUND"
-    INTEREST_NOT_AVAILABLE = "INTEREST_NOT_AVAILABLE"
-    HANDLE_ALREADY_EXISTS = "HANDLE_ALREADY_EXISTS"
-
-
-class AuthException(_CommunityError):
-    code: AuthErrorCode

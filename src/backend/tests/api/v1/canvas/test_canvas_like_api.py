@@ -6,12 +6,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community_errors import CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas import CanvasLikeResponse
+from app.common.community_errors import CanvasErrorCode
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
 from app.http.openapi import register_openapi_contracts
 from app.modules.community.canvas_like.interface import CanvasLikeModule
+from app.modules.community.common.exceptions import CanvasException
+from app.modules.community.common.interface import CanvasLikeResult
 from app.routers.v1.events import RealtimeStreamEvent
 from app.routers.v1.router import canvas_router as router
 
@@ -26,7 +27,7 @@ def api(sample_user, mock_module):
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
     module = mock_module(CanvasLikeModule)
-    module.get.return_value = module.set.return_value = CanvasLikeResponse(count=2, liked=True)
+    module.get.return_value = module.set.return_value = CanvasLikeResult(count=2, liked=True)
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     app.dependency_overrides[get_current_token_user] = lambda: None
     return TestClient(app), module

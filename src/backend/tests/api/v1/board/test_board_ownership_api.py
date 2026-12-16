@@ -5,10 +5,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from app.common.domain.community.board import BoardOwnershipTransferResponse
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.board.interface import BoardModule
+from app.modules.community.board.interface import BoardModule, BoardOwnershipTransferResult
 from app.routers.v1.router import board_router as router
 
 pytestmark = pytest.mark.api_test
@@ -39,7 +38,7 @@ def test_ownership_requires_bearer():
 
 def test_ownership_route_returns_explicit_receipt(ownership_api):
     client, module = ownership_api
-    module.transfer_ownership.return_value = BoardOwnershipTransferResponse(
+    module.transfer_ownership.return_value = BoardOwnershipTransferResult(
         board_id=UUID(PATH.split("/")[-2]),
         previous_owner_id=1,
         owner_id=2,
@@ -49,7 +48,7 @@ def test_ownership_route_returns_explicit_receipt(ownership_api):
         PATH, json={"expected_revision": 0, "target_user_id": 2, "reason": "  위임  "}
     )
     assert response.status_code == 200
-    assert response.json() == TypeAdapter(BoardOwnershipTransferResponse).dump_python(
+    assert response.json() == TypeAdapter(BoardOwnershipTransferResult).dump_python(
         module.transfer_ownership.return_value, mode="json"
     )
     assert response.headers["cache-control"] == "private, no-store"

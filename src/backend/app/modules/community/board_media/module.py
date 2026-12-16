@@ -5,23 +5,17 @@ import hashlib
 from collections.abc import AsyncIterable
 from uuid import UUID, uuid4
 
-from app.common.community_errors import (
-    AssetErrorCode,
-    AssetException,
-    BoardErrorCode,
-    BoardException,
-)
-from app.common.domain.community.asset_keys import valid_asset_key
-from app.common.domain.community.board_media import (
-    MAX_BOARD_REVISION,
-    BoardMediaChangeForm,
-    BoardMediaUpdateResponse,
-)
+from app.common.community_errors import AssetErrorCode, BoardErrorCode
 from app.common.domain.community.board_policy import BoardMediaSlot
 from app.common.logging import report_error
+from app.modules.community.board_media.interface import BoardMediaChangeCommand
+from app.modules.community.common.domain.asset_keys import valid_asset_key
+from app.modules.community.common.domain.board_media import MAX_BOARD_REVISION
 from app.modules.community.common.domain.board_permission import BoardPermissionPolicy
 from app.modules.community.common.domain.entity import Board
 from app.modules.community.common.domain.image import ImageEncoder, ImageStorage
+from app.modules.community.common.exceptions import AssetException, BoardException
+from app.modules.community.common.interface import BoardMediaUpdateResult
 from app.modules.community.common.repository.board_media import (
     BoardMediaRepository,
     BoardMediaTransaction,
@@ -68,9 +62,9 @@ class BoardMediaModuleImpl(BoardMediaModule):
         user_id: int,
         board_id: UUID,
         slot: BoardMediaSlot,
-        form: BoardMediaChangeForm,
+        form: BoardMediaChangeCommand,
         chunks: AsyncIterable[bytes],
-    ) -> BoardMediaUpdateResponse:
+    ) -> BoardMediaUpdateResult:
         # Permission and CAS precede reading/decoding the bounded multipart file.
         async with self.repository.transaction() as tx:
             board = await self._write_context(tx, user_id, board_id, form.expected_revision)
@@ -106,8 +100,8 @@ class BoardMediaModuleImpl(BoardMediaModule):
         return result
 
     async def remove(
-        self, user_id: int, board_id: UUID, slot: BoardMediaSlot, form: BoardMediaChangeForm
-    ) -> BoardMediaUpdateResponse:
+        self, user_id: int, board_id: UUID, slot: BoardMediaSlot, form: BoardMediaChangeCommand
+    ) -> BoardMediaUpdateResult:
         async with self.repository.transaction() as tx:
             board = await self._write_context(tx, user_id, board_id, form.expected_revision)
             result = await tx.select(board, user_id, slot, None, form.reason)

@@ -1,10 +1,18 @@
-from app.common.domain.community.canvas import CanvasMetadata, CanvasPublicationInfo, as_utc
-from app.common.domain.community.tag import TagResponse
+from datetime import UTC, datetime
+
+from app.common.domain.community.canvas_fields import as_utc
+from app.modules.community.common.interface import CanvasMetadata, CanvasPublicationInfo, TagResult
 
 from .entity import Canvas, CanvasPublication
 
+CANVAS_TRASH_RETENTION_DAYS = 30
 
-def metadata(canvas: Canvas, tags: list[TagResponse]) -> CanvasMetadata:
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def metadata(canvas: Canvas, tags: list[TagResult]) -> CanvasMetadata:
     return CanvasMetadata(
         id=canvas.id,
         board_id=canvas.board_id,

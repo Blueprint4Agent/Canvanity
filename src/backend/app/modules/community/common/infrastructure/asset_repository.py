@@ -15,8 +15,10 @@ from sqlalchemy import (
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community_errors import AssetErrorCode, AssetException
-from app.common.domain.community.asset import (
+from app.common.community_errors import AssetErrorCode
+from app.common.domain.community.canvas_fields import as_utc
+from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.domain.asset import (
     CLEANUP_LEASE_SECONDS,
     CLEANUP_SETTLE_SECONDS,
     MAX_ASSETS_PER_CANVAS,
@@ -25,9 +27,9 @@ from app.common.domain.community.asset import (
     UNUSED_ASSET_SECONDS,
     CleanupClaim,
 )
-from app.common.domain.community.asset_keys import AssetNamespace, valid_asset_key
-from app.common.domain.community.canvas import as_utc, utc_now
-from app.infrastructure.database.interface import OpenSession
+from app.modules.community.common.domain.asset_keys import AssetNamespace, valid_asset_key
+from app.modules.community.common.domain.canvas import utc_now
+from app.modules.community.common.exceptions import AssetException
 from app.modules.community.common.infrastructure.canvas_repository import CanvasTransaction
 from app.modules.community.common.infrastructure.schema import (
     Asset,

@@ -1,13 +1,19 @@
-"""Provider additions must not weaken any pinned consumer contract fragment."""
+"""Contract synchronization is stricter than the verification scope classifier."""
 
 import copy
+import json
 import unittest
 
-from verification_contract import additive_contract
+from verification_contract import additive_contract, check_contract
 
 
 class ContractCompatibilityTests(unittest.TestCase):
     def setUp(self):
+        self.source = {
+            "path": "src/contracts/openapi.json",
+            "apiVersion": "1",
+            "ref": "same-commit",
+        }
         self.consumer = {
             "openapi": "3.1.0",
             "info": {"title": "app", "version": "1"},
@@ -32,6 +38,23 @@ class ContractCompatibilityTests(unittest.TestCase):
         provider["components"]["schemas"]["New"] = {"type": "string"}
         self.assertTrue(additive_contract(self.consumer, provider))
         self.assertTrue(additive_contract(self.consumer, self.consumer))
+        with self.assertRaisesRegex(ValueError, "contract-sync"):
+            check_contract(provider, self.consumer, self.source)
+
+    def test_only_formatting_and_object_key_order_may_differ(self):
+        provider = json.loads(json.dumps(self.consumer, sort_keys=True, indent=2))
+        check_contract(provider, self.consumer, self.source)
+        for fragment in ("paths", "components"):
+            changed = copy.deepcopy(provider)
+            changed[fragment]["extra"] = {}
+            for left, right in ((changed, provider), (provider, changed)):
+                with self.subTest(fragment=fragment), self.assertRaises(ValueError):
+                    check_contract(left, right, self.source)
+
+    def test_source_follows_the_same_repository_and_version(self):
+        for field in ("path", "apiVersion", "ref"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "source.json"):
+                check_contract(self.consumer, self.consumer, {**self.source, field: "stale"})
 
     def test_changed_or_removed_existing_guarantees_are_rejected(self):
         self.consumer["components"]["schemas"]["BooleanConst"] = {"const": True}
@@ -53,4 +76,6 @@ class ContractCompatibilityTests(unittest.TestCase):
             provider = copy.deepcopy(self.consumer)
             mutate(provider)
             self.assertFalse(additive_contract(self.consumer, provider))
+            with self.assertRaises(ValueError):
+                check_contract(provider, self.consumer, self.source)
         self.assertFalse(additive_contract({}, []))

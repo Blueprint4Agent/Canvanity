@@ -42,6 +42,28 @@ class ReceiptTests(unittest.TestCase):
             with patch.dict(os.environ, {key: "1"}):
                 self.assertFalse(self.receipt().reusable())
 
+    def test_contract_inputs_invalidate_their_own_checks(self):
+        paths = [
+            "src/contracts/openapi.json",
+            "src/frontend/contracts/openapi.json",
+            "src/frontend/contracts/source.json",
+            "src/frontend/src/api/generated/openapi.ts",
+            "src/frontend/scripts/generate-api.mjs",
+        ]
+        for name in paths:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("before")
+            commands = [["make", "contract-check"]]
+            if name.startswith("src/frontend/"):
+                commands.append(["make", "-C", "src/frontend", "api-check"])
+            for command in commands:
+                self.receipt(command).save()
+                self.assertTrue(self.receipt(command).reusable(), (name, command))
+            path.write_text("after")
+            for command in commands:
+                self.assertFalse(self.receipt(command).reusable(), (name, command))
+
     def test_expiry_failed_rerun_and_source_mutation_invalidate(self):
         self.receipt().save()
         with patch.object(cache.time, "time", return_value=cache.time.time() + cache.TTL_SECONDS + 1):

@@ -3,8 +3,8 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.domain.community.canvas_stats import CanvasActivityCounts
 from app.modules.community.common.domain.canvas_access import CanvasAccessReader
+from app.modules.community.common.domain.canvas_stats import CanvasActivityCounts
 
 
 class CanvasStatsTransaction(CanvasAccessReader, Protocol):

@@ -14,14 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import AuthException, CanvasErrorCode, CanvasException
-from app.common.domain.community.canvas import (
-    CanvasDocumentSaveForm,
-    CanvasPatchForm,
-    CanvasPublishForm,
-    CanvasUnpublishForm,
-    utc_now,
-)
+from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
@@ -30,7 +23,9 @@ from app.infrastructure.object_storage.local import LocalObjectStorage
 from app.modules.community.asset.module import AssetModuleImpl
 from app.modules.community.canvas.module import CanvasModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas import utc_now
 from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.exceptions import AuthException, CanvasException
 from app.modules.community.common.infrastructure.asset_repository import (
     AssetRepository,
     AssetTransaction,
@@ -52,6 +47,12 @@ from app.modules.community.common.infrastructure.schema import (
     CanvasPublicationTag,
     CanvasTag,
     Tag,
+)
+from app.modules.community.common.interface import (
+    CanvasDocumentSaveCommand,
+    CanvasPatchCommand,
+    CanvasPublishCommand,
+    CanvasUnpublishCommand,
 )
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
@@ -83,7 +84,7 @@ async def assert_publication_transactions(test_db, seed, root):
 
     async def current_form():
         own = await service.get(writer.id, canvas.id)
-        return CanvasPublishForm(
+        return CanvasPublishCommand(
             expected_metadata_revision=own.canvas.revision,
             expected_document_revision=own.document_revision,
             expected_publication_revision=own.publication_revision,
@@ -97,7 +98,9 @@ async def assert_publication_transactions(test_db, seed, root):
         return await service.unpublish(
             writer.id,
             canvas.id,
-            CanvasUnpublishForm(expected_publication_revision=form.expected_publication_revision),
+            CanvasUnpublishCommand(
+                expected_publication_revision=form.expected_publication_revision
+            ),
         )
 
     async def upload():
@@ -111,7 +114,7 @@ async def assert_publication_transactions(test_db, seed, root):
         return await service.save_document(
             writer.id,
             canvas.id,
-            CanvasDocumentSaveForm(
+            CanvasDocumentSaveCommand(
                 expected_revision=form.expected_document_revision,
                 document=CanvasContent.model_validate(canvas_document(*ids)),
             ),
@@ -155,7 +158,7 @@ async def assert_publication_transactions(test_db, seed, root):
         await service.change(
             writer.id,
             canvas.id,
-            CanvasPatchForm(expected_revision=0, title="새 초안 제목", tag_ids=[]),
+            CanvasPatchCommand(expected_revision=0, title="새 초안 제목", tag_ids=[]),
         )
         await save(first.id)
         assert await service.get(None, canvas.id) == public
@@ -168,7 +171,7 @@ async def assert_publication_transactions(test_db, seed, root):
         loser = next(item for item in raced if isinstance(item, Exception))
         assert (
             isinstance(loser, CanvasException)
-            and loser.code == CanvasErrorCode.PUBLICATION_CONFLICT.code
+            and loser.code == CanvasErrorCode.PUBLICATION_CONFLICT
         )
         assert loser.details == {"current_revision": 2}
         before = await database_state(test_db)
@@ -181,20 +184,20 @@ async def assert_publication_transactions(test_db, seed, root):
         assert (await withdraw()).publication_revision == 3
         with pytest.raises(CanvasException) as stale:
             await service.publish(writer.id, canvas.id, old)
-        assert stale.value.code == CanvasErrorCode.PUBLICATION_CONFLICT.code
+        assert stale.value.code == CanvasErrorCode.PUBLICATION_CONFLICT
         assert (await publish()).publication_revision == 4
         with pytest.raises(CanvasException):
             await service.unpublish(
-                writer.id, canvas.id, CanvasUnpublishForm(expected_publication_revision=2)
+                writer.id, canvas.id, CanvasUnpublishCommand(expected_publication_revision=2)
             )
         await service.change(
-            writer.id, canvas.id, CanvasPatchForm(expected_revision=1, summary="새 공개 내용")
+            writer.id, canvas.id, CanvasPatchCommand(expected_revision=1, summary="새 공개 내용")
         )
         opposing = await current_form()
         raced = await asyncio.gather(
             service.publish(writer.id, canvas.id, opposing),
             service.unpublish(
-                writer.id, canvas.id, CanvasUnpublishForm(expected_publication_revision=4)
+                writer.id, canvas.id, CanvasUnpublishCommand(expected_publication_revision=4)
             ),
             return_exceptions=True,
         )
@@ -202,7 +205,7 @@ async def assert_publication_transactions(test_db, seed, root):
         loser = next(item for item in raced if isinstance(item, Exception))
         assert (
             isinstance(loser, CanvasException)
-            and loser.code == CanvasErrorCode.PUBLICATION_CONFLICT.code
+            and loser.code == CanvasErrorCode.PUBLICATION_CONFLICT
         )
         assert loser.details == {"current_revision": 5}
         await publish()
@@ -215,7 +218,7 @@ async def assert_publication_transactions(test_db, seed, root):
                 service.save_document(
                     writer.id,
                     canvas.id,
-                    CanvasDocumentSaveForm(
+                    CanvasDocumentSaveCommand(
                         expected_revision=form.expected_document_revision,
                         document=CanvasContent.model_validate(canvas_document(second.id)),
                     ),
@@ -224,7 +227,7 @@ async def assert_publication_transactions(test_db, seed, root):
                 else service.change(
                     writer.id,
                     canvas.id,
-                    CanvasPatchForm(
+                    CanvasPatchCommand(
                         expected_revision=form.expected_metadata_revision,
                         title="게시와 경쟁한 제목",
                     ),
@@ -242,7 +245,7 @@ async def assert_publication_transactions(test_db, seed, root):
                     if editing_document
                     else CanvasErrorCode.CONFLICT
                 )
-                assert isinstance(raced[0], CanvasException) and raced[0].code == expected.code
+                assert isinstance(raced[0], CanvasException) and raced[0].code == expected
             await publish()
 
         # Real FK/flush and commit failures roll back the whole publication graph.
@@ -272,7 +275,7 @@ async def assert_publication_transactions(test_db, seed, root):
                 with patch.object(target, method, **options):
                     with pytest.raises(CanvasException) as rejected:
                         await (publish() if operation == "publish" else withdraw())
-                assert rejected.value.code == CanvasErrorCode.UNAVAILABLE.code
+                assert rejected.value.code == CanvasErrorCode.UNAVAILABLE
                 assert await database_state(test_db) == before
         await publish()
 
@@ -292,7 +295,7 @@ async def assert_publication_transactions(test_db, seed, root):
                     await blocker.commit()
                     with pytest.raises(CanvasException) as denied:
                         await asyncio.wait_for(pending, 5)
-                    assert denied.value.code == CanvasErrorCode.FORBIDDEN.code
+                    assert denied.value.code == CanvasErrorCode.FORBIDDEN
                 finally:
                     await finish_tasks(pending)
             assert await database_state(test_db) == before
@@ -328,8 +331,7 @@ async def assert_publication_transactions(test_db, seed, root):
                         asyncio.gather(*pending, return_exceptions=True), 5
                     )
                     assert all(
-                        isinstance(item, CanvasException)
-                        and item.code == CanvasErrorCode.NOT_FOUND.code
+                        isinstance(item, CanvasException) and item.code == CanvasErrorCode.NOT_FOUND
                         for item in results
                     )
                 finally:
@@ -432,7 +434,7 @@ async def assert_publication_transactions(test_db, seed, root):
                     return await service.unpublish(
                         writer.id,
                         canvas.id,
-                        CanvasUnpublishForm(
+                        CanvasUnpublishCommand(
                             expected_publication_revision=form.expected_publication_revision
                         ),
                     )

@@ -1,18 +1,18 @@
 from dataclasses import dataclass
 
-from app.common.domain.community.tag import TagCatalogResponse, TagSearchQuery
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.tag.interface import TagModule
+from app.modules.community.tag.interface import TagCatalogResult, TagModule, TagSearchQuery
 
 
 @dataclass(frozen=True, slots=True)
 class Input(BaseInput):
-    query: TagSearchQuery
+    q: str = ""
+    limit: int = 20
 
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: TagCatalogResponse
+    value: TagCatalogResult
 
 
 class SearchTags(BaseUseCase[Input, Output]):
@@ -20,4 +20,5 @@ class SearchTags(BaseUseCase[Input, Output]):
         self._module = module
 
     async def execute(self, data: Input) -> Output:
-        return Output(await self._module.search(data.query))
+        query = TagSearchQuery(q=data.q, limit=data.limit)
+        return Output(await self._module.search(query))

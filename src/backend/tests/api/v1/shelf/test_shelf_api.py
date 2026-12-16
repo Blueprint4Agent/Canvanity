@@ -5,14 +5,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from app.common.domain.community.board import (
-    ACTIONS,
-    BoardPoliciesResponse,
-    ShelfDetail,
-    ShelfPoliciesResponse,
-    ShelfResponse,
-    ShelvesResponse,
-)
 from app.common.domain.community.board_policy import (
     ActionPolicy,
     BoardPolicyActions,
@@ -20,7 +12,15 @@ from app.common.domain.community.board_policy import (
 )
 from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
 from app.http.exception_handlers import register_exception_handlers
-from app.modules.community.shelf.interface import ShelfModule
+from app.modules.community.common.domain.board_rules import ACTIONS
+from app.modules.community.shelf.interface import (
+    BoardPoliciesResult,
+    ShelfDetail,
+    ShelfModule,
+    ShelfPoliciesResult,
+    ShelfResult,
+    ShelvesResult,
+)
 from app.routers.v1.shelf import router
 
 pytestmark = pytest.mark.api_test
@@ -84,11 +84,11 @@ def test_shelf_router_success_contract(shelf_api, method, path, body, operation,
     shelf = TypeAdapter(ShelfDetail).validate_python(DATA)
     policies = TypeAdapter(BoardPolicyActions).validate_python(POLICIES)
     if operation in {"list", "reorder"}:
-        result = ShelvesResponse(items=[shelf], board_revision=4)
+        result = ShelvesResult(items=[shelf], board_revision=4)
     elif "board_policies" in operation:
-        result = BoardPoliciesResponse(board_id=UUID(BOARD), actions=policies, board_revision=4)
+        result = BoardPoliciesResult(board_id=UUID(BOARD), actions=policies, board_revision=4)
     elif "shelf_policies" in operation:
-        result = ShelfPoliciesResponse(
+        result = ShelfPoliciesResult(
             board_id=UUID(BOARD),
             shelf_id=UUID(SHELF),
             actions=ShelfPolicyActions(**{action: None for action in ACTIONS}),
@@ -98,7 +98,7 @@ def test_shelf_router_success_contract(shelf_api, method, path, body, operation,
     elif operation == "delete":
         result = 4
     else:
-        result = ShelfResponse(shelf=shelf, board_revision=4)
+        result = ShelfResult(shelf=shelf, board_revision=4)
     getattr(module, operation).return_value = result
     payload = {"expected_revision": 3, "reason": "분류 설정", **body} if body is not None else None
     response = client.request(method, path, json=payload)

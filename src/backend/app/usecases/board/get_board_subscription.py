@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board import BoardSubscriptionResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.board_subscription.interface import BoardSubscriptionModule
+from app.modules.community.board_subscription.interface import (
+    BoardSubscriptionModule,
+    BoardSubscriptionResult,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +16,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardSubscriptionResponse
+    value: BoardSubscriptionResult
 
 
 class GetBoardSubscription(BaseUseCase[Input, Output]):

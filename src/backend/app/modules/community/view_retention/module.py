@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from app.common.domain.community.canvas_limits import CANVAS_VIEW_CLEANUP_BATCH_SIZE
-from app.common.domain.community.window import view_window_start
+from app.modules.community.common.domain.window import view_window_start
 from app.modules.community.common.repository.canvas_stats import CanvasStatsRepository
 
 from .interface import ViewRetentionModule

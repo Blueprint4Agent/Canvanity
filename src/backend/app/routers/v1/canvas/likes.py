@@ -1,16 +1,22 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Response
+from pydantic import BaseModel, Field
 
 from app.common.community_errors import CanvasErrorCode
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.canvas import CanvasLikeResponse
 from app.usecases.canvas.get_canvas_like import GetCanvasLike, Input as GetCanvasLikeInput
 from app.usecases.canvas.set_canvas_like import Input as SetCanvasLikeInput, SetCanvasLike
 
 from .responses import READ_CODES, READ_ERRORS
+
+
+class CanvasLikeResponse(BaseModel):
+    count: int = Field(ge=0)
+    liked: bool
+
 
 router = APIRouter()
 

@@ -4,7 +4,8 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.domain.community.canvas_feed import CanvasFeedQuery, CanvasFeedRows
+from app.modules.community.common.domain.canvas_feed import CanvasFeedRows
+from app.modules.community.common.interface import CanvasFeedQuery
 
 
 class CanvasFeedRepository(Protocol):

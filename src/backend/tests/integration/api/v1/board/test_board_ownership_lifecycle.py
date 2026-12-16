@@ -19,6 +19,7 @@ from app.modules.community.common.infrastructure.schema import (
     ShelfPolicy,
 )
 from app.modules.user.common.infrastructure.schema import User
+from tests.fixtures.account import request_delete_code
 from tests.fixtures.community_deletion import delete_account
 from tests.integration.api.v1.auth.test_profile_photo import png
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD
@@ -218,6 +219,29 @@ def test_suspended_board_cannot_transfer_or_delete(roster):
     before = state(r)
     assert transfer(r).status_code == 404 and delete(r).status_code == 404
     assert state(r) == before
+
+
+@pytest.mark.usefixtures("isolated_account_codes")
+def test_owner_can_reuse_deletion_code_after_transfer(roster, monkeypatch):
+    """인증 전에는 소유권이 노출되지 않고, 거절 후에는 유효한 코드로 다시 탈퇴할 수 있다."""
+    r = roster
+    headers = r.headers["owner"]
+    email = r.client.get("/api/v1/auth/me", headers=headers).json()["email"]
+    code = request_delete_code(r.client, headers, monkeypatch)
+
+    def attempt(proof):
+        return r.client.request(
+            "DELETE", "/api/v1/auth/me", headers=headers, json={"email": email, "code": proof}
+        )
+
+    invalid = attempt("000000" if code != "000000" else "111111")
+    assert invalid.status_code == 400
+    assert invalid.json()["detail"]["error"] == "ACCOUNT_DELETE_CODE_INVALID"
+    blocked = attempt(code)
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["error"] == "BOARD_OWNERSHIP_REQUIRED"
+    assert transfer(r).status_code == 200
+    assert attempt(code).status_code == 204
 
 
 def test_transfer_unblocks_former_owner_account_deletion_and_protects_successor(roster):

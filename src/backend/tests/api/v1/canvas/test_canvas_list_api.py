@@ -9,18 +9,17 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.common.community_errors import (
-    AuthErrorCode,
-    AuthException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.canvas_list import CanvasListQuery, CanvasListResponse
+from app.common.community_errors import AuthErrorCode, CanvasErrorCode
 from app.http.dependencies.authentication import get_current_session_user
 from app.http.exception_handlers import register_exception_handlers
 from app.http.openapi import register_openapi_contracts
-from app.modules.community.canvas_list.interface import CanvasListModule
+from app.modules.community.canvas_list.interface import (
+    CanvasListModule,
+    CanvasListQuery,
+    CanvasListResult,
+)
 from app.modules.community.canvas_list.module import CanvasListModuleImpl
+from app.modules.community.common.exceptions import AuthException, CanvasException
 from app.routers.v1.events import RealtimeStreamEvent
 from app.routers.v1.router import canvas_router as router
 
@@ -35,7 +34,7 @@ def list_api(sample_user, mock_module):
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
     module = mock_module(CanvasListModule)
-    module.list.return_value = CanvasListResponse(items=[], as_of=AT)
+    module.list.return_value = CanvasListResult(items=[], as_of=AT)
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     return TestClient(app), module
 
@@ -128,7 +127,7 @@ def test_list_domain_errors_are_declared_and_propagated(list_api, error, status)
     client, module = list_api
     module.list.side_effect = error
     response = client.get(PATH)
-    assert response.status_code == status and response.json()["detail"]["error"] == error.code.value
+    assert response.status_code == status and response.json()["detail"]["error"] == error.code
 
 
 def encode(value):

@@ -3817,8 +3817,8 @@
             "Body_upload_board_media_api_v1_boards__board_id__media__slot__put": {
                 "properties": {
                     "expected_revision": {
-                        "ge": 0,
-                        "le": 2147483647,
+                        "maximum": 2147483647.0,
+                        "minimum": 0.0,
                         "title": "Expected Revision",
                         "type": "integer"
                     },
@@ -8555,6 +8555,49 @@
                 "title": "RefreshResponse",
                 "type": "object"
             },
+            "RequestValidationErrorResponse": {
+                "properties": {
+                    "detail": {
+                        "items": {
+                            "$ref": "#/components/schemas/RequestValidationIssue"
+                        },
+                        "title": "Detail",
+                        "type": "array"
+                    }
+                },
+                "required": ["detail"],
+                "title": "RequestValidationErrorResponse",
+                "type": "object"
+            },
+            "RequestValidationIssue": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "title": "Loc",
+                        "type": "array"
+                    },
+                    "msg": {
+                        "title": "Msg",
+                        "type": "string"
+                    },
+                    "type": {
+                        "title": "Type",
+                        "type": "string"
+                    }
+                },
+                "required": ["loc", "msg", "type"],
+                "title": "RequestValidationIssue",
+                "type": "object"
+            },
             "ResendVerificationForm": {
                 "additionalProperties": false,
                 "properties": {
@@ -12284,7 +12327,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/AuthErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/AuthErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Update Me Api V1 Auth Me Patch"
                                 }
                             }
                         },
@@ -19149,7 +19200,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 List Boards Api V1 Boards Get"
                                 }
                             }
                         },
@@ -19173,6 +19232,27 @@
                             }
                         },
                         "description": "Unexpected server error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "BOARD_UNAVAILABLE": {
+                                        "summary": "BOARD_UNAVAILABLE",
+                                        "value": {
+                                            "detail": {
+                                                "error": "BOARD_UNAVAILABLE",
+                                                "message": "Unable to complete the board operation."
+                                            }
+                                        }
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
                     }
                 },
                 "security": [
@@ -19315,7 +19395,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Create Board Api V1 Boards Post"
                                 }
                             }
                         },
@@ -19708,7 +19796,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Delete Empty Board Api V1 Boards  Board Id  Delete"
                                 }
                             }
                         },
@@ -20105,7 +20201,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Update Board Api V1 Boards  Board Id  Patch"
                                 }
                             }
                         },
@@ -21218,7 +21322,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Reorder Grades Api V1 Boards  Board Id  Grades Order Patch"
                                 }
                             }
                         },
@@ -21471,7 +21583,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Delete Grade Api V1 Boards  Board Id  Grades  Grade Id  Delete"
                                 }
                             }
                         },
@@ -22497,7 +22617,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Save Layout Api V1 Boards  Board Id  Layout Put"
                                 }
                             }
                         },
@@ -22698,24 +22826,6 @@
                         "content": {
                             "application/json": {
                                 "examples": {
-                                    "BOARD_MEDIA_CONFLICT": {
-                                        "summary": "BOARD_MEDIA_CONFLICT",
-                                        "value": {
-                                            "detail": {
-                                                "error": "BOARD_MEDIA_CONFLICT",
-                                                "message": "The upload is no longer pending. Upload the image again."
-                                            }
-                                        }
-                                    },
-                                    "BOARD_MEDIA_LIMIT_REACHED": {
-                                        "summary": "BOARD_MEDIA_LIMIT_REACHED",
-                                        "value": {
-                                            "detail": {
-                                                "error": "BOARD_MEDIA_LIMIT_REACHED",
-                                                "message": "Drain pending media cleanup before uploading more images."
-                                            }
-                                        }
-                                    },
                                     "BOARD_REVISION_CONFLICT": {
                                         "summary": "BOARD_REVISION_CONFLICT",
                                         "value": {
@@ -22742,47 +22852,15 @@
                         },
                         "description": "Conflict"
                     },
-                    "413": {
-                        "content": {
-                            "application/json": {
-                                "examples": {
-                                    "ASSET_TOO_LARGE": {
-                                        "summary": "ASSET_TOO_LARGE",
-                                        "value": {
-                                            "detail": {
-                                                "error": "ASSET_TOO_LARGE",
-                                                "message": "Image upload or normalized output exceeds 8 MiB."
-                                            }
-                                        }
-                                    }
-                                },
-                                "schema": {
-                                    "$ref": "#/components/schemas/AssetErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Content Too Large"
-                    },
                     "422": {
                         "content": {
                             "application/json": {
-                                "examples": {
-                                    "ASSET_INVALID_IMAGE": {
-                                        "summary": "ASSET_INVALID_IMAGE",
-                                        "value": {
-                                            "detail": {
-                                                "error": "ASSET_INVALID_IMAGE",
-                                                "message": "Upload a supported image within the pixel and frame limits."
-                                            }
-                                        }
-                                    }
-                                },
                                 "schema": {
-                                    "$ref": "#/components/schemas/AssetErrorResponse"
+                                    "$ref": "#/components/schemas/HTTPValidationError"
                                 }
                             }
                         },
-                        "description": "Unprocessable Content"
+                        "description": "Validation Error"
                     },
                     "500": {
                         "content": {
@@ -22807,15 +22885,6 @@
                         "content": {
                             "application/json": {
                                 "examples": {
-                                    "ASSET_UNAVAILABLE": {
-                                        "summary": "ASSET_UNAVAILABLE",
-                                        "value": {
-                                            "detail": {
-                                                "error": "ASSET_UNAVAILABLE",
-                                                "message": "Unable to complete the asset operation."
-                                            }
-                                        }
-                                    },
                                     "BOARD_UNAVAILABLE": {
                                         "summary": "BOARD_UNAVAILABLE",
                                         "value": {
@@ -22827,15 +22896,7 @@
                                     }
                                 },
                                 "schema": {
-                                    "anyOf": [
-                                        {
-                                            "$ref": "#/components/schemas/BoardErrorResponse"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/AssetErrorResponse"
-                                        }
-                                    ],
-                                    "title": "Response 503 Remove Board Media Api V1 Boards  Board Id  Media  Slot  Delete"
+                                    "$ref": "#/components/schemas/BoardErrorResponse"
                                 }
                             }
                         },
@@ -23084,7 +23145,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/AssetErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/AssetErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Upload Board Media Api V1 Boards  Board Id  Media  Slot  Put"
                                 }
                             }
                         },
@@ -23583,7 +23652,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Member Audit Api V1 Boards  Board Id  Member Audit Get"
                                 }
                             }
                         },
@@ -23851,7 +23928,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Members Api V1 Boards  Board Id  Members Get"
                                 }
                             }
                         },
@@ -24333,7 +24418,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Update Member Api V1 Boards  Board Id  Members  User Id  Patch"
                                 }
                             }
                         },
@@ -24755,7 +24848,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Transfer Board Ownership Api V1 Boards  Board Id  Ownership Transfer Post"
                                 }
                             }
                         },
@@ -25185,7 +25286,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Set Board Policies Api V1 Boards  Board Id  Policies Put"
                                 }
                             }
                         },
@@ -25640,23 +25749,12 @@
                     "422": {
                         "content": {
                             "application/json": {
-                                "examples": {
-                                    "BOARD_INVALID_GRADE": {
-                                        "summary": "BOARD_INVALID_GRADE",
-                                        "value": {
-                                            "detail": {
-                                                "error": "BOARD_INVALID_GRADE",
-                                                "message": "Select a member grade from the same board."
-                                            }
-                                        }
-                                    }
-                                },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "$ref": "#/components/schemas/HTTPValidationError"
                                 }
                             }
                         },
-                        "description": "Unprocessable Content"
+                        "description": "Validation Error"
                     },
                     "500": {
                         "content": {
@@ -25878,15 +25976,6 @@
                         "content": {
                             "application/json": {
                                 "examples": {
-                                    "BOARD_INVALID_GRADE": {
-                                        "summary": "BOARD_INVALID_GRADE",
-                                        "value": {
-                                            "detail": {
-                                                "error": "BOARD_INVALID_GRADE",
-                                                "message": "Select a member grade from the same board."
-                                            }
-                                        }
-                                    },
                                     "SHELF_INVALID_ORDER": {
                                         "summary": "SHELF_INVALID_ORDER",
                                         "value": {
@@ -25900,10 +25989,10 @@
                                 "schema": {
                                     "anyOf": [
                                         {
-                                            "$ref": "#/components/schemas/BoardErrorResponse"
+                                            "$ref": "#/components/schemas/ShelfErrorResponse"
                                         },
                                         {
-                                            "$ref": "#/components/schemas/ShelfErrorResponse"
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
                                         }
                                     ],
                                     "title": "Response 422 Reorder Shelves Api V1 Boards  Board Id  Shelves Order Patch"
@@ -27631,7 +27720,15 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/AssetErrorResponse"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/AssetErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
+                                        }
+                                    ],
+                                    "title": "Response 422 Upload Asset Api V1 Canvases  Canvas Id  Assets Post"
                                 }
                             }
                         },
@@ -35061,23 +35158,12 @@
                     "422": {
                         "content": {
                             "application/json": {
-                                "examples": {
-                                    "BOARD_INVALID_GRADE": {
-                                        "summary": "BOARD_INVALID_GRADE",
-                                        "value": {
-                                            "detail": {
-                                                "error": "BOARD_INVALID_GRADE",
-                                                "message": "Select a member grade from the same board."
-                                            }
-                                        }
-                                    }
-                                },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "$ref": "#/components/schemas/HTTPValidationError"
                                 }
                             }
                         },
-                        "description": "Unprocessable Content"
+                        "description": "Validation Error"
                     },
                     "500": {
                         "content": {
@@ -35507,23 +35593,12 @@
                     "422": {
                         "content": {
                             "application/json": {
-                                "examples": {
-                                    "BOARD_INVALID_GRADE": {
-                                        "summary": "BOARD_INVALID_GRADE",
-                                        "value": {
-                                            "detail": {
-                                                "error": "BOARD_INVALID_GRADE",
-                                                "message": "Select a member grade from the same board."
-                                            }
-                                        }
-                                    }
-                                },
                                 "schema": {
-                                    "$ref": "#/components/schemas/BoardErrorResponse"
+                                    "$ref": "#/components/schemas/HTTPValidationError"
                                 }
                             }
                         },
-                        "description": "Unprocessable Content"
+                        "description": "Validation Error"
                     },
                     "500": {
                         "content": {
@@ -36227,6 +36302,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/ShelfErrorResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RequestValidationErrorResponse"
                                         }
                                     ],
                                     "title": "Response 422 Set Shelf Policies Api V1 Shelves  Shelf Id  Policies Put"

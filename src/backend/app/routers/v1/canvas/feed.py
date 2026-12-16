@@ -1,19 +1,67 @@
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response, status
+from pydantic import BaseModel
 
 from app.common.community_errors import CanvasErrorCode
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.query import DEFAULT_PAGE_SIZE, PageSizeQuery
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.canvas import CanvasMetadataValidationErrorResponse
-from app.routers.common.canvas_feed import CanvasFeedFilters, CanvasFeedQuery, CanvasFeedResponse
-from app.routers.common.canvas_list import CanvasListQuery, CanvasListResponse
+from app.routers.common.requests import CanvasCursor, InterestSlug, RequestModel
+from app.routers.common.responses import (
+    CanvasFeedItem,
+    CanvasMetadataValidationErrorResponse,
+    CanvasResponse,
+)
 from app.usecases.canvas.list_canvas_feed import Input as ListCanvasFeedInput, ListCanvasFeed
 from app.usecases.canvas.list_my_canvases import Input as ListMyCanvasesInput, ListMyCanvases
 
 from .responses import READ_CODES
+
+
+class CanvasFeedFilters(RequestModel):
+    limit: PageSizeQuery = DEFAULT_PAGE_SIZE
+    sort: Literal["latest"] = "latest"
+    interest_id: InterestSlug | None = None
+    tag_id: UUID | None = None
+    cursor: CanvasCursor | None = None
+
+
+class CanvasFeedQuery(CanvasFeedFilters):
+    board_id: UUID | None = None
+    shelf_id: UUID | None = None
+
+
+class CanvasFeedResponse(BaseModel):
+    items: list[CanvasFeedItem]
+    next_cursor: str | None = None
+
+
+class CanvasListQuery(RequestModel):
+    status: Literal["draft", "trashed", "all"] = "draft"
+    publication: Literal["all", "published", "unpublished"] = "all"
+    board_id: UUID | None = None
+    shelf_id: UUID | None = None
+    sort: Literal["last_modified"] = "last_modified"
+    limit: PageSizeQuery = DEFAULT_PAGE_SIZE
+    cursor: CanvasCursor | None = None
+
+
+class CanvasListItem(CanvasResponse):
+    document_updated_at: datetime
+    last_modified_at: datetime
+    trash_expires_at: datetime | None
+    trash_expired: bool
+
+
+class CanvasListResponse(BaseModel):
+    items: list[CanvasListItem]
+    as_of: datetime
+    next_cursor: str | None = None
+
 
 router = APIRouter()
 
@@ -34,7 +82,20 @@ async def list_my_canvases(
     operation: ListMyCanvases,
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(ListMyCanvasesInput(user.id, query.to_domain()))).value
+    return (
+        await operation.execute(
+            ListMyCanvasesInput(
+                user.id,
+                status=query.status,
+                publication=query.publication,
+                board_id=query.board_id,
+                shelf_id=query.shelf_id,
+                sort=query.sort,
+                limit=query.limit,
+                cursor=query.cursor,
+            )
+        )
+    ).value
 
 
 @router.get("/me/subscriptions/canvases", response_model=CanvasFeedResponse, responses=FEED_ERRORS)
@@ -51,7 +112,7 @@ async def list_subscribed_canvases(
         await operation.execute(
             ListCanvasFeedInput(
                 user.id,
-                query.to_domain(),
+                **query.model_dump(),
                 scope=f"subscriptions:{user.id}",
                 subscribed=True,
             )
@@ -78,7 +139,7 @@ async def list_canvases(
         await operation.execute(
             ListCanvasFeedInput(
                 user.id if user else None,
-                query.to_domain(board_id=query.board_id, shelf_id=query.shelf_id),
+                **query.model_dump(),
                 scope="plaza",
             )
         )
@@ -105,7 +166,8 @@ async def list_board_canvases(
         await operation.execute(
             ListCanvasFeedInput(
                 user.id if user else None,
-                query.to_domain(board_id=board_id),
+                board_id=board_id,
+                **query.model_dump(),
                 scope=f"board:{board_id}",
             )
         )
@@ -132,7 +194,8 @@ async def list_shelf_canvases(
         await operation.execute(
             ListCanvasFeedInput(
                 user.id if user else None,
-                query.to_domain(shelf_id=shelf_id),
+                shelf_id=shelf_id,
+                **query.model_dump(),
                 scope=f"shelf:{shelf_id}",
             )
         )

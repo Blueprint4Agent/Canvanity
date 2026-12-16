@@ -1,6 +1,6 @@
-from app.common.domain.community.tag import (
-    TagCatalogResponse,
-    TagCreateForm,
+from app.modules.community.tag.interface import (
+    TagCatalogResult,
+    TagCreateCommand,
     TagCreationResult,
     TagSearchQuery,
 )
@@ -13,8 +13,8 @@ class TagModuleImpl(TagModule):
     def __init__(self, repository: TagRepository):
         self._repository = repository
 
-    async def search(self, query: TagSearchQuery) -> TagCatalogResponse:
+    async def search(self, query: TagSearchQuery) -> TagCatalogResult:
         return await self._repository.search(query)
 
-    async def create(self, user_id: int, form: TagCreateForm) -> TagCreationResult:
+    async def create(self, user_id: int, form: TagCreateCommand) -> TagCreationResult:
         return await self._repository.get_or_create(user_id, form)

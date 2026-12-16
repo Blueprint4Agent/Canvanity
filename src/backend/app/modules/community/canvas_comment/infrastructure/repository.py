@@ -7,11 +7,11 @@ from sqlalchemy import (
     select,
 )
 
-from app.common.domain.community.canvas import utc_now
-from app.common.domain.community.canvas_comment import CommentQuery
+from app.modules.community.canvas_comment.interface import CommentQuery
 from app.modules.community.canvas_comment.repository import (
     CommentRepository as CommentRepositoryPort,
 )
+from app.modules.community.common.domain.canvas import utc_now
 from app.modules.community.common.infrastructure.canvas_repository import (
     CanvasTransaction,
     CanvasUnitOfWork,

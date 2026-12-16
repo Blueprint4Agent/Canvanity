@@ -13,21 +13,15 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.community_errors import (
-    AuthErrorCode,
-    AuthException,
-    CanvasErrorCode,
-    CanvasException,
-)
-from app.common.domain.community.board import BoardCreateForm
-from app.common.domain.community.canvas import CanvasCreateForm, CanvasPatchForm, utc_now
-from app.common.domain.community.tag import TagCreateForm, TagSearchQuery
+from app.common.community_errors import AuthErrorCode, CanvasErrorCode
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
 from app.modules.community.board.module import BoardModuleImpl
 from app.modules.community.canvas.module import CanvasModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
+from app.modules.community.common.domain.canvas import utc_now
 from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.exceptions import AuthException, CanvasException
 from app.modules.community.common.infrastructure.board_repository import (
     BoardRepository,
     BoardTransaction,
@@ -48,7 +42,13 @@ from app.modules.community.common.infrastructure.schema import (
 )
 from app.modules.community.common.infrastructure.tag_repository import TagTransaction
 from app.modules.community.common.infrastructure.users import users
+from app.modules.community.common.interface import (
+    BoardCreateCommand,
+    CanvasCreateCommand,
+    CanvasPatchCommand,
+)
 from app.modules.community.tag.infrastructure.repository import SqlTagRepository as TagRepository
+from app.modules.community.tag.interface import TagCreateCommand, TagSearchQuery
 from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 
@@ -102,9 +102,9 @@ async def seed_existing_content(test_db):
         await db.commit()
     boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     first = await boards.create(
-        owner.id, BoardCreateForm(name="태그 이전 보드", slug="tag-existing")
+        owner.id, BoardCreateCommand(name="태그 이전 보드", slug="tag-existing")
     )
-    other = await boards.create(owner.id, BoardCreateForm(name="다른 보드", slug="tag-other"))
+    other = await boards.create(owner.id, BoardCreateCommand(name="다른 보드", slug="tag-other"))
     # The fixture intentionally seeds an older migration without calling current-schema reads.
     async with test_db() as db:
         shelf = await db.scalar(
@@ -180,19 +180,19 @@ async def assert_tag_transactions(test_db, seed):
     service = CanvasModuleImpl(CanvasAccess(BoardPermissions()), CanvasRepository(test_db))
     results = await asyncio.gather(
         *[
-            tags.get_or_create(writer.id, TagCreateForm(name=name))
+            tags.get_or_create(writer.id, TagCreateCommand(name=name))
             for name in ["Straße", "STRASSE", " strasse ", "straße"]
         ]
     )
     assert sum(item.created for item in results) == 1
     assert len({item.tag.id for item in results}) == len({item.tag.name for item in results}) == 1
     common = results[0].tag
-    second = (await tags.get_or_create(owner.id, TagCreateForm(name="한글"))).tag
-    third = (await tags.get_or_create(owner.id, TagCreateForm(name="C++"))).tag
-    composed = await tags.get_or_create(writer.id, TagCreateForm(name="가"))
-    assert (await tags.get_or_create(owner.id, TagCreateForm(name="가"))).tag == composed.tag
+    second = (await tags.get_or_create(owner.id, TagCreateCommand(name="한글"))).tag
+    third = (await tags.get_or_create(owner.id, TagCreateCommand(name="C++"))).tag
+    composed = await tags.get_or_create(writer.id, TagCreateCommand(name="가"))
+    assert (await tags.get_or_create(owner.id, TagCreateCommand(name="가"))).tag == composed.tag
     assert (await tags.search(TagSearchQuery(q="STRASSE"))).items == [common]
-    literal = (await tags.get_or_create(writer.id, TagCreateForm(name="100%_"))).tag
+    literal = (await tags.get_or_create(writer.id, TagCreateCommand(name="100%_"))).tag
     assert (await tags.search(TagSearchQuery(q="%_"))).items == [literal]
     async with test_db() as db:
         assert (
@@ -210,7 +210,7 @@ async def assert_tag_transactions(test_db, seed):
         return await service.change(
             writer.id,
             canvas.id,
-            CanvasPatchForm(expected_revision=revision, tag_ids=tag_ids, **fields),
+            CanvasPatchCommand(expected_revision=revision, tag_ids=tag_ids, **fields),
         )
 
     raced = await asyncio.gather(
@@ -220,7 +220,7 @@ async def assert_tag_transactions(test_db, seed):
     )
     assert sum(not isinstance(item, Exception) for item in raced) == 1, raced
     loser = next(item for item in raced if isinstance(item, Exception))
-    assert isinstance(loser, CanvasException) and loser.code == CanvasErrorCode.CONFLICT.code
+    assert isinstance(loser, CanvasException) and loser.code == CanvasErrorCode.CONFLICT
     assert loser.details == {"current_revision": 1}
     winner = next(item for item in raced if not isinstance(item, Exception))
     assert winner.canvas.revision == 1 and winner.document_revision == 4
@@ -229,12 +229,12 @@ async def assert_tag_transactions(test_db, seed):
     assert (await change(1, list(reversed(ids)))).canvas == winner.canvas
     with pytest.raises(CanvasException) as stale:
         await change(0, ids)
-    assert stale.value.code == CanvasErrorCode.CONFLICT.code
+    assert stale.value.code == CanvasErrorCode.CONFLICT
     before = await content_state(test_db)
     before_links = winner.canvas.tags
     with pytest.raises(CanvasException) as missing:
         await change(1, [uuid4()], title="rollback")
-    assert missing.value.code == CanvasErrorCode.INVALID_TAGS.code
+    assert missing.value.code == CanvasErrorCode.INVALID_TAGS
     assert await content_state(test_db) == before
     original_replace = TagTransaction.replace_canvas_tags
 
@@ -256,7 +256,7 @@ async def assert_tag_transactions(test_db, seed):
         with patch(target, **options):
             with pytest.raises(CanvasException) as failure:
                 await change(1, [third.id], title="실패한 수정")
-        assert failure.value.code == CanvasErrorCode.UNAVAILABLE.code
+        assert failure.value.code == CanvasErrorCode.UNAVAILABLE
         assert await content_state(test_db) == before
         assert (await service.get(writer.id, canvas.id)).canvas.tags == before_links
 
@@ -266,7 +266,7 @@ async def assert_tag_transactions(test_db, seed):
     reused = await service.create(
         owner.id,
         other.id,
-        CanvasCreateForm(
+        CanvasCreateCommand(
             shelf_id=next(s.id for s in other_home.shelves if s.is_default),
             title="다른 보드에서도 재사용",
             tag_ids=[common.id],
@@ -278,7 +278,7 @@ async def assert_tag_transactions(test_db, seed):
         await service.create(
             owner.id,
             other.id,
-            CanvasCreateForm(
+            CanvasCreateCommand(
                 shelf_id=reused.canvas.shelf_id, title="거부할 생성", tag_ids=[uuid4()]
             ),
         )
@@ -306,7 +306,7 @@ async def assert_tag_transactions(test_db, seed):
                 await blocker.commit()
                 with pytest.raises(CanvasException) as forbidden:
                     await asyncio.wait_for(pending, 5)
-                assert forbidden.value.code == CanvasErrorCode.FORBIDDEN.code
+                assert forbidden.value.code == CanvasErrorCode.FORBIDDEN
             finally:
                 if not pending.done():
                     pending.cancel()
@@ -329,7 +329,7 @@ async def assert_tag_transactions(test_db, seed):
         await blocker.flush()
         with patch.object(AsyncSession, "scalar", new=observed_user):
             pending = asyncio.create_task(
-                tags.get_or_create(writer.id, TagCreateForm(name="inactive"))
+                tags.get_or_create(writer.id, TagCreateCommand(name="inactive"))
             )
             try:
                 await asyncio.wait_for(entered.wait(), 5)
@@ -337,7 +337,7 @@ async def assert_tag_transactions(test_db, seed):
                 await blocker.commit()
                 with pytest.raises(AuthException) as inactive:
                     await asyncio.wait_for(pending, 5)
-                assert inactive.value.code == AuthErrorCode.USER_NOT_FOUND.code
+                assert inactive.value.code == AuthErrorCode.USER_NOT_FOUND
             finally:
                 if not pending.done():
                     pending.cancel()

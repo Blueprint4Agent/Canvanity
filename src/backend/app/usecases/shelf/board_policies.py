@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.board import BoardPoliciesResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.shelf.interface import ShelfModule
+from app.modules.community.shelf.interface import BoardPoliciesResult, ShelfModule
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +13,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: BoardPoliciesResponse
+    value: BoardPoliciesResult
 
 
 class BoardPolicies(BaseUseCase[Input, Output]):

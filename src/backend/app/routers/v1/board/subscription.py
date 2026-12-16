@@ -1,14 +1,12 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Response
+from pydantic import BaseModel
 
 from app.common.community_errors import BoardErrorCode
 from app.http.dependencies.authentication import SessionUser
 from app.http.openapi import error_responses
 from app.injection import inject
-from app.routers.common.board import (
-    BoardSubscriptionResponse,
-)
 from app.usecases.board.get_board_subscription import (
     GetBoardSubscription,
     Input as GetBoardSubscriptionInput,
@@ -19,6 +17,11 @@ from app.usecases.board.set_board_subscription import (
 )
 
 from .responses import READ_ERRORS
+
+
+class BoardSubscriptionResponse(BaseModel):
+    subscribed: bool
+
 
 router = APIRouter()
 

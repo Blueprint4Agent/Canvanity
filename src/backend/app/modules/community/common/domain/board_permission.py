@@ -4,15 +4,15 @@ from collections.abc import Mapping
 from typing import Protocol
 from uuid import UUID
 
-from app.common.community_errors import BoardErrorCode, BoardException
-from app.common.domain.community.board import (
-    ACTIONS,
-    BOARD_SETTING_FIELDS,
-    BOARD_STAFF_ROLES,
-    BoardMemberPatchForm,
-    BoardSettingsPatchForm,
-)
+from app.common.community_errors import BoardErrorCode
+from app.common.domain.community.board_fields import BOARD_SETTING_FIELDS
 from app.common.domain.community.board_policy import BoardAction
+from app.modules.community.common.domain.board_rules import ACTIONS, BOARD_STAFF_ROLES
+from app.modules.community.common.exceptions import BoardException
+from app.modules.community.common.interface import (
+    BoardMemberPatchCommand,
+    BoardSettingsPatchCommand,
+)
 
 from .entity import (
     Board,
@@ -47,10 +47,10 @@ class BoardPermissionPolicy(Protocol):
     def check_manage_grades(self, board: Board, actor: BoardMember | None) -> None: ...
     def check_invite(self, board: Board, actor: BoardMember | None) -> None: ...
     def check_settings_change(
-        self, board: Board, actor: BoardMember | None, form: BoardSettingsPatchForm
+        self, board: Board, actor: BoardMember | None, form: BoardSettingsPatchCommand
     ) -> None: ...
     def check_member_change(
-        self, board: Board, actor: BoardMember, target: BoardMember, form: BoardMemberPatchForm
+        self, board: Board, actor: BoardMember, target: BoardMember, form: BoardMemberPatchCommand
     ) -> None: ...
 
 
@@ -167,7 +167,7 @@ class BoardPermissions(BoardPermissionPolicy):
             raise BoardException(BoardErrorCode.FORBIDDEN)
 
     def check_settings_change(
-        self, board: Board, actor: BoardMember | None, form: BoardSettingsPatchForm
+        self, board: Board, actor: BoardMember | None, form: BoardSettingsPatchCommand
     ) -> None:
         self.member_scope(board, actor, audit=True)
         fields = form.fields_set & set(BOARD_SETTING_FIELDS)
@@ -181,7 +181,7 @@ class BoardPermissions(BoardPermissionPolicy):
             raise BoardException(BoardErrorCode.FORBIDDEN)
 
     def check_member_change(
-        self, board: Board, actor: BoardMember, target: BoardMember, form: BoardMemberPatchForm
+        self, board: Board, actor: BoardMember, target: BoardMember, form: BoardMemberPatchCommand
     ) -> None:
         self.member_scope(board, actor)
         if board.status != "active":

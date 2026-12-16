@@ -270,3 +270,28 @@ def test_deletion_rollback_keeps_account_and_discards_notice(integration_client,
     assert replay.json()["detail"]["error"] == "ACCOUNT_DELETE_CODE_INVALID"
     cleanup.assert_not_awaited()
     revoke.assert_not_awaited()
+
+
+def test_deletion_rechecks_proof_after_initial_verification(integration_client, monkeypatch):
+    """사전 확인 후 다른 요청이 먼저 사용한 코드로는 탈퇴할 수 없다."""
+    from app.modules.auth.verification.module import VerificationModuleImpl
+    from tests.fixtures.account import request_delete_code
+
+    client = integration_client
+    signup = client.post("/api/v1/auth/signup", json=build_signup_payload()).json()
+    login = client.post("/api/v1/auth/login", json=build_login_payload()).json()
+    headers = {"Authorization": "Bearer " + login["access_token"]}
+    code = request_delete_code(client, headers, monkeypatch)
+    check = VerificationModuleImpl.check_deletion_code
+
+    async def consume_after_check(self, user_id, proof):
+        await check(self, user_id, proof)
+        await self.consume_deletion_code(user_id, proof)
+
+    monkeypatch.setattr(VerificationModuleImpl, "check_deletion_code", consume_after_check)
+    response = client.request(
+        "DELETE", "/api/v1/auth/me", headers=headers, json={"email": signup["email"], "code": code}
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"] == "ACCOUNT_DELETE_CODE_INVALID"
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200

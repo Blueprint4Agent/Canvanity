@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.common.domain.community.canvas_comment import CommentResponse
 from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
-from app.modules.community.canvas_comment.interface import CanvasCommentModule
+from app.modules.community.canvas_comment.interface import CanvasCommentModule, CommentResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +14,7 @@ class Input(BaseInput):
 
 @dataclass(frozen=True, slots=True)
 class Output(BaseOutput):
-    value: CommentResponse
+    value: CommentResult
 
 
 class GetCanvasComment(BaseUseCase[Input, Output]):

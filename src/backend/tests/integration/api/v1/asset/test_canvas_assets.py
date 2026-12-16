@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.community_errors import AssetErrorCode, AssetException
+from app.common.community_errors import AssetErrorCode
 from app.infrastructure.database.provider import get_db
 from app.infrastructure.object_storage.base import StorageError, StorageErrorCode
 from app.infrastructure.object_storage.identity import StorageLocation
@@ -22,6 +22,7 @@ from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
 from app.modules.community.cleanup.module import AssetCleanupModuleImpl
 from app.modules.community.common.domain.board_permission import BoardPermissions
 from app.modules.community.common.domain.canvas_access import CanvasAccess
+from app.modules.community.common.exceptions import AssetException
 from app.modules.community.common.infrastructure.asset_repository import AssetRepository
 from app.modules.community.common.infrastructure.image import WebPImageEncoder
 from app.modules.community.common.infrastructure.image_storage import PrivateImageStorage
@@ -236,7 +237,7 @@ def test_draft_and_publication_references_both_protect_until_last_reference_is_r
     other = create(r).json()["canvas"]["id"]
     with pytest.raises(AssetException) as caught:
         references(r, [asset_id], canvas_id=UUID(other))
-    assert caught.value.code == AssetErrorCode.INVALID_REFERENCE.code
+    assert caught.value.code == AssetErrorCode.INVALID_REFERENCE
     references(r, [], scope="publication")
     assert stored(r)[0][0].expires_at is not None
     due_now(r)

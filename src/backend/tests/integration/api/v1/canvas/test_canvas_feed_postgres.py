@@ -13,9 +13,13 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.common.domain.community.canvas import CanvasCreateForm, CanvasPatchForm, CanvasPublishForm
 from app.config.runtime import database_config
 from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.common.interface import (
+    CanvasCreateCommand,
+    CanvasPatchCommand,
+    CanvasPublishCommand,
+)
 from tests.integration.api.v1.canvas.test_canvas_feed import (
     assert_feed_lifecycle,
     assert_feed_policy_parity,
@@ -37,7 +41,7 @@ async def assert_statement_snapshot(test_db, r, plan_path):
     created = await r.canvas.create(
         r.owner.id,
         r.boards[0].id,
-        CanvasCreateForm(
+        CanvasCreateCommand(
             shelf_id=r.shelves[0].id,
             title="이전 일관 공개본",
             visibility="public",
@@ -48,7 +52,7 @@ async def assert_statement_snapshot(test_db, r, plan_path):
     await r.canvas.publish(
         r.owner.id,
         canvas_id,
-        CanvasPublishForm(
+        CanvasPublishCommand(
             expected_metadata_revision=0,
             expected_document_revision=0,
             expected_publication_revision=0,
@@ -80,7 +84,7 @@ async def assert_statement_snapshot(test_db, r, plan_path):
             await r.canvas.change(
                 r.owner.id,
                 canvas_id,
-                CanvasPatchForm(
+                CanvasPatchCommand(
                     expected_revision=0,
                     title="새로운 공개본",
                     visibility="members",
@@ -90,7 +94,7 @@ async def assert_statement_snapshot(test_db, r, plan_path):
             await r.canvas.publish(
                 r.owner.id,
                 canvas_id,
-                CanvasPublishForm(
+                CanvasPublishCommand(
                     expected_metadata_revision=1,
                     expected_document_revision=0,
                     expected_publication_revision=1,

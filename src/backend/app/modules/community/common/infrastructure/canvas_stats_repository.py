@@ -3,7 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import delete, func, select, tuple_
 
-from app.common.domain.community.canvas_stats import CanvasActivityCounts
+from app.modules.community.common.domain.canvas_stats import CanvasActivityCounts
 from app.modules.community.common.infrastructure.canvas_repository import (
     CanvasTransaction,
     CanvasUnitOfWork,

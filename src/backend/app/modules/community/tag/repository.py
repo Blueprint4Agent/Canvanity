@@ -1,13 +1,13 @@
 from typing import Protocol
 
-from app.common.domain.community.tag import (
-    TagCatalogResponse,
-    TagCreateForm,
+from app.modules.community.tag.interface import (
+    TagCatalogResult,
+    TagCreateCommand,
     TagCreationResult,
     TagSearchQuery,
 )
 
 
 class TagRepository(Protocol):
-    async def search(self, query: TagSearchQuery) -> TagCatalogResponse: ...
-    async def get_or_create(self, user_id: int, form: TagCreateForm) -> TagCreationResult: ...
+    async def search(self, query: TagSearchQuery) -> TagCatalogResult: ...
+    async def get_or_create(self, user_id: int, form: TagCreateCommand) -> TagCreationResult: ...

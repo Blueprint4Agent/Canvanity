@@ -16,14 +16,6 @@ class BoardMediaSlot(StrEnum):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class GradeSummary:
-    id: UUID
-    name: str
-    rank: int
-    is_default: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class ActionPolicy:
     audience: Literal["public", "members"]
     min_grade_id: UUID | None = None
