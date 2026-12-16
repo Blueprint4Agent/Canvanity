@@ -17,12 +17,19 @@ class Principal(BaseOutput):
     keyboard_shortcuts: dict[str, list[str]] | None
     bio: str | None
     location: str | None
+    handle: str | None
+    interests: tuple[str, ...]
     has_password: bool
     oauth_providers: tuple[str, ...]
 
     @classmethod
     def from_user(
-        cls, user: UserInfo, *, has_password: bool, oauth_providers: tuple[str, ...]
+        cls,
+        user: UserInfo,
+        *,
+        interests: tuple[str, ...],
+        has_password: bool,
+        oauth_providers: tuple[str, ...],
     ) -> "Principal":
         return cls(
             id=user.id,
@@ -35,6 +42,8 @@ class Principal(BaseOutput):
             keyboard_shortcuts=user.keyboard_shortcuts,
             bio=user.bio,
             location=user.location,
+            handle=user.handle,
+            interests=interests,
             has_password=has_password,
             oauth_providers=oauth_providers,
         )

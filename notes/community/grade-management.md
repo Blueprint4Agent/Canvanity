@@ -31,7 +31,7 @@ PATCH의 필드 생략은 유지, 명시적 null은 422다. 기본 등급 해제
 
 ## 원자성과 감사
 
-변경은 기존 models/board.py의 Board 행 잠금 아래에서 현재 운영 권한과 revision을 재검사한다. 서비스는 정책/오케스트레이션, 모델은 SQL·세션·ORM 변경·commit/rollback·DB 오류 정규화를 담당한다. 새 Repository 파일이나 DB 세션 전달을 추가하지 않는다.
+변경은 `BoardTransaction`의 Board 행 잠금 아래에서 현재 운영 권한과 revision을 재검사한다. `BoardGradeModule`은 등급 정책을 적용하고 저장소는 SQL·세션·ORM 변경·commit/rollback·DB 오류 정규화를 담당한다. 새 Repository 파일이나 DB 세션 전달을 추가하지 않는다.
 
 등급은 1~20개이고 기본 등급은 정확히 하나다. 기본값 전환은 이전 기본 플래그를 먼저 flush한 뒤 새 기본값을 지정한다. 순서 변경은 기존/최종 rank와 겹치지 않는 작은 양수 임시 rank로 flush한 다음 최종 rank로 다시 flush한다. 기존 최대 rank에 더하는 방식은 정수 범위 초과가 가능하므로 사용하지 않는다. 즉시 적용되는 유니크 제약을 완화하지 않는다.
 
@@ -43,7 +43,7 @@ PATCH의 필드 생략은 유지, 명시적 null은 422다. 기본 등급 해제
 
 ## 기본 예외 메시지 검토
 
-Board의 enum → ServiceException → 공통 응답 빌더/전역 핸들러 구성은 Auth/APIKey 등과 같다. Board에만 한국어였던 default_message는 기존 도메인과 동일하게 영어 기본 메시지로 정리했다. 전역 핸들러는 Accept-Language로 번역하지 않는다. 프런트는 `detail.error` 코드에 연결된 한국어/영어 i18n을 사용하며 에러 코드·HTTP 상태·details 모양은 유지한다. 이번 작업에 UI 실행 코드는 추가하지 않는다.
+`BoardException`은 `DomainError`를 상속하며 `BoardErrorCode`와 필요한 세부 정보를 전달한다. `HTTP_ERRORS`에서 HTTP 상태와 영어 기본 메시지를 정한다. 전역 핸들러는 Accept-Language로 번역하지 않는다. 프런트는 `detail.error` 코드에 연결된 한국어/영어 i18n을 사용하며 에러 코드·HTTP 상태·details 모양은 유지한다. 이번 작업에 UI 실행 코드는 추가하지 않는다.
 
 ## 검증과 후속
 

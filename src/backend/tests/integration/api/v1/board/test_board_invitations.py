@@ -4,9 +4,9 @@ from uuid import UUID
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.models.board import Board, BoardMember
-from app.models.user import User
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.board import Board, BoardMember
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import (
     roster as roster,
     snapshot,

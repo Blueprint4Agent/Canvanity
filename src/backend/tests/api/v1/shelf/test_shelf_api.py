@@ -1,21 +1,20 @@
-from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.deps import get_current_session_user, get_current_token_user
-from app.main import register_exception_handlers
-from app.models.board import (
+from app.common.community.board import (
     ACTIONS,
     BoardPoliciesResponse,
     ShelfPoliciesResponse,
     ShelfResponse,
     ShelvesResponse,
 )
+from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
+from app.http.exception_handlers import register_exception_handlers
+from app.modules.community.board.interface import ShelfModule
 from app.routers.v1.shelf import router
-from app.services.shelf import ShelfService
 
 pytestmark = pytest.mark.api_test
 BOARD = "00000000-0000-0000-0000-000000000001"
@@ -42,15 +41,14 @@ DATA = {
 
 
 @pytest.fixture
-def shelf_api(sample_user):
+def shelf_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     app.dependency_overrides[get_current_token_user] = lambda: None
-    service = AsyncMock(spec=ShelfService)
-    app.dependency_overrides[ShelfService] = lambda: service
-    return TestClient(app), service
+    module = mock_module(ShelfModule)
+    return TestClient(app), module
 
 
 OPERATIONS = [
@@ -75,7 +73,7 @@ OPERATIONS = [
 
 @pytest.mark.parametrize("method,path,body,operation,status", OPERATIONS)
 def test_shelf_router_success_contract(shelf_api, method, path, body, operation, status):
-    client, service = shelf_api
+    client, module = shelf_api
     if operation in {"list", "reorder"}:
         result = ShelvesResponse(items=[DATA], board_revision=4)
     elif "board_policies" in operation:
@@ -92,7 +90,7 @@ def test_shelf_router_success_contract(shelf_api, method, path, body, operation,
         result = 4
     else:
         result = ShelfResponse(shelf=DATA, board_revision=4)
-    getattr(service, operation).return_value = result
+    getattr(module, operation).return_value = result
     payload = {"expected_revision": 3, "reason": "분류 설정", **body} if body is not None else None
     response = client.request(method, path, json=payload)
     assert response.status_code == status, response.text
@@ -103,18 +101,18 @@ def test_shelf_router_success_contract(shelf_api, method, path, body, operation,
         assert response.json() == result.model_dump(mode="json")
     if status == 201:
         assert response.headers["location"] == PATH
-    getattr(service, operation).assert_awaited_once()
+    getattr(module, operation).assert_awaited_once()
 
 
 @pytest.mark.parametrize(
     "method,path,body,operation,status", [o for o in OPERATIONS if o[3] not in {"list", "get"}]
 )
 def test_shelf_management_requires_session(shelf_api, method, path, body, operation, status):
-    client, service = shelf_api
+    client, module = shelf_api
     client.app.dependency_overrides.pop(get_current_session_user)
     payload = {"expected_revision": 3, "reason": "설정", **body} if body is not None else None
     assert client.request(method, path, json=payload).status_code == 401
-    getattr(service, operation).assert_not_awaited()
+    getattr(module, operation).assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -140,13 +138,13 @@ def test_shelf_management_requires_session(shelf_api, method, path, body, operat
         {"name": "통과", "reason": " "},
     ],
 )
-def test_shelf_patch_rejects_invalid_fields_before_service(shelf_api, fields):
-    client, service = shelf_api
+def test_shelf_patch_rejects_invalid_fields_before_module(shelf_api, fields):
+    client, module = shelf_api
     assert (
         client.patch(PATH, json={"expected_revision": 3, "reason": "설정", **fields}).status_code
         == 422
     )
-    service.change.assert_not_awaited()
+    module.change.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -163,16 +161,16 @@ def test_shelf_patch_rejects_invalid_fields_before_service(shelf_api, fields):
     ],
 )
 def test_policy_shape_and_complete_replacement_are_required(shelf_api, actions):
-    client, service = shelf_api
+    client, module = shelf_api
     response = client.put(
         BASE + "/policies", json={"expected_revision": 3, "reason": "정책", "actions": actions}
     )
     assert response.status_code == 422, response.text
-    service.set_board_policies.assert_not_awaited()
+    module.set_board_policies.assert_not_awaited()
 
 
 def test_shelf_order_rejects_duplicate_and_oversized_ids(shelf_api):
-    client, service = shelf_api
+    client, module = shelf_api
     for ids in ([], [SHELF, SHELF], [str(UUID(int=i + 1)) for i in range(101)]):
         assert (
             client.patch(
@@ -181,4 +179,4 @@ def test_shelf_order_rejects_duplicate_and_oversized_ids(shelf_api):
             ).status_code
             == 422
         )
-    service.reorder.assert_not_awaited()
+    module.reorder.assert_not_awaited()

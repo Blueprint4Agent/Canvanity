@@ -10,20 +10,25 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.session import get_db
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.asset import Asset, AssetDeletionOutbox, AssetTransaction, CanvasAssetRef
-from app.models.board import ACTIONS, BoardMember
-from app.models.canvas import (
+from app.common.community.board import ACTIONS
+from app.common.community.canvas import (
     MAX_CANVAS_REVISION,
     CanvasContent,
-    CanvasDocument,
     CanvasDocumentSaveForm,
-    CanvasRepository,
     utc_now,
 )
-from app.models.user import User
-from app.services.canvas import CanvasService
+from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.infrastructure.database.provider import get_db
+from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.common.infrastructure.asset import (
+    Asset,
+    AssetDeletionOutbox,
+    AssetTransaction,
+    CanvasAssetRef,
+)
+from app.modules.community.common.infrastructure.board import BoardMember
+from app.modules.community.common.infrastructure.canvas import CanvasDocument, CanvasRepository
+from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import (
     drain,
@@ -132,7 +137,7 @@ def test_typed_document_roundtrip_independent_revision_and_repeated_save(images)
 def test_two_connections_have_one_document_cas_winner_and_only_its_refs(images):
     r = images
     asset_ids = [upload(r).json()["id"] for _ in range(2)]
-    service = CanvasService(r.access, CanvasRepository())
+    service = CanvasModuleImpl(r.access, CanvasRepository(get_db))
 
     async def compete():
         return await asyncio.gather(
@@ -321,7 +326,10 @@ def test_save_failure_rolls_back_document_revision_refs_ttl_and_outbox(images, f
             raise SQLAlchemyError("flush failed")
 
     target, replacement = (
-        ("app.models.asset.AssetTransaction.replace_refs", fail_refs)
+        (
+            "app.modules.community.common.infrastructure.asset.AssetTransaction.replace_refs",
+            fail_refs,
+        )
         if failure == "refs"
         else ("sqlalchemy.ext.asyncio.AsyncSession.flush", fail_flush)
         if failure == "flush"

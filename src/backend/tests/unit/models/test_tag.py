@@ -3,7 +3,7 @@ import unicodedata
 import pytest
 from pydantic import ValidationError
 
-from app.models.tag import TagCreateForm, TagSearchQuery, normalize_tag_name
+from app.common.community.tag import TagCreateForm, TagSearchQuery, normalize_tag_name
 
 
 @pytest.mark.parametrize(

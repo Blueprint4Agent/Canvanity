@@ -8,6 +8,7 @@ from app.modules.auth.credential.interface import CredentialModule
 from app.modules.auth.identity.interface import IdentityModule
 from app.modules.auth.oauth.interface import OAuthSettings
 from app.modules.auth.session.interface import SessionModule
+from app.modules.community.account.interface import CommunityAccountModule
 from app.modules.user.profile.interface import ProfileModule
 
 
@@ -23,8 +24,13 @@ class Output(BaseOutput):
 
 class ClientProfile(BaseUseCase[Input, Output]):
     def __init__(
-        self, profiles: ProfileModule, identities: IdentityModule, credentials: CredentialModule
+        self,
+        community: CommunityAccountModule,
+        profiles: ProfileModule,
+        identities: IdentityModule,
+        credentials: CredentialModule,
     ):
+        self._community = community
         self._profiles = profiles
         self._identities = identities
         self._credentials = credentials
@@ -37,6 +43,7 @@ class ClientProfile(BaseUseCase[Input, Output]):
         return Output(
             dict(
                 profile,
+                interests=await self._community.interests(data.user_id),
                 has_password=await self._credentials.has_password(data.user_id),
                 oauth_providers=await self._identities.connected_providers(data.user_id),
             )

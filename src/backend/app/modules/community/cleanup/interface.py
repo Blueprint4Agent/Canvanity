@@ -1,0 +1,13 @@
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+
+class AssetCleanupModule(Protocol):
+    async def retry(self, job_id: UUID) -> bool: ...
+    async def drain(self, *, limit: int) -> dict[str, int]: ...
+    async def inventory(self, *, limit: int) -> list[dict]: ...
+
+
+class ViewRetentionModule(Protocol):
+    async def prune(self, *, at: datetime | None, limit: int) -> int: ...

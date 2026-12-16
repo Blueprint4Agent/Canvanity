@@ -1,29 +1,27 @@
-from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.deps import get_current_session_user
-from app.main import register_exception_handlers
-from app.models.board import BoardOwnershipTransferResponse
+from app.common.community.board import BoardOwnershipTransferResponse
+from app.http.dependencies.authentication import get_current_session_user
+from app.http.exception_handlers import register_exception_handlers
+from app.modules.community.board.interface import BoardModule
 from app.routers.v1.board import router
-from app.services.board import BoardService
 
 pytestmark = pytest.mark.api_test
 PATH = "/api/v1/boards/00000000-0000-0000-0000-000000000001/ownership-transfer"
 
 
 @pytest.fixture
-def ownership_api(sample_user):
+def ownership_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1/boards")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
-    service = AsyncMock(spec=BoardService)
-    app.dependency_overrides[BoardService] = lambda: service
-    return TestClient(app), service
+    module = mock_module(BoardModule)
+    return TestClient(app), module
 
 
 def test_ownership_requires_bearer():
@@ -39,8 +37,8 @@ def test_ownership_requires_bearer():
 
 
 def test_ownership_route_returns_explicit_receipt(ownership_api):
-    client, service = ownership_api
-    service.transfer_ownership.return_value = BoardOwnershipTransferResponse(
+    client, module = ownership_api
+    module.transfer_ownership.return_value = BoardOwnershipTransferResponse(
         board_id=UUID(PATH.split("/")[-2]),
         previous_owner_id=1,
         owner_id=2,
@@ -50,9 +48,9 @@ def test_ownership_route_returns_explicit_receipt(ownership_api):
         PATH, json={"expected_revision": 0, "target_user_id": 2, "reason": "  위임  "}
     )
     assert response.status_code == 200
-    assert response.json() == service.transfer_ownership.return_value.model_dump(mode="json")
+    assert response.json() == module.transfer_ownership.return_value.model_dump(mode="json")
     assert response.headers["cache-control"] == "private, no-store"
-    assert service.transfer_ownership.call_args.args[2].reason == "위임"
+    assert module.transfer_ownership.call_args.args[2].reason == "위임"
 
 
 @pytest.mark.parametrize(
@@ -72,10 +70,10 @@ def test_ownership_route_returns_explicit_receipt(ownership_api):
         {"status": "active"},
     ],
 )
-def test_invalid_ownership_input_never_reaches_service(ownership_api, changes):
-    client, service = ownership_api
+def test_invalid_ownership_input_never_reaches_module(ownership_api, changes):
+    client, module = ownership_api
     response = client.post(
         PATH, json={"expected_revision": 0, "target_user_id": 2, "reason": "위임", **changes}
     )
     assert response.status_code == 422
-    service.transfer_ownership.assert_not_awaited()
+    module.transfer_ownership.assert_not_awaited()

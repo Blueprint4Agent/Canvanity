@@ -7,6 +7,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,6 +23,11 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     role: Mapped[str] = mapped_column(String(20), default="user", nullable=False)
     profile_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    handle: Mapped[str | None] = mapped_column(String(24), unique=True, index=True, nullable=True)
+    # 0021 JSON mirror is retained for existing installations. Read the active catalog links.
+    legacy_interests: Mapped[list[str]] = mapped_column(
+        "interests", JSON, default=list, server_default=text("'[]'"), nullable=False
+    )
     bio: Mapped[str | None] = mapped_column(String(100), nullable=True)
     location: Mapped[str | None] = mapped_column(String(100), nullable=True)
     profile_photo: Mapped[dict | None] = mapped_column(JSON, nullable=True)

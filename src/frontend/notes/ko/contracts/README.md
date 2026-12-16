@@ -1,14 +1,24 @@
-# 고정된 B4 API 계약
+# Canvanity API 계약
 
-타입 생성 입력은 자체 `contracts/openapi.json`이고 출처는 `contracts/source.json`입니다.
-검토된 제공자 스냅샷과 출처를 갱신하고 `make api-generate`, `make check test build`를 실행합니다.
-스키마·생성 타입·호출부 변경을 함께 B4React PR에 반영한 뒤 부모의 서브모듈 포인터를 갱신합니다.
-부모는 자신의 계약과 JSON 의미상 일치를 검사하며 설치·빌드 중 프론트 계약을 덮어쓰지 않습니다.
+타입 생성 입력은 프런트엔드의 `contracts/openapi.json`이고 출처는 `contracts/source.json`입니다.
+루트 `contracts/openapi.json`과 소비자 계약·생성 타입을 Canvanity의 같은 커밋/PR에서 갱신합니다.
+출처의 `ref: same-commit`은 현재 통합 변경을 뜻합니다.
+루트 `make frontend-api-generate`로 타입을 만들고 `make verify-plan` → `make verify`를 실행합니다.
+설치·빌드는 고정된 로컬 입력을 사용하며 실행 중인 서버에서 계약을 가져오지 않습니다.
 
-현재 동작 기준은 `source.json`에 고정된 B4FastAPI 커밋의 `contracts/README.md`입니다.
+현재 동작 기준은 같은 커밋의 루트 `contracts/README.md`와 도메인 구현 계약입니다.
 경로·operation ID·에러 코드·쿠키/bearer 인증·OAuth 리다이렉트·readiness·SSE 동작이 같아야 합니다.
 OpenAPI 일치만으로 런타임 호환성이 입증되지는 않습니다. 기존 refresh-token·realtime 제한은 유지합니다.
 Spring Boot 구현 시 제공자 중립 계약 저장소로 승격할 수 있습니다.
+
+## 인증 요청과 응답
+
+JSON 요청에는 계약에 선언된 필드만 담습니다. 프로필 변경에는 변경할 필드를 하나 이상 보내고
+변경하지 않는 이름은 생략합니다. 사진 관리는 별도 사진 API를 사용합니다.
+
+세션 갱신 시마다 `GET /api/v1/auth/csrf`를 호출합니다. 생성 타입에 맞춰 `params.header`로
+`X-CSRF-Bootstrap: 1`을 전달하고, 받은 토큰은 바로 이어지는 갱신 요청의 `X-CSRF-Token`에만 사용합니다.
+인증 메시지와 인증 코드 요청 결과는 각각 `MessageResponse`와 `VerificationCodeResponse`를 사용합니다.
 
 ## 관리자 사용자 목록
 

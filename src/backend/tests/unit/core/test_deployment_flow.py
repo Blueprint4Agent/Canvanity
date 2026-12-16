@@ -303,7 +303,7 @@ def test_prefix_smoke_fetches_stripped_upstream_asset(monkeypatch, asset_path):
     assert requests[-1] == "http://127.0.0.1:8001/assets/app.js"
 
 
-@pytest.mark.parametrize("layout", ["config", "common/config", "broken"])
+@pytest.mark.parametrize("layout", ["config", "common/config", "core/config", "broken"])
 def test_image_preflight_uses_shipped_settings(tmp_path, layout):
     """Scenario: recovery works with older images without hiding broken current settings."""
     import sys
@@ -315,12 +315,19 @@ def test_image_preflight_uses_shipped_settings(tmp_path, layout):
     (app / "__init__.py").touch()
     settings = app / ("common/config" if layout == "broken" else layout)
     settings.mkdir(parents=True)
-    (settings / "__init__.py").touch()
-    (settings / "runtime.py").write_text(
-        "from types import SimpleNamespace\n"
-        "mail_config = SimpleNamespace(get_smtp_validation_errors=lambda: [])\n"
-        "oauth_config = SimpleNamespace(get_oauth_validation_errors=lambda: [])\n"
-    )
+    if layout == "core/config":
+        (settings / "__init__.py").write_text(
+            "from types import SimpleNamespace\n"
+            "SETTINGS = SimpleNamespace(get_smtp_validation_errors=lambda: [], "
+            "get_oauth_validation_errors=lambda: [])\n"
+        )
+    else:
+        (settings / "__init__.py").touch()
+        (settings / "runtime.py").write_text(
+            "from types import SimpleNamespace\n"
+            "mail_config = SimpleNamespace(get_smtp_validation_errors=lambda: [])\n"
+            "oauth_config = SimpleNamespace(get_oauth_validation_errors=lambda: [])\n"
+        )
     if layout == "broken":
         (app / "config").mkdir()
         (app / "config/__init__.py").touch()

@@ -24,9 +24,13 @@ from app.http.frontend import mount_frontend, validate_frontend_path
 from app.http.middleware import PrefixPathMiddleware, RequestLoggingMiddleware
 from app.http.openapi import register_openapi_contracts
 from app.infrastructure.database.migrations import run_startup_schema_migrations
-from app.infrastructure.database.provider import dispose_db, init_db
+from app.infrastructure.database.provider import dispose_db
 from app.infrastructure.mail.provider import mail_transport
-from app.infrastructure.object_storage.provider import object_storage_lifespan, request_storage
+from app.infrastructure.object_storage.provider import (
+    object_storage_lifespan,
+    request_storage,
+    request_storage_location,
+)
 from app.infrastructure.observability.display import display_options
 from app.infrastructure.observability.integration_health import INTEGRATION_HEALTH
 from app.infrastructure.observability.log_export import setup_log_export
@@ -137,9 +141,6 @@ async def application_lifespan(app: FastAPI) -> AsyncIterator[None]:
             startup_phase("database", "Migrating…")
             await run_startup_schema_migrations(database_config.DATABASE_URL)
             logger.info("Database schema migration check complete (target=head).")
-            startup_phase("database", "Initializing…")
-            await init_db()
-            logger.info("Database initialization complete.")
             app.state.bootstrap_user = None
             if not application_config.LOGIN_ENABLED:
                 app.state.bootstrap_user = UserResponse.model_validate(await initialize())
@@ -216,6 +217,9 @@ def create_app() -> FastAPI:
     async def request_context_middleware(request: Request, call_next):
         request_id = resolve_request_id(request)
         trace_id = resolve_trace_id(request)
+        location_token = request_storage_location.set(
+            getattr(request.app.state, "object_storage_location", None)
+        )
         storage_token = request_storage.set(getattr(request.app.state, "object_storage", None))
         tokens = set_request_context(request_id=request_id, trace_id=trace_id)
         try:
@@ -228,6 +232,7 @@ def create_app() -> FastAPI:
             return response
         finally:
             request_storage.reset(storage_token)
+            request_storage_location.reset(location_token)
             reset_request_context(tokens)
 
     register_exception_handlers(app)

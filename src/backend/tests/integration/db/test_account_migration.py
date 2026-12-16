@@ -116,7 +116,7 @@ def test_profile_identity_migration_preserves_accounts_and_enforces_unique_handl
     """Scenario: existing users get empty tags and optional unique handles without data loss."""
     path = tmp_path / "profile-identity.db"
     url = f"sqlite+aiosqlite:///{path}"
-    monkeypatch.setattr(SETTINGS, "DATABASE_URL", url)
+    monkeypatch.setattr(database_config, "DATABASE_URL", url)
     config = _build_alembic_config(url)
     command.upgrade(config, "0020_inbox_deletion")
     with sqlite3.connect(path) as db:

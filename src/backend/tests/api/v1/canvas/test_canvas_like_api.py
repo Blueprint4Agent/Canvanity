@@ -1,18 +1,19 @@
 """Like transport delegates identity and preserves session/public-read boundaries."""
 
-from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.deps import get_current_session_user, get_current_token_user
-from app.main import register_exception_handlers
-from app.models.canvas import CanvasLikeResponse
+from app.common.community.canvas import CanvasLikeResponse
+from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
+from app.http.exception_handlers import register_exception_handlers
+from app.http.openapi import register_openapi_contracts
+from app.modules.community.canvas.interface import CanvasLikeModule
 from app.routers.v1.canvas import router
-from app.services.canvas_like import CanvasLikeService
+from app.routers.v1.events import RealtimeStreamEvent
 
 pytestmark = pytest.mark.api_test
 ID = UUID(int=1)
@@ -20,29 +21,29 @@ PATH = f"/api/v1/canvases/{ID}/like"
 
 
 @pytest.fixture
-def api(sample_user):
+def api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
-    service = AsyncMock(spec=CanvasLikeService)
-    service.get.return_value = service.set.return_value = CanvasLikeResponse(count=2, liked=True)
-    app.dependency_overrides[CanvasLikeService] = lambda: service
+    module = mock_module(CanvasLikeModule)
+    module.get.return_value = module.set.return_value = CanvasLikeResponse(count=2, liked=True)
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     app.dependency_overrides[get_current_token_user] = lambda: None
-    return TestClient(app), service
+    return TestClient(app), module
 
 
 @pytest.mark.parametrize("method", ["GET", "PUT", "DELETE"])
 def test_delegation_cache_and_openapi(api, sample_user, method):
-    client, service = api
+    client, module = api
     response = client.request(method, PATH)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
     assert response.json() == {"count": 2, "liked": True}
     if method == "GET":
-        service.get.assert_awaited_once_with(None, ID)
+        module.get.assert_awaited_once_with(None, ID)
     else:
-        service.set.assert_awaited_once_with(sample_user.id, ID, liked=method == "PUT")
+        module.set.assert_awaited_once_with(sample_user.id, ID, liked=method == "PUT")
+    register_openapi_contracts(client.app, RealtimeStreamEvent)
     operation = client.app.openapi()["paths"]["/api/v1/canvases/{canvas_id}/like"][method.lower()]
     assert operation["security"] == (
         [{"OAuth2PasswordBearer": []}, {}] if method == "GET" else [{"OAuth2PasswordBearer": []}]
@@ -55,17 +56,19 @@ def test_delegation_cache_and_openapi(api, sample_user, method):
 @pytest.mark.parametrize("method", ["PUT", "DELETE"])
 @pytest.mark.parametrize("headers", [{}, {"X-API-Key": "key"}, {"Authorization": "Bearer bad"}])
 def test_write_requires_session(api, method, headers):
-    client, service = api
+    client, module = api
     del client.app.dependency_overrides[get_current_session_user]
     assert client.request(method, PATH, headers=headers).status_code == 401
-    service.set.assert_not_awaited()
+    module.set.assert_not_awaited()
 
 
 @pytest.mark.parametrize("method", ["GET", "PUT", "DELETE"])
-@pytest.mark.parametrize("code", [CanvasErrorCode.NOT_FOUND, CanvasErrorCode.UNAVAILABLE])
-def test_domain_failure(api, method, code):
-    client, service = api
-    service.get.side_effect = service.set.side_effect = CanvasException(code)
+@pytest.mark.parametrize(
+    "code,status", [(CanvasErrorCode.NOT_FOUND, 404), (CanvasErrorCode.UNAVAILABLE, 503)]
+)
+def test_domain_failure(api, method, code, status):
+    client, module = api
+    module.get.side_effect = module.set.side_effect = CanvasException(code)
     response = client.request(method, PATH)
-    assert response.status_code == code.code.status_code
-    assert response.json()["detail"]["error"] == code.code.error
+    assert response.status_code == status
+    assert response.json()["detail"]["error"] == code.value

@@ -5,9 +5,9 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.core.error import AuthErrorCode, AuthException
-from app.models.board import (
+from app.infrastructure.database.provider import get_db
+from app.modules.community.account.exceptions import BoardOwnershipRequired
+from app.modules.community.common.infrastructure.board import (
     Board,
     BoardInterest,
     BoardLayout,
@@ -18,7 +18,8 @@ from app.models.board import (
     Shelf,
     ShelfPolicy,
 )
-from app.models.user import User, Users
+from app.modules.user.common.infrastructure.schema import User
+from tests.fixtures.community_deletion import delete_account
 from tests.integration.api.v1.auth.test_profile_photo import png
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD
 from tests.integration.api.v1.board.test_board_member_administration import (
@@ -226,10 +227,10 @@ def test_transfer_unblocks_former_owner_account_deletion_and_protects_successor(
     assert transfer(r).status_code == 200
 
     async def delete_accounts():
-        with pytest.raises(AuthException) as protected:
-            await Users.delete_account(r.ids["member"], new_email)
-        assert protected.value.code.error == AuthErrorCode.BOARD_OWNERSHIP_REQUIRED.code.error
-        await Users.delete_account(r.ids["owner"], old_email)
+        with pytest.raises(BoardOwnershipRequired) as protected:
+            await delete_account(r.ids["member"], new_email)
+        assert protected.value.code == "BOARD_OWNERSHIP_REQUIRED"
+        await delete_account(r.ids["owner"], old_email)
         async with get_db() as db:
             assert await db.get(User, r.ids["owner"]) is None
             assert (await db.get(Board, UUID(r.board["id"]))).owner_id == r.ids["member"]

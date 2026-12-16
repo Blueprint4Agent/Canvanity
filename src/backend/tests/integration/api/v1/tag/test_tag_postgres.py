@@ -13,41 +13,47 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error.auth_exception import AuthErrorCode, AuthException
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.asset import Asset, AssetDeletionOutbox, CanvasAssetRef
-from app.models.board import (
+from app.common.community.board import BoardCreateForm
+from app.common.community.canvas import CanvasCreateForm, CanvasPatchForm, utc_now
+from app.common.community.errors import (
+    AuthErrorCode,
+    AuthException,
+    CanvasErrorCode,
+    CanvasException,
+)
+from app.common.community.tag import TagCreateForm, TagSearchQuery
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.common.infrastructure.asset import (
+    Asset,
+    AssetDeletionOutbox,
+    CanvasAssetRef,
+)
+from app.modules.community.common.infrastructure.board import (
     Board,
-    BoardCreateForm,
     BoardMember,
     BoardMemberGrade,
     BoardRepository,
     BoardTransaction,
     Shelf,
 )
-from app.models.canvas import (
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.canvas import (
     Canvas,
-    CanvasCreateForm,
     CanvasDocument,
-    CanvasPatchForm,
     CanvasRepository,
-    utc_now,
 )
-from app.models.tag import (
+from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.tag import (
     CanvasTag,
     Tag,
-    TagCreateForm,
     TagRepository,
-    TagSearchQuery,
     TagTransaction,
 )
-from app.models.user import User
-from app.services.board import BoardService
-from app.services.board_permission import BoardPermissionService
-from app.services.canvas import CanvasService
-from app.services.canvas_access import CanvasAccessService
+from app.modules.community.common.infrastructure.users import users
+from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 
 pytestmark = [
@@ -98,7 +104,7 @@ async def seed_existing_content(test_db):
         ]
         db.add_all([owner, writer])
         await db.commit()
-    boards = BoardService(BoardPermissionService(), BoardRepository())
+    boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     first = await boards.create(
         owner.id, BoardCreateForm(name="태그 이전 보드", slug="tag-existing")
     )
@@ -174,8 +180,8 @@ async def seed_existing_content(test_db):
 
 async def assert_tag_transactions(test_db, seed):
     owner, writer, board, other, canvas, grades = seed
-    tags = TagRepository()
-    service = CanvasService(CanvasAccessService(BoardPermissionService()), CanvasRepository())
+    tags = TagRepository(test_db)
+    service = CanvasModuleImpl(CanvasAccess(BoardPermissions()), CanvasRepository(test_db))
     results = await asyncio.gather(
         *[
             tags.get_or_create(writer.id, TagCreateForm(name=name))
@@ -242,7 +248,10 @@ async def assert_tag_transactions(test_db, seed):
         await tx._db.flush()
 
     for target, options in [
-        ("app.models.tag.TagTransaction.replace_canvas_tags", {"new": invalid_fk}),
+        (
+            "app.modules.community.common.infrastructure.tag.TagTransaction.replace_canvas_tags",
+            {"new": invalid_fk},
+        ),
         (
             "sqlalchemy.ext.asyncio.AsyncSession.commit",
             {"side_effect": SQLAlchemyError("commit failed")},
@@ -255,7 +264,7 @@ async def assert_tag_transactions(test_db, seed):
         assert await content_state(test_db) == before
         assert (await service.get(writer.id, canvas.id)).canvas.tags == before_links
 
-    other_home = await BoardService(BoardPermissionService(), BoardRepository()).home(
+    other_home = await BoardModuleImpl(BoardPermissions(), BoardRepository(test_db)).home(
         owner.id, board_id=other.id
     )
     reused = await service.create(
@@ -313,7 +322,7 @@ async def assert_tag_transactions(test_db, seed):
 
     async def observed_user(db, statement, *args, **kwargs):
         descriptions = getattr(statement, "column_descriptions", [])
-        if descriptions and descriptions[0].get("entity") is User:
+        if descriptions and descriptions[0].get("expr") is users.c.id:
             pids.append(await original_scalar(db, text("SELECT pg_backend_pid()")))
             entered.set()
         return await original_scalar(db, statement, *args, **kwargs)
@@ -359,16 +368,16 @@ async def assert_tag_transactions(test_db, seed):
         assert await db.get(Tag, common.id) is not None
 
 
-def test_real_postgres_tag_race_metadata_cas_permissions_and_populated_migration(monkeypatch):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_real_postgres_tag_race_metadata_cas_permissions_and_populated_migration():
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_tag_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL, connect_args={"server_settings": {"search_path": schema}}
+            database_config.DATABASE_URL, connect_args={"server_settings": {"search_path": schema}}
         )
         created = False
 
@@ -386,8 +395,6 @@ def test_real_postgres_tag_race_metadata_cas_permissions_and_populated_migration
 
                 await connection.run_sync(apply)
 
-        for model in ("board", "canvas", "tag", "asset", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
         try:
             async with admin.begin() as connection:
                 await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

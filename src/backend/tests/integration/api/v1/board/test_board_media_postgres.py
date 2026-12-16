@@ -14,40 +14,39 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error.board_exception import BoardErrorCode, BoardException
-from app.core.object_storage.identity import StorageLocation
-from app.core.object_storage.local import LocalObjectStorage
-from app.models.asset import (
+from app.common.community.board import BoardCreateForm, BoardDeleteForm
+from app.common.community.board_media import BoardMediaChangeForm, now
+from app.common.community.errors import BoardErrorCode, BoardException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.infrastructure.object_storage.identity import StorageLocation
+from app.infrastructure.object_storage.local import LocalObjectStorage
+from app.modules.community.asset.infrastructure.board_media import BoardMediaModuleImpl
+from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
+from app.modules.community.cleanup.module import AssetCleanupModuleImpl
+from app.modules.community.common.infrastructure.asset import (
     Asset,
     AssetDeletionOutbox,
     AssetRepository,
     AssetTransaction,
     CanvasAssetRef,
 )
-from app.models.board import (
+from app.modules.community.common.infrastructure.board import (
     Board,
-    BoardCreateForm,
-    BoardDeleteForm,
     BoardMember,
     BoardMemberAudit,
     BoardRepository,
     BoardTransaction,
 )
-from app.models.board_media import (
+from app.modules.community.common.infrastructure.board_media import (
     BoardMediaAsset,
-    BoardMediaChangeForm,
     BoardMediaRef,
     BoardMediaRepository,
     BoardMediaTransaction,
-    now,
 )
-from app.models.user import User
-from app.services.asset_cleanup import AssetCleanupService
-from app.services.board import BoardService
-from app.services.board_media import BoardMediaService
-from app.services.board_permission import BoardPermissionService
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
 from tests.integration.api.v1.tag.test_tag_postgres import wait_until_blocked
 from tests.unit.services.test_canvas_image import encoded_image
@@ -138,11 +137,11 @@ async def seed_legacy(test_db):
 
 
 async def exercise(test_db, r, storage, location):
-    repository = BoardMediaRepository()
-    service = BoardMediaService(BoardPermissionService(), repository, storage, location)
-    boards = BoardService(BoardPermissionService(), BoardRepository())
-    cleanup_repository = AssetRepository()
-    cleanup = AssetCleanupService(cleanup_repository, storage, location)
+    repository = BoardMediaRepository(test_db)
+    service = BoardMediaModuleImpl(BoardPermissions(), repository, storage, location)
+    boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
+    cleanup_repository = AssetRepository(test_db)
+    cleanup = AssetCleanupModuleImpl(cleanup_repository, CleanupStorage(storage, location))
     ident = r.boards[0].id
 
     async def revision():
@@ -407,10 +406,12 @@ async def exercise(test_db, r, storage, location):
 
 
 async def cleanup_delete_races(test_db, r, storage, location):
-    repository = AssetRepository()
-    media = BoardMediaService(BoardPermissionService(), BoardMediaRepository(), storage, location)
-    boards = BoardService(BoardPermissionService(), BoardRepository())
-    cleanup = AssetCleanupService(repository, storage, location)
+    repository = AssetRepository(test_db)
+    media = BoardMediaModuleImpl(
+        BoardPermissions(), BoardMediaRepository(test_db), storage, location
+    )
+    boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
+    cleanup = AssetCleanupModuleImpl(repository, CleanupStorage(storage, location))
     for index, board_summary in enumerate(r.boards[1:3]):
         ident = board_summary.id
 
@@ -569,11 +570,11 @@ async def cleanup_delete_races(test_db, r, storage, location):
 
 
 async def upload_delete_races(test_db, r, storage, location):
-    repository = BoardMediaRepository()
-    cleanup_repository = AssetRepository()
-    cleanup = AssetCleanupService(cleanup_repository, storage, location)
-    service = BoardMediaService(BoardPermissionService(), repository, storage, location)
-    boards = BoardService(BoardPermissionService(), BoardRepository())
+    repository = BoardMediaRepository(test_db)
+    cleanup_repository = AssetRepository(test_db)
+    cleanup = AssetCleanupModuleImpl(cleanup_repository, CleanupStorage(storage, location))
+    service = BoardMediaModuleImpl(BoardPermissions(), repository, storage, location)
+    boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     original_put = storage.put
     for mode in ("deletion-first", "finalize-first", "expired-claim"):
         board = await boards.create(r.owner.id, BoardCreateForm(name="업로드 삭제 경쟁", slug=mode))
@@ -728,16 +729,16 @@ async def upload_delete_races(test_db, r, storage, location):
         assert (await cleanup.drain(limit=100))["done"] == 1
 
 
-def test_real_postgres_board_media_migration_locks_cas_snapshot_and_files(monkeypatch, tmp_path):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_real_postgres_board_media_migration_locks_cas_snapshot_and_files(tmp_path):
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_media_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={"server_settings": {"search_path": schema, "statement_timeout": "10000"}},
         )
 
@@ -755,8 +756,6 @@ def test_real_postgres_board_media_migration_locks_cas_snapshot_and_files(monkey
 
                 await connection.run_sync(apply)
 
-        for model in ("board", "board_media", "canvas", "canvas_feed", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
         storage = LocalObjectStorage(tmp_path / "pg-media-files", 8 * 1024 * 1024)
         location = StorageLocation("e" * 64, {"provider": "local", "root": str(storage.root)})
         created = False

@@ -181,7 +181,6 @@ def test_lifespan_waits_for_stripe_before_migrations(configured, transport, monk
     monkeypatch.setattr(lifecycle.mail_transport, "initialize", AsyncMock())
     migrations = AsyncMock()
     monkeypatch.setattr(lifecycle, "run_startup_schema_migrations", migrations)
-    monkeypatch.setattr(lifecycle, "init_db", AsyncMock())
     monkeypatch.setattr(lifecycle, "dispose_db", AsyncMock())
     monkeypatch.setattr(lifecycle.redis_manager, "close", AsyncMock())
     monkeypatch.setattr(lifecycle.redis_manager, "verify_startup", AsyncMock())

@@ -56,7 +56,7 @@ metadata·document·asset GET은 optional Bearer다. 토큰이 없으면 익명�
 
 ## 현재 권한과 공개 범위
 
-매 요청마다 현재 Board visibility/status, 해당 요청자의 가입/제재·등급, 현재 Shelf read_canvas를 기존 BoardPermissionService로 평가한다. private Board는 active 멤버만, suspended Board와 suspended/banned 멤버는404다. pending/탈퇴/비회원은 public 읽기 조건만 사용할 수 있다. archived Board는 공개본 읽기를 허용하고 변경을 거부한다. staff_bypass는 기존 Shelf 정책 범위이며 타인 draft 접근은 허용하지 않는다.
+매 요청마다 현재 Board visibility/status, 해당 요청자의 가입/제재·등급, 현재 Shelf read_canvas를 `BoardPermissions`로 평가한다. private Board는 active 멤버만, suspended Board와 suspended/banned 멤버는404다. pending/탈퇴/비회원은 public 읽기 조건만 사용할 수 있다. archived Board는 공개본 읽기를 허용하고 변경을 거부한다. staff_bypass는 기존 Shelf 정책 범위이며 타인 draft 접근은 허용하지 않는다.
 
 Canvas의 현재 visibility와 snapshot.visibility 중 하나라도 members이면 active 멤버를 요구한다. 따라서 public→members 축소는 즉시 적용되고, members→public 확대는 새 snapshot을 게시해야 적용된다. 같은 Board Shelf 이동도 현재 목적지 읽기 정책을 즉시 적용하며 공개 내용은 유지한다. Board 자체의 private/public 전환은 기존 Owner 정책에 따라 현재 경계를 즉시 바꾼다.
 
@@ -68,7 +68,7 @@ PostgreSQL 공개 단건 읽기는 Board 공유 잠금→인증된 active User �
 
 게시/교체·취소·휴지통은 같은 세션의 `AssetTransaction.replace_refs(scope="publication")`를 사용한다. draft scope를 건드리지 않고 마지막 참조 해제 시 기존24시간 유예/outbox를 복구한다. 다른 초안/공개본/Board/프로필 참조 보호·lease fencing·재시도와 파일 I/O 경계는 유지한다. Board 영구 삭제는 publication/counter/tag를 Canvas FK CASCADE로 정리하고 기존 파일 outbox는 부모 삭제 후에도 보존한다. 계정 삭제는 현재 author_id/asset owner_id만 SET NULL로 익명화하며 이미 게시된 snapshot은 현재 읽기 정책 아래 남는다. 복구는 draft만 복원한다.
 
-SQL·세션·ORM 쓰기·트랜잭션·DB 오류 변환은 `models/canvas.py`와 조합한 기존 모델이 소유한다. 서비스는 현재 정책/DI/흐름만 담당한다. 변경 잠금 순서는 Board→active User 공유→Canvas→Document→정렬한 해당 Canvas Asset→outbox이며 파일 I/O는 밖에서 수행한다. flush/commit 실패는 counter·snapshot·태그·참조·TTL/outbox를 함께 rollback한다. commit 응답만 유실되면 실제 게시가 완료됐을 수 있으므로 GET으로 재확인하고 파일을 보상 삭제하지 않는다.
+SQL·세션·ORM 쓰기·트랜잭션·DB 오류 변환은 `CanvasTransaction`과 같은 세션의 저장소가 처리한다. `CanvasModule`은 현재 정책을 적용한다. 변경 잠금 순서는 Board→active User 공유→Canvas→Document→정렬한 해당 Canvas Asset→outbox이며 파일 I/O는 밖에서 수행한다. flush/commit 실패는 counter·snapshot·태그·참조·TTL/outbox를 함께 rollback한다. commit 응답만 유실되면 실제 게시가 완료됐을 수 있으므로 GET으로 재확인하고 파일을 보상 삭제하지 않는다.
 
 ## 0029 migration과 검증
 

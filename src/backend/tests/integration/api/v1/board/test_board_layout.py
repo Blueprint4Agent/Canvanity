@@ -9,14 +9,19 @@ from sqlalchemy import event, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.session import get_db
-from app.core.error import AuthException
-from app.core.error.board_exception import BoardErrorCode, BoardException
-from app.models.asset import Asset, AssetDeletionOutbox, CanvasAssetRef
-from app.models.board import (
+from app.common.community.board import BoardCreateForm, BoardDeleteForm
+from app.common.community.board_layout import BoardLayoutSaveForm
+from app.common.community.errors import AuthException, BoardErrorCode, BoardException
+from app.infrastructure.database.provider import get_db
+from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.board.infrastructure.board_layout import BoardLayoutModuleImpl
+from app.modules.community.common.infrastructure.asset import (
+    Asset,
+    AssetDeletionOutbox,
+    CanvasAssetRef,
+)
+from app.modules.community.common.infrastructure.board import (
     Board,
-    BoardCreateForm,
-    BoardDeleteForm,
     BoardLayout,
     BoardMember,
     BoardMemberAudit,
@@ -24,21 +29,23 @@ from app.models.board import (
     Shelf,
     ShelfPolicy,
 )
-from app.models.board_layout import BoardLayoutSaveForm
-from app.models.canvas import Canvas, CanvasDocument, CanvasPublication, CanvasPublicationTag
-from app.models.user import User
-from app.services.board import BoardService
-from app.services.board_layout import BoardLayoutService
-from app.services.board_permission import BoardPermissionService
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.canvas import (
+    Canvas,
+    CanvasDocument,
+    CanvasPublication,
+    CanvasPublicationTag,
+)
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster, window
 from tests.integration.api.v1.canvas.test_canvas_feed import AT, seed_feed
 
 pytestmark = pytest.mark.primary_data
 
 
-def services():
-    permissions, repository = BoardPermissionService(), BoardRepository()
-    return BoardService(permissions, repository), BoardLayoutService(permissions, repository)
+def services(test_db):
+    permissions, repository = BoardPermissions(), BoardRepository(test_db)
+    return BoardModuleImpl(permissions, repository), BoardLayoutModuleImpl(permissions, repository)
 
 
 def form(document, revision=0):
@@ -68,7 +75,7 @@ async def state(test_db, board_id):
 
 async def assert_storage(test_db):
     r = await seed_feed(test_db)
-    boards, layout = services()
+    boards, layout = services(test_db)
     board_id = r.boards[0].id
     initial = await layout.get(r.owner.id, board_id)
     # A GET document, including nullable whole-Board source, can be PUT unchanged.
@@ -266,7 +273,7 @@ async def assert_storage(test_db):
 
 
 async def assert_projection(test_db, r):
-    boards, layout = services()
+    boards, layout = services(test_db)
     board_id = r.boards[0].id
     async with test_db() as db:
         hidden, private = [
@@ -400,7 +407,7 @@ async def assert_projection(test_db, r):
 
 
 async def assert_collection_bounds(test_db, r):
-    boards, layouts = services()
+    boards, layouts = services(test_db)
     target = await boards.create(r.owner.id, BoardCreateForm(name="위젯 상한", slug="bounded-home"))
     current = await layouts.get(r.owner.id, target.id)
     async with test_db() as db:

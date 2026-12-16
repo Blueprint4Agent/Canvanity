@@ -13,7 +13,26 @@ GET/PATCH `/api/v1/auth/me`를 재사용합니다. 소개는 앞뒤 공백을 �
 빈 문자열/null은 삭제, 필드 생략은 기존 값 유지를 뜻합니다. 가입일·권한·비밀번호
 보유 여부는 수정할 수 없습니다. `has_password`는 변경 가능한 이메일 비밀번호가
 있는지만 알려주며 해시나 저장소 키는 노출하지 않습니다. 배포 전에
-`make db-migrate`로 `0016_personal_profile`을 적용합니다. 사진 API·저장 정책은 같습니다.
+`make db-migrate`로 최신 마이그레이션을 적용합니다. 사진 API·저장 정책은 같습니다.
+
+## 핸들, 관심사와 보드 소유권
+
+`PATCH /api/v1/auth/me`에서 생략한 값은 유지합니다. `handle`은 양끝 공백과 맨 앞의
+`@` 한 개를 제거하고 소문자로 바꾼 뒤 영문자·한글·숫자·밑줄 2~24자를 허용합니다.
+빈 값이나 `null`은 핸들을 해제합니다. 다른 계정과 중복되면 `HANDLE_ALREADY_EXISTS`(409)를 반환합니다.
+
+`interests`에는 `GET /api/v1/interests`의 활성 항목 ID를 최대 8개 전달합니다.
+선택 순서대로 중복을 제거하며 빈 배열은 전체 해제입니다. `null`은 허용하지 않습니다.
+기존 선택 중 비활성화된 항목은 조회와 로그인 응답에서 제외합니다.
+
+[UpdateProfile](../src/backend/app/usecases/my_account/profile.py)은 사용자 프로필과
+[커뮤니티 계정 모듈](../src/backend/app/modules/community/account/interface.py)을
+한 트랜잭션에서 호출합니다. 핸들이 중복되거나 선택할 수 없는 관심사로
+`INTEREST_NOT_AVAILABLE`(422)이 발생하면 소개를 포함한 모든 변경을 취소합니다.
+
+[DeleteAccount](../src/backend/app/usecases/my_account/delete_account.py)는 계정 삭제 전에
+보드 소유권도 확인합니다. 보관 중인 보드를 포함해 소유한 보드가 있으면
+`BOARD_OWNERSHIP_REQUIRED`(409)를 반환합니다. 먼저 보드를 양도하거나 삭제해야 합니다.
 
 ## 비밀번호 변경
 

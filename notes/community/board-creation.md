@@ -18,7 +18,7 @@
 
 migration `0024_board_creation`은 Board, 공식 Interest 연결, 회원 등급·멤버, Board/Shelf 액션 정책, 기본 Shelf, 홈 문서, 생성 감사 테이블을 추가한다. 기존 사용자/프로필/공식 Interest는 보존한다.
 
-생성 서비스가 같은 DB 세션에서 다음을 저장한 뒤 한 번만 commit한다.
+보드 저장소가 하나의 트랜잭션에서 다음을 저장한 뒤 한 번만 commit한다.
 
 - Board와 Owner 활성 멤버(개설자, 기본 뉴커머 등급).
 - 뉴커머(Newcomer) rank 0, 피너(Pinner) 10, 큐레이터(Curator) 20. 기본 등급은 뉴커머다.
@@ -72,7 +72,7 @@ CANVANITY_TEST_POSTGRES=1 TRACING_ENABLED=false uv run pytest tests/integration/
 
 ## Board 데이터 접근 계층
 
-DB 쿼리·세션·행 잠금·flush/commit과 롤백 경계는 기존 `app/models/board.py` 안의 `BoardRepository`와 `BoardTransaction`이 담당한다. 별도 Repository 파일을 만들지 않는다. `BoardService`는 Repository와 `BoardPermissionService`를 FastAPI 생성자 DI로 주입받아 현재 권한·상태·한도 판단과 응답 구성을 수행한다. 변경 권한은 모델 트랜잭션의 잠금을 유지하는 동안 검사한다. Board 서비스의 직접 DB import는 아키텍처 검사에서 거부한다.
+[보드 개설 유스케이스](../../src/backend/app/usecases/community/board.py)의 `CreateBoard`가 `BoardModule.create`를 호출한다. [보드 저장소](../../src/backend/app/modules/community/common/infrastructure/board.py)의 `BoardRepository`와 `BoardTransaction`이 세션, 쿼리, 행 잠금, flush, 커밋과 롤백을 맡는다. 모듈은 잠금이 유지되는 동안 현재 권한·상태와 개설 한도를 검사한다.
 
 
 ## 공개 Board 가입·탈퇴 API
@@ -85,7 +85,7 @@ DB 쿼리·세션·행 잠금·flush/commit과 롤백 경계는 기존 `app/mode
 - Owner 탈퇴는 `409 BOARD_OWNER_CANNOT_LEAVE`다. 소유권 이전이나 보드 정리 경로를 사용해야 한다. 일반 active 회원은 탈퇴할 수 있으며 재가입 시 현재 기본 등급을 받는다. suspended/banned/pending 상태를 탈퇴·재가입으로 지울 수 없다.
 - 가입/탈퇴는 Board 행 잠금 아래 현재 상태를 확인하고 멤버십·revision·감사 기록을 하나의 트랜잭션으로 저장한다. 탈퇴는 기존 콘텐츠의 자동 삭제를 의미하지 않으며 게시글 구현 시 작성자 참조 정책을 별도로 연결한다.
 
-`BoardPermissionService`가 현재 Board/멤버 상태·역할·등급·정책을 평가한다. FastAPI가 이 평가기를 `BoardService`와 `BoardMembershipService`의 생성자에 주입한다. 라우터는 서비스를 주입받고, 서비스에는 `models/board.py`의 `BoardRepository`를 주입한다. 쿼리·세션·행 잠금·추가/삭제·commit/롤백은 같은 모델 파일의 Repository와 BoardTransaction이 담당한다. 서비스는 DB 세션을 직접 사용하지 않으며 잠금 문맥 안에서 현재 권한과 한도를 판단한다. 등급은 운영 역할이 아니며 앱 전역 관리자는 Board 운영진으로 자동 승격하지 않는다. 후속 Shelf/Canvas 서비스는 같은 평가기를 주입받아 사용한다.
+`BoardPermissions`가 현재 보드·회원 상태, 역할·등급, 선반별 정책을 평가한다. `BoardModule`과 `BoardMembershipModule` 구현은 이 평가기와 `BoardRepository`를 생성자로 받는다. 운영 역할과 회원 등급은 별개이며 앱 전역 관리자에게 보드 운영 권한을 자동 부여하지 않는다.
 
 후속 운영 순서는 회원 목록·등급/역할·제재 관리와 기존 계정 초대, Board 정보 수정, 소유권 위임·보관/종료다. 이메일/링크 초대·자동 승급·임의 운영 역할 편집은 이 구현에 포함하지 않는다.
 

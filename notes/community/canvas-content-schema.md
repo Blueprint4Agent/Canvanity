@@ -4,7 +4,7 @@
 
 ## 현재 적용 범위
 
-2026-11-03에 게시글 Canvas의 객체 타입과 문서 내부 검증을 `app/models/canvas.py`의 `CanvasContent`로 구체화했다. 기존 `list[dict]`를 Text/Image/Drawing/Shape/Edge 모델로 바꾸고 기존 문서 GET 응답의 OpenAPI·생성 타입에 반영한다. 기본 초안은 종전과 동일한 빈 문서다.
+게시글 Canvas의 객체 타입과 문서 내부 검증은 [CanvasContent](../../src/backend/app/common/community/canvas.py)가 담당한다. 기존 `list[dict]`를 Text/Image/Drawing/Shape/Edge 모델로 바꾸고 기존 문서 GET 응답의 OpenAPI·생성 타입에 반영한다. 기본 초안은 종전과 동일한 빈 문서다.
 
 [본문 저장 #47](canvas-document-save.md)은 이 모델을 PUT 입력으로 사용하고 현재 작성자/역할/등급·Board/Shelf 상태와 실제 에셋을 검사해 본문 revision CAS·이미지 참조를 원자적으로 연결한다. 객체 스키마와 저장 백엔드·제품 편집기 완료를 구분한다. 자동 저장/복구 UI는 #7, Board 공식 홈의 `widgets`는 #25의 별도 범위다.
 

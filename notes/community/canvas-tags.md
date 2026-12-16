@@ -43,13 +43,13 @@ Tag는 UUID v4, 최초 표시명 `name`, 고유 비교 키 `normalized_name`을 
 
 생성/조회/PATCH/복구의 `canvas.tags`는 검색과 같은 순서의 ID/표시명 요약 배열이다. 작성자 전용 Canvas 응답을 공개 사전 응답과 섞지 않는다. 공식 User Interest 최대8·Board Interest 최대3의 사전·API는 그대로이며 Board 생성/수정에서 `tag_ids`를 허용하지 않는다.
 
-기존 `CanvasAccessService`가 현재 계정·작성자·active 멤버·Board 상태와 원본/대상 Shelf 읽기·작성 정책을 검사한다. Owner/Admin/Moderator와 앱 전역 관리자도 타인의 초안을 수정할 수 없다. 등급 강등·제재·정책 변경 뒤 새 쓰기를 오래된 권한으로 우회하지 못한다. 휴지통 편집은409, 보관 Board 쓰기는403, 타인/없는 Canvas나 접근 불가능한 멤버·Board는 기존404 경계를 따른다.
+`CanvasAccess`가 현재 계정·작성자·active 멤버·Board 상태와 원본/대상 Shelf 읽기·작성 정책을 검사한다. Owner/Admin/Moderator와 앱 전역 관리자도 타인의 초안을 수정할 수 없다. 등급 강등·제재·정책 변경 뒤 새 쓰기를 오래된 권한으로 우회하지 못한다. 휴지통 편집은409, 보관 Board 쓰기는403, 타인/없는 Canvas나 접근 불가능한 멤버·Board는 기존404 경계를 따른다.
 
 현재 권한과 기대 metadata revision을 검사한 뒤 같은 트랜잭션에서 제목/요약/분류/공개 범위·태그 연결을 변경한다. 실제 변경이 있으면 metadata revision과 updated_at을 한 번 갱신한다. 같은 태그 집합은 입력 순서가 달라도 no-op이다. no-op도 stale revision이면409이며 본문 revision/본문/Asset refs/outbox는 변경하지 않는다. 없는 Tag는422 `CANVAS_INVALID_TAGS`, 알려지지 않은 DB 실패는503 `CANVAS_UNAVAILABLE`이며 부분 변경·부분 생성은 rollback한다. OpenAPI의 생성/PATCH 422에는 도메인 오류와 입력 검증 배열을 모두 선언한다.
 
 ## 저장소와 마이그레이션
 
-`routers/v1/tag.py → services/tag.py → models/tag.py`에서 요청을 처리한다. SQL·세션·트랜잭션·ORM 쓰기·DB 오류 변환은 모델이 소유한다. Canvas 모델은 같은 세션의 `TagTransaction`을 조합하고 서비스는 DTO/현재 정책만 조정한다. `tag_ids`는 ORM 열이 아니므로 metadata 입력 필드 목록과 실제 ORM 열 목록을 분리한다. 별도 Repository 파일을 만들지 않는다.
+태그 라우터가 [태그 유스케이스](../../src/backend/app/usecases/community/tag.py)를 통해 `TagModule`을 호출한다. SQL·세션·트랜잭션·ORM 쓰기·DB 오류 변환은 저장소가 담당한다. 캔버스 메타데이터를 갱신할 때는 같은 세션의 `TagTransaction`을 사용한다. `tag_ids`는 ORM 열이 아니므로 metadata 입력 필드 목록과 실제 ORM 열 목록을 분리한다. 별도 Repository 파일을 만들지 않는다.
 
 태그 변경 잠금은 기존 **Board → 활성 User 공유 잠금 → Canvas → UUID 순서의 Tag 공유 잠금**을 따른다. 기존 metadata revision 검사는 Board/Canvas 잠금 안에서 수행하며 SQLite 쓰기는 `BEGIN IMMEDIATE`로 직렬화한다. 본문 PUT은 기존 문서 전용 CAS·Asset 잠금/정리 루프를 그대로 사용한다.
 

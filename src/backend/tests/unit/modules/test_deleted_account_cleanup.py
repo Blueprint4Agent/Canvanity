@@ -15,6 +15,7 @@ def test_deleted_session_failure_allows_verification_cleanup_and_outbox_wakeup(c
     verification, notification = AsyncMock(), AsyncMock()
     operation = DeleteAccount(
         user=Mock(),
+        community=Mock(),
         verification=VerificationModuleImpl(verification),
         billing=Mock(),
         outbox=notification,

@@ -11,14 +11,20 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.board import BoardMember, BoardRepository, BoardSubscription
-from app.models.canvas_feed import CanvasFeedQuery
-from app.models.user import User
-from app.services.board_permission import BoardPermissionService
-from app.services.board_subscription import BoardSubscriptionService
+from app.common.community.canvas_feed import CanvasFeedQuery
+from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.board.infrastructure.board_subscription import (
+    BoardSubscriptionModuleImpl,
+)
+from app.modules.community.common.infrastructure.board import (
+    BoardMember,
+    BoardRepository,
+    BoardSubscription,
+)
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.canvas.test_canvas_feed import ids, seed_feed
 
 pytestmark = [
@@ -30,16 +36,16 @@ pytestmark = [
 ]
 
 
-def test_postgres_subscriptions_selected_feed_race_cursor_and_cascade(monkeypatch):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_postgres_subscriptions_selected_feed_race_cursor_and_cascade():
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_subscriptions_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={"server_settings": {"search_path": schema, "statement_timeout": "10000"}},
         )
         created = False
@@ -48,9 +54,6 @@ def test_postgres_subscriptions_selected_feed_race_cursor_and_cascade(monkeypatc
         async def test_db():
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 yield db
-
-        for model in ("board", "canvas", "canvas_feed", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
 
         async def migrate(target, downgrade=False):
             async with engine.begin() as connection:
@@ -70,7 +73,7 @@ def test_postgres_subscriptions_selected_feed_race_cursor_and_cascade(monkeypatc
             before = await r.feed.list(None, CanvasFeedQuery(), scope="plaza")
             await migrate("0033_board_subscriptions")
             assert await r.feed.list(None, CanvasFeedQuery(), scope="plaza") == before
-            service = BoardSubscriptionService(BoardPermissionService(), BoardRepository())
+            service = BoardSubscriptionModuleImpl(BoardPermissions(), BoardRepository(test_db))
             reader = r.reader.id
             results = await asyncio.gather(
                 *[service.set(reader, r.boards[0].id, subscribed=True) for _ in range(5)]

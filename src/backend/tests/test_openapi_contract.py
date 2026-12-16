@@ -49,7 +49,37 @@ def test_v1_route_groups_are_mounted_once(contract_app):
         ("GET", "/api/v1/billing/plans"),
         ("GET", "/api/v1/api-keys"),
         ("GET", "/api/v1/inquiries"),
+        ("GET", "/api/v1/interests"),
+        ("POST", "/api/v1/boards"),
+        ("PUT", "/api/v1/boards/{board_id}/media/{slot}"),
+        ("GET", "/api/v1/shelves/{shelf_id}/canvases"),
+        ("PUT", "/api/v1/canvases/{canvas_id}/document"),
+        ("POST", "/api/v1/canvases/{canvas_id}/assets"),
+        ("GET", "/api/v1/tags"),
+        ("GET", "/api/v1/me/subscriptions/canvases"),
     } <= set(operations)
+
+
+def test_community_contract_keeps_profile_fields_and_session_boundaries(contract_app):
+    """Profile editing, public reads and session-only writes stay visible to generated clients."""
+    spec = contract_app.openapi()
+    schemas = spec["components"]["schemas"]
+    for name in ("UserResponse", "UpdateProfileForm"):
+        assert {"handle", "interests"} <= schemas[name]["properties"].keys()
+
+    paths = spec["paths"]
+    bearer = {"OAuth2PasswordBearer": []}
+    likes = paths["/api/v1/canvases/{canvas_id}/like"]
+    assert {} in likes["get"]["security"]
+    assert bearer in likes["get"]["security"]
+    for operation in (
+        likes["put"],
+        likes["delete"],
+        paths["/api/v1/canvases/{canvas_id}/comments"]["post"],
+        paths["/api/v1/boards/{board_id}/subscription"]["put"],
+        paths["/api/v1/canvases/{canvas_id}/view"]["put"],
+    ):
+        assert operation["security"] == [bearer]
 
 
 def test_openapi_references_resolve_and_generation_is_cached(contract_app):

@@ -3,8 +3,8 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from app.core.error.asset_exception import AssetErrorCode, AssetException
-from app.services.asset import normalize_canvas_image
+from app.common.community.errors import AssetErrorCode, AssetException
+from app.modules.community.asset.infrastructure.asset import normalize_canvas_image
 
 
 def encoded_image(format="PNG", *, animation=False):
@@ -53,21 +53,21 @@ def test_transparency_and_bounded_animation_are_preserved():
 def test_spoofed_and_truncated_images_are_rejected(data):
     with pytest.raises(AssetException) as caught:
         normalize_canvas_image(data)
-    assert caught.value.code == AssetErrorCode.INVALID_IMAGE.code
+    assert caught.value.code == AssetErrorCode.INVALID_IMAGE
 
 
 @pytest.mark.parametrize(
     "bound,value,animation", [("MAX_IMAGE_PIXELS", 10, False), ("MAX_IMAGE_FRAMES", 1, True)]
 )
 def test_decoded_dimensions_and_frame_limits_are_enforced(monkeypatch, bound, value, animation):
-    monkeypatch.setattr("app.services.asset." + bound, value)
+    monkeypatch.setattr("app.modules.community.asset.infrastructure.asset." + bound, value)
     with pytest.raises(AssetException) as caught:
         normalize_canvas_image(encoded_image("GIF", animation=animation))
-    assert caught.value.code == AssetErrorCode.INVALID_IMAGE.code
+    assert caught.value.code == AssetErrorCode.INVALID_IMAGE
 
 
 def test_normalized_output_also_has_a_byte_limit(monkeypatch):
-    monkeypatch.setattr("app.services.asset.MAX_IMAGE_BYTES", 1)
+    monkeypatch.setattr("app.modules.community.asset.infrastructure.asset.MAX_IMAGE_BYTES", 1)
     with pytest.raises(AssetException) as caught:
         normalize_canvas_image(encoded_image())
-    assert caught.value.code == AssetErrorCode.TOO_LARGE.code
+    assert caught.value.code == AssetErrorCode.TOO_LARGE

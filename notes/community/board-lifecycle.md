@@ -4,7 +4,7 @@ POST /api/v1/boards/{board_id}/ownership-transfer는 expected_revision, target_u
 
 성공은 200 {board_id, previous_owner_id, owner_id, board_revision}와 Cache-Control: private, no-store다. 기존 Owner는 Admin, 대상은 Owner가 되고 활동 등급·상태·가입 시각과 전역 계정 역할은 유지한다. 새 Owner 권한은 다음 요청부터 적용되며 구 Owner는 Owner 전용 작업을 못 한다. 보유 Board가 없어지면 구 Owner는 기존 계정 삭제 소유 검사를 통과할 수 있다. 새 Owner 계정 삭제는 다시 BOARD_OWNERSHIP_REQUIRED로 보호한다.
 
-기존 models/board.py의 Board 잠금 아래 현재 역할/revision을 검사하고 대상 User FOR SHARE로 활성 확인과 계정 삭제를 직렬화한다. 즉시 부분 유니크를 지키도록 기존 Owner→Admin을 먼저 flush한 뒤 새 Owner·owner_id·revision 1회 증가·ownership_transferred 감사를 저장한다. 실패하면 모두 롤백한다. 같은 Owner가 동시에 위임하면 하나만 성공하고 다른 요청은 현재 역할이 Admin으로 바뀌어 403이다. Owner가 여전히 유효한 stale revision은 409다.
+`BoardTransaction`의 Board 잠금 아래 현재 역할/revision을 검사하고 대상 User FOR SHARE로 활성 확인과 계정 삭제를 직렬화한다. 즉시 부분 유니크를 지키도록 기존 Owner→Admin을 먼저 flush한 뒤 새 Owner·owner_id·revision 1회 증가·ownership_transferred 감사를 저장한다. 실패하면 모두 롤백한다. 같은 Owner가 동시에 위임하면 하나만 성공하고 다른 요청은 현재 역할이 Admin으로 바뀌어 403이다. Owner가 여전히 유효한 stale revision은 409다.
 
 member-audit의 ownership_change는 이전/이후 owner_id와 두 회원의 user_id/role/status/grade_id만 반환한다. top-level 회원 before/after는 null이며 원본 JSON/계정 비공개 필드는 노출하지 않는다. 이 이벤트의 수행자는 구 Owner, 대상은 새 Owner다.
 

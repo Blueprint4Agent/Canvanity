@@ -14,61 +14,75 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error import AuthErrorCode, AuthException
-from app.core.error.asset_exception import AssetException
-from app.core.error.board_exception import BoardErrorCode, BoardException
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.core.error.shelf_exception import ShelfErrorCode, ShelfException
-from app.core.object_storage.identity import StorageLocation
-from app.core.object_storage.local import LocalObjectStorage
-from app.models.asset import Asset, AssetDeletionOutbox, AssetRepository, CanvasAssetRef
-from app.models.board import (
+from app.common.community.board import (
     ACTIONS,
-    Board,
     BoardCreateForm,
     BoardDeleteForm,
     BoardGradeCreateForm,
     BoardGradeDeleteForm,
     BoardGradeOrderForm,
     BoardGradePatchForm,
-    BoardLayout,
-    BoardMember,
-    BoardMemberAudit,
-    BoardMemberGrade,
     BoardMemberInviteForm,
     BoardMemberPatchForm,
     BoardOwnershipTransferForm,
     BoardPoliciesForm,
-    BoardRepository,
     BoardSettingsPatchForm,
-    BoardTransaction,
     PolicyChangeForm,
-    Shelf,
     ShelfCreateForm,
     ShelfOrderForm,
     ShelfPoliciesForm,
+)
+from app.common.community.canvas import CanvasCreateForm, CanvasPatchForm, CanvasRevisionForm
+from app.common.community.errors import (
+    AssetException,
+    AuthErrorCode,
+    AuthException,
+    BoardErrorCode,
+    BoardException,
+    CanvasErrorCode,
+    CanvasException,
+    ShelfErrorCode,
+    ShelfException,
+)
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.infrastructure.object_storage.identity import StorageLocation
+from app.infrastructure.object_storage.local import LocalObjectStorage
+from app.modules.community.account.exceptions import BoardOwnershipRequired
+from app.modules.community.asset.infrastructure.asset import AssetModuleImpl
+from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.board.infrastructure.board_grade import BoardGradeModuleImpl
+from app.modules.community.board.infrastructure.board_membership import BoardMembershipModuleImpl
+from app.modules.community.board.infrastructure.shelf import ShelfModuleImpl
+from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
+from app.modules.community.cleanup.module import AssetCleanupModuleImpl
+from app.modules.community.common.infrastructure.asset import (
+    Asset,
+    AssetDeletionOutbox,
+    AssetRepository,
+    CanvasAssetRef,
+)
+from app.modules.community.common.infrastructure.board import (
+    Board,
+    BoardLayout,
+    BoardMember,
+    BoardMemberAudit,
+    BoardMemberGrade,
+    BoardRepository,
+    BoardTransaction,
+    Shelf,
     ShelfPolicy,
 )
-from app.models.canvas import (
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.canvas import (
     Canvas,
-    CanvasCreateForm,
     CanvasDocument,
-    CanvasPatchForm,
     CanvasRepository,
-    CanvasRevisionForm,
 )
-from app.models.user import User, Users
-from app.services.asset import AssetService
-from app.services.asset_cleanup import AssetCleanupService
-from app.services.board import BoardService
-from app.services.board_grade import BoardGradeService
-from app.services.board_membership import BoardMembershipService
-from app.services.board_permission import BoardPermissionService
-from app.services.canvas import CanvasService
-from app.services.canvas_access import CanvasAccessService
-from app.services.shelf import ShelfService
+from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.user.common.infrastructure.schema import User
+from tests.fixtures.community_deletion import delete_account
 from tests.unit.services.test_canvas_image import encoded_image
 
 pytestmark = [
@@ -81,7 +95,7 @@ pytestmark = [
 
 
 async def assert_grade_management(test_db, user_id, board_id):
-    service = BoardGradeService(BoardPermissionService(), BoardRepository())
+    service = BoardGradeModuleImpl(BoardPermissions(), BoardRepository(test_db))
     initial = await service.list(user_id, board_id)
     first, second, third = [g.id for g in initial.items]
     changes = await asyncio.gather(
@@ -261,8 +275,8 @@ async def assert_grade_management(test_db, user_id, board_id):
 
 
 async def assert_member_invitations(test_db, user_id, board_id):
-    service = BoardMembershipService(BoardPermissionService(), BoardRepository())
-    boards = BoardService(BoardPermissionService(), BoardRepository())
+    service = BoardMembershipModuleImpl(BoardPermissions(), BoardRepository(test_db))
+    boards = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     async with test_db() as db:
         board = await db.get(Board, board_id)
         board.visibility, board.join_policy = "private", "invite"
@@ -409,7 +423,7 @@ async def assert_member_invitations(test_db, user_id, board_id):
 
 
 async def assert_board_settings(test_db, user_id, board_id, member_id):
-    service = BoardService(BoardPermissionService(), BoardRepository())
+    service = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     before = await service.home(user_id, board_id=board_id)
     member_before = await service.home(member_id, board_id=board_id)
     assert len(member_before.shelves) == 2
@@ -542,7 +556,7 @@ async def assert_board_settings(test_db, user_id, board_id, member_id):
 
 
 async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_grade):
-    service = ShelfService(BoardPermissionService(), BoardRepository())
+    service = ShelfModuleImpl(BoardPermissions(), BoardRepository(test_db))
     initial = await service.list(owner_id, board_id, manage=True)
     results = await asyncio.gather(
         *[
@@ -718,8 +732,8 @@ async def assert_shelf_management(test_db, owner_id, board_id, other_id, other_g
 
 
 async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grade):
-    service = CanvasService(CanvasAccessService(BoardPermissionService()), CanvasRepository())
-    shelves = ShelfService(BoardPermissionService(), BoardRepository())
+    service = CanvasModuleImpl(CanvasAccess(BoardPermissions()), CanvasRepository(test_db))
+    shelves = ShelfModuleImpl(BoardPermissions(), BoardRepository(test_db))
     current = await shelves.list(owner_id, board_id, manage=True)
     general = next(s.id for s in current.items if s.is_default)
     source = await shelves.create(
@@ -937,7 +951,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
         service.create(
             author_id, board_id, CanvasCreateForm(shelf_id=general, title="계정 삭제와 생성 경쟁")
         ),
-        Users.delete_account(author_id, "pg-canvas-author@example.com"),
+        delete_account(author_id, "pg-canvas-author@example.com"),
         return_exceptions=True,
     )
     assert not isinstance(results[1], Exception)
@@ -962,7 +976,7 @@ async def assert_canvas_drafts(test_db, owner_id, board_id, other_id, other_grad
 
 
 async def assert_board_lifecycle(test_db, owner_id, board_id, target_id):
-    service = BoardService(BoardPermissionService(), BoardRepository())
+    service = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     before = await service.home(owner_id, board_id=board_id)
     form = BoardOwnershipTransferForm(
         expected_revision=before.board.revision, target_user_id=target_id, reason="PG 소유권 위임"
@@ -1021,9 +1035,9 @@ async def assert_board_lifecycle(test_db, owner_id, board_id, target_id):
                 {"board": board_id, "user": owner_id},
             )
         await db.rollback()
-    with pytest.raises(AuthException) as protected:
-        await Users.delete_account(target_id, target_email)
-    assert protected.value.code.error == AuthErrorCode.BOARD_OWNERSHIP_REQUIRED.code.error
+    with pytest.raises(BoardOwnershipRequired) as protected:
+        await delete_account(target_id, target_email)
+    assert protected.value.code == "BOARD_OWNERSHIP_REQUIRED"
     archived = await service.update(
         target_id,
         board_id,
@@ -1074,14 +1088,14 @@ async def assert_canvas_assets(test_db, owner_id, root):
         db.add(owner)
         await db.commit()
         owner_id = owner.id
-    board_service = BoardService(BoardPermissionService(), BoardRepository())
+    board_service = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
     board = await board_service.create(
         owner_id, BoardCreateForm(name="에셋 경쟁", slug="asset-races", interest_ids=["ai"])
     )
     home = await board_service.home(owner_id, board_id=board.id)
     shelf = next(s.id for s in home.shelves if s.is_default)
-    access, repository = CanvasAccessService(BoardPermissionService()), AssetRepository()
-    canvas_service = CanvasService(access, CanvasRepository())
+    access, repository = CanvasAccess(BoardPermissions()), AssetRepository(test_db)
+    canvas_service = CanvasModuleImpl(access, CanvasRepository(test_db))
     canvas = (
         await canvas_service.create(
             owner_id, board.id, CanvasCreateForm(shelf_id=shelf, title="에셋")
@@ -1095,8 +1109,8 @@ async def assert_canvas_assets(test_db, owner_id, root):
     storage = LocalObjectStorage(root, 8 * 1024 * 1024)
     await storage.initialize()
     location = StorageLocation("a" * 64, {"provider": "local", "root": str(root)})
-    service = AssetService(access, repository, storage, location)
-    cleanup = AssetCleanupService(repository, storage, location)
+    service = AssetModuleImpl(access, repository, storage, location)
+    cleanup = AssetCleanupModuleImpl(repository, CleanupStorage(storage, location))
 
     async def chunks():
         yield encoded_image()
@@ -1241,15 +1255,15 @@ async def assert_canvas_assets(test_db, owner_id, root):
 
 
 def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
-    url = make_url(SETTINGS.DATABASE_URL)
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_creation_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL, connect_args={"server_settings": {"search_path": schema}}
+            database_config.DATABASE_URL, connect_args={"server_settings": {"search_path": schema}}
         )
         created = False
 
@@ -1267,10 +1281,7 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 yield db
 
-        monkeypatch.setattr("app.models.board.get_db", test_db)
-        monkeypatch.setattr("app.models.canvas.get_db", test_db)
-        monkeypatch.setattr("app.models.asset.get_db", test_db)
-        monkeypatch.setattr("app.models.user.get_db", test_db)
+        monkeypatch.setattr("app.infrastructure.database.provider.transactions._session", test_db)
         try:
             async with admin.begin() as connection:
                 await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
@@ -1287,7 +1298,7 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
                 db.add(user)
                 await db.commit()
                 user_id = user.id
-            service = BoardService(BoardPermissionService(), BoardRepository())
+            service = BoardModuleImpl(BoardPermissions(), BoardRepository(test_db))
             form = BoardCreateForm(name="PG 보드", slug="same-address", interest_ids=["ai"])
             results = await asyncio.gather(
                 service.create(user_id, form), service.create(user_id, form), return_exceptions=True
@@ -1351,7 +1362,7 @@ def test_real_migration_creation_race_and_downgrade(monkeypatch, tmp_path):
                 db.add(newcomer)
                 await db.commit()
                 newcomer_id = newcomer.id
-            membership = BoardMembershipService(BoardPermissionService(), BoardRepository())
+            membership = BoardMembershipModuleImpl(BoardPermissions(), BoardRepository(test_db))
             joined = await asyncio.gather(
                 membership.join(newcomer_id, board.id), membership.join(newcomer_id, board.id)
             )

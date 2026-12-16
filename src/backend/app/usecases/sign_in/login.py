@@ -8,6 +8,7 @@ from app.modules.auth.credential.interface import CredentialModule
 from app.modules.auth.identity.interface import IdentityModule
 from app.modules.auth.login_attempt.interface import LoginAttemptModule
 from app.modules.auth.session.interface import SessionModule
+from app.modules.community.account.interface import CommunityAccountModule
 from app.modules.user.account.interface import AccountModule
 from app.usecases.request_access.principal import Principal
 
@@ -35,6 +36,7 @@ class Output(BaseOutput):
 class Login(BaseUseCase[Input, Output]):
     def __init__(
         self,
+        community: CommunityAccountModule,
         user: AccountModule,
         credential: CredentialModule,
         identity: IdentityModule,
@@ -44,6 +46,7 @@ class Login(BaseUseCase[Input, Output]):
         access: AccessSettings,
     ):
         self._verification_required = access.email
+        self._community = community
         self._user = user
         self._credential = credential
         self._identity = identity
@@ -68,7 +71,12 @@ class Login(BaseUseCase[Input, Output]):
         providers = await self._identity.record_login(user.id, user.email, data.ip, data.user_agent)
         issued = self._session.issue(user.id, user.email)
         return Output(
-            user=Principal.from_user(user, has_password=True, oauth_providers=providers),
+            user=Principal.from_user(
+                user,
+                interests=await self._community.interests(user.id),
+                has_password=True,
+                oauth_providers=providers,
+            ),
             session_id=issued.session_id,
             access_token=issued.access_token,
             refresh_token=issued.refresh_token,

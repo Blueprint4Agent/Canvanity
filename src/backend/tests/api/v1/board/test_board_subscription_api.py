@@ -1,20 +1,19 @@
 """Subscription transport is session-only and independent of membership."""
 
-from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.deps import get_current_session_user
-from app.main import register_exception_handlers
-from app.models.board import BoardSubscriptionResponse
-from app.models.canvas_feed import CanvasFeedResponse
+from app.common.community.board import BoardSubscriptionResponse
+from app.common.community.canvas_feed import CanvasFeedResponse
+from app.http.dependencies.authentication import get_current_session_user
+from app.http.exception_handlers import register_exception_handlers
+from app.modules.community.board.interface import BoardSubscriptionModule
+from app.modules.community.canvas.interface import CanvasFeedModule
 from app.routers.v1.board import router as board_router
 from app.routers.v1.canvas import router as canvas_router
-from app.services.board_subscription import BoardSubscriptionService
-from app.services.canvas_feed import CanvasFeedService
 
 pytestmark = pytest.mark.api_test
 ID = UUID(int=1)
@@ -23,25 +22,23 @@ FEED = "/api/v1/me/subscriptions/canvases"
 
 
 @pytest.fixture
-def api(sample_user):
+def api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(board_router, prefix="/api/v1/boards")
     app.include_router(canvas_router, prefix="/api/v1")
-    subscriptions = AsyncMock(spec=BoardSubscriptionService)
+    subscriptions = mock_module(BoardSubscriptionModule)
     subscriptions.get.return_value = subscriptions.set.return_value = BoardSubscriptionResponse(
         subscribed=True
     )
-    feed = AsyncMock(spec=CanvasFeedService)
+    feed = mock_module(CanvasFeedModule)
     feed.list.return_value = CanvasFeedResponse(items=[])
-    app.dependency_overrides[BoardSubscriptionService] = lambda: subscriptions
-    app.dependency_overrides[CanvasFeedService] = lambda: feed
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     return TestClient(app), subscriptions, feed
 
 
 def test_delegation_scope_cache_and_contract(api, sample_user):
-    client, service, feed = api
+    client, module, feed = api
     for method in ("GET", "PUT", "DELETE"):
         response = client.request(method, PATH)
         assert (
@@ -49,9 +46,9 @@ def test_delegation_scope_cache_and_contract(api, sample_user):
         )
         assert response.json() == {"subscribed": True}
         if method == "GET":
-            service.get.assert_awaited_with(sample_user.id, ID)
+            module.get.assert_awaited_with(sample_user.id, ID)
         else:
-            service.set.assert_awaited_with(sample_user.id, ID, subscribed=method == "PUT")
+            module.set.assert_awaited_with(sample_user.id, ID, subscribed=method == "PUT")
     assert client.get(FEED).json() == {"items": [], "next_cursor": None}
     assert feed.list.await_args.kwargs == {
         "scope": f"subscriptions:{sample_user.id}",
@@ -67,11 +64,11 @@ def test_delegation_scope_cache_and_contract(api, sample_user):
 
 
 def test_reject_key_and_invalid_query(api):
-    client, service, feed = api
+    client, module, feed = api
     for query in ({"limit": 0}, {"status": "all"}, {"board_id": str(ID)}):
         assert client.get(FEED, params=query).status_code == 422
     feed.list.assert_not_awaited()
     del client.app.dependency_overrides[get_current_session_user]
     for method, path in [("GET", PATH), ("PUT", PATH), ("DELETE", PATH), ("GET", FEED)]:
         assert client.request(method, path, headers={"X-API-Key": "key"}).status_code == 401
-    service.set.assert_not_awaited()
+    module.set.assert_not_awaited()

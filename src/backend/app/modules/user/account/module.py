@@ -24,6 +24,7 @@ def _info(user: User) -> UserInfo:
         keyboard_shortcuts=user.keyboard_shortcuts,
         bio=user.bio,
         location=user.location,
+        handle=user.handle,
     )
 
 

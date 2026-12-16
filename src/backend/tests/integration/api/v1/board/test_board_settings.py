@@ -5,9 +5,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.models.board import Board, BoardInterest, BoardMember
-from app.models.interest import Interest
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.board import Board, BoardInterest, BoardMember
+from app.modules.community.common.infrastructure.interest import Interest
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD
 from tests.integration.api.v1.board.test_board_member_administration import (
     roster as roster,

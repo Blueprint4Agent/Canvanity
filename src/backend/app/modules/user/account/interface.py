@@ -19,6 +19,7 @@ class UserInfo:
     keyboard_shortcuts: dict[str, list[str]] | None
     bio: str | None
     location: str | None
+    handle: str | None = None
 
 
 class AccountModule(Protocol):

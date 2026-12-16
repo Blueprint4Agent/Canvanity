@@ -14,3 +14,11 @@ class ProfileUpdateFailed(DomainError):
 
 class InvalidKeyboardShortcuts(InvalidField):
     field = "keyboard_shortcuts"
+
+
+class InvalidHandle(InvalidField):
+    field = "handle"
+
+
+class HandleAlreadyExists(DomainError):
+    code = "HANDLE_ALREADY_EXISTS"

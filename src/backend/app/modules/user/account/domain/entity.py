@@ -20,6 +20,7 @@ class User:
     bio: str | None
     location: str | None
     is_active: bool
+    handle: str | None = None
 
     def can_verify_email(self) -> bool:
         return UserPolicy.can_verify_email(self.is_active, self.is_verified)

@@ -12,26 +12,30 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.db.session import get_db
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.asset import Asset, AssetDeletionOutbox, AssetTransaction, CanvasAssetRef
-from app.models.board import ACTIONS, Board, BoardMember
-from app.models.canvas import (
-    MAX_CANVAS_REVISION,
+from app.common.community.board import ACTIONS
+from app.common.community.canvas import MAX_CANVAS_REVISION, CanvasPublishForm, CanvasUnpublishForm
+from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.infrastructure.database.provider import get_db
+from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.common.infrastructure.asset import (
+    Asset,
+    AssetDeletionOutbox,
+    AssetTransaction,
+    CanvasAssetRef,
+)
+from app.modules.community.common.infrastructure.board import Board, BoardMember
+from app.modules.community.common.infrastructure.canvas import (
     Canvas,
     CanvasDocument,
     CanvasPublication,
     CanvasPublicationCounter,
     CanvasPublicationTag,
-    CanvasPublishForm,
     CanvasRepository,
-    CanvasUnpublishForm,
 )
-from app.models.tag import CanvasTag, Tag
-from app.models.user import User
-from app.services.canvas import CanvasService
+from app.modules.community.common.infrastructure.tag import CanvasTag, Tag
+from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import (
     drain,
@@ -467,7 +471,7 @@ def test_publication_overflow_noop_and_invalid_stored_document_leave_state_intac
 
 def test_two_sqlite_connections_and_stale_bidirectional_state_changes_have_one_winner(images):
     r = images
-    service = CanvasService(r.access, CanvasRepository())
+    service = CanvasModuleImpl(r.access, CanvasRepository(get_db))
 
     async def race():
         form = CanvasPublishForm(
@@ -570,12 +574,12 @@ def test_fk_enabled_populated_sqlite_migration_preserves_parent_children_and_out
     assert mutate(r, tag_ids=[tag(r, "마이그레이션 태그")["id"]]).status_code == 200
     clone = tmp_path / "publication-migration.db"
     with (
-        sqlite3.connect(make_url(SETTINGS.DATABASE_URL).database) as source,
+        sqlite3.connect(make_url(database_config.DATABASE_URL).database) as source,
         sqlite3.connect(clone) as target,
     ):
         source.backup(target)
     url = f"sqlite+aiosqlite:///{clone}"
-    monkeypatch.setattr(SETTINGS, "DATABASE_URL", url)
+    monkeypatch.setattr(database_config, "DATABASE_URL", url)
     config = _build_alembic_config(url)
     engine = create_engine(f"sqlite:///{clone}")
     try:

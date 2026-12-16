@@ -9,12 +9,23 @@ import pytest
 from sqlalchemy import delete, event, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.core.error.auth_exception import AuthException
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.board import (
+from app.common.community.board import BoardCreateForm
+from app.common.community.canvas import (
+    CanvasContent,
+    CanvasDocumentSaveForm,
+    CanvasPatchForm,
+    CanvasPublishForm,
+    CanvasRevisionForm,
+    CanvasUnpublishForm,
+)
+from app.common.community.canvas_feed import CanvasFeedQuery
+from app.common.community.errors import AuthException, CanvasErrorCode, CanvasException
+from app.infrastructure.database.provider import get_db
+from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.canvas.infrastructure.canvas_feed import CanvasFeedModuleImpl
+from app.modules.community.common.infrastructure.board import (
     Board,
-    BoardCreateForm,
     BoardMember,
     BoardMemberGrade,
     BoardPolicy,
@@ -22,29 +33,20 @@ from app.models.board import (
     Shelf,
     ShelfPolicy,
 )
-from app.models.canvas import (
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.canvas import (
     Canvas,
-    CanvasContent,
     CanvasDocument,
-    CanvasDocumentSaveForm,
-    CanvasPatchForm,
     CanvasPublication,
     CanvasPublicationCounter,
     CanvasPublicationTag,
-    CanvasPublishForm,
     CanvasRepository,
-    CanvasRevisionForm,
-    CanvasUnpublishForm,
 )
-from app.models.canvas_feed import CanvasFeedQuery, CanvasFeedRepository
-from app.models.interest import Interest
-from app.models.tag import CanvasTag, Tag
-from app.models.user import User
-from app.services.board import BoardService
-from app.services.board_permission import BoardPermissionService
-from app.services.canvas import CanvasService
-from app.services.canvas_access import CanvasAccessService
-from app.services.canvas_feed import CanvasFeedService
+from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.canvas_feed import CanvasFeedRepository
+from app.modules.community.common.infrastructure.interest import Interest
+from app.modules.community.common.infrastructure.tag import CanvasTag, Tag
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import draft as draft, mutate
 from tests.integration.api.v1.canvas.test_canvas_publication import publish
@@ -54,8 +56,8 @@ AT = datetime(2026, 11, 3, 11, 0, 0, 123456, tzinfo=UTC)
 
 
 async def seed_feed(test_db):
-    permissions = BoardPermissionService()
-    boards = BoardService(permissions, BoardRepository())
+    permissions = BoardPermissions()
+    boards = BoardModuleImpl(permissions, BoardRepository(test_db))
     async with test_db() as db:
         owner, writer, reader, inactive = [
             User(
@@ -207,8 +209,8 @@ async def seed_feed(test_db):
         old=old,
         new=new,
         extra_ids=[tag.id for tag in reversed(extras)],
-        feed=CanvasFeedService(CanvasFeedRepository()),
-        canvas=CanvasService(CanvasAccessService(permissions), CanvasRepository()),
+        feed=CanvasFeedModuleImpl(CanvasFeedRepository(test_db)),
+        canvas=CanvasModuleImpl(CanvasAccess(permissions), CanvasRepository(test_db)),
     )
 
 
@@ -623,7 +625,10 @@ async def assert_feed_lifecycle(test_db, r):
         CanvasDocumentSaveForm(expected_revision=2, document=CanvasContent()),
     )
     assert (await listing(r, limit=1)).items[0] == baseline
-    with patch("app.models.canvas.utc_now", return_value=AT + timedelta(seconds=1)):
+    with patch(
+        "app.modules.community.common.infrastructure.canvas.utc_now",
+        return_value=AT + timedelta(seconds=1),
+    ):
         posted = await r.canvas.publish(
             r.writer.id,
             canvas_id,
@@ -638,7 +643,10 @@ async def assert_feed_lifecycle(test_db, r):
     assert ids(await listing(r, tag_id=r.new.id)) == [900]
     # Another new publication appears before an existing cursor and does not duplicate lower items.
     new_id = r.canvases[6].id
-    with patch("app.models.canvas.utc_now", return_value=AT + timedelta(seconds=2)):
+    with patch(
+        "app.modules.community.common.infrastructure.canvas.utc_now",
+        return_value=AT + timedelta(seconds=2),
+    ):
         await r.canvas.publish(
             r.writer.id,
             new_id,
@@ -720,7 +728,7 @@ def test_feed_sql_failure_uses_canvas_domain_error(integration_client):
             side_effect=SQLAlchemyError("test-only failure"),
         ):
             with pytest.raises(CanvasException) as unavailable:
-                await CanvasFeedRepository().read(None, CanvasFeedQuery(), None)
+                await CanvasFeedRepository(get_db).read(None, CanvasFeedQuery(), None)
             assert unavailable.value.code == CanvasErrorCode.UNAVAILABLE.code
 
     integration_client.portal.call(run)

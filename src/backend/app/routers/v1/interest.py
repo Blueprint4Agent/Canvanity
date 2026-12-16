@@ -1,67 +1,80 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
-from app.core.error.auth_exception import AuthErrorCode, auth_error_responses
-from app.core.error.response_contracts import current_user_error_responses
-from app.deps import get_current_admin_user
-from app.models.interest import (
+from app.common.community.errors import AuthErrorCode
+from app.common.community.interest import (
     InterestAdminResponse,
     InterestCatalogResponse,
     InterestCreateForm,
     InterestUpdateForm,
 )
-from app.models.user import UserResponse
-from app.services.interest import InterestService
+from app.http.dependencies.authentication import AdminUser
+from app.http.openapi import error_responses
+from app.injection import inject
+from app.usecases.community.interest import (
+    CatalogInterests,
+    CatalogInterestsInput,
+    CreateInterest,
+    CreateInterestInput,
+    ListAdminInterests,
+    ListAdminInterestsInput,
+    UpdateInterest,
+    UpdateInterestInput,
+)
 
 router = APIRouter()
 
 
 @router.get("", response_model=InterestCatalogResponse)
-async def catalog(service: InterestService = Depends()) -> InterestCatalogResponse:
-    return await service.catalog()
+@inject
+async def catalog(*, operation: CatalogInterests) -> InterestCatalogResponse:
+    return (await operation.execute(CatalogInterestsInput())).value
 
 
 @router.get(
     "/admin",
     response_model=list[InterestAdminResponse],
-    responses=current_user_error_responses(auth_error_responses(AuthErrorCode.INSUFFICIENT_ROLE)),
+    responses=error_responses(AuthErrorCode.INSUFFICIENT_ROLE),
 )
+@inject
 async def list_admin(
-    _user: UserResponse = Depends(get_current_admin_user), service: InterestService = Depends()
+    *, _user: AdminUser, operation: ListAdminInterests
 ) -> list[InterestAdminResponse]:
-    return await service.list_admin()
+    return (await operation.execute(ListAdminInterestsInput())).value
 
 
 @router.post(
     "/admin",
     response_model=InterestAdminResponse,
     status_code=201,
-    responses=current_user_error_responses(
-        auth_error_responses(AuthErrorCode.INSUFFICIENT_ROLE, AuthErrorCode.INTEREST_ALREADY_EXISTS)
+    responses=error_responses(
+        AuthErrorCode.INSUFFICIENT_ROLE, AuthErrorCode.INTEREST_ALREADY_EXISTS
     ),
 )
+@inject
 async def create(
     form: InterestCreateForm,
-    _user: UserResponse = Depends(get_current_admin_user),
-    service: InterestService = Depends(),
+    *,
+    _user: AdminUser,
+    operation: CreateInterest,
 ) -> InterestAdminResponse:
-    return await service.create(form)
+    return (await operation.execute(CreateInterestInput(form))).value
 
 
 @router.patch(
     "/admin/{interest_id}",
     response_model=InterestAdminResponse,
-    responses=current_user_error_responses(
-        auth_error_responses(
-            AuthErrorCode.INSUFFICIENT_ROLE,
-            AuthErrorCode.INTEREST_ALREADY_EXISTS,
-            AuthErrorCode.INTEREST_NOT_FOUND,
-        )
+    responses=error_responses(
+        AuthErrorCode.INSUFFICIENT_ROLE,
+        AuthErrorCode.INTEREST_ALREADY_EXISTS,
+        AuthErrorCode.INTEREST_NOT_FOUND,
     ),
 )
+@inject
 async def update(
     interest_id: str,
     form: InterestUpdateForm,
-    _user: UserResponse = Depends(get_current_admin_user),
-    service: InterestService = Depends(),
+    *,
+    _user: AdminUser,
+    operation: UpdateInterest,
 ) -> InterestAdminResponse:
-    return await service.update(interest_id, form)
+    return (await operation.execute(UpdateInterestInput(interest_id, form))).value

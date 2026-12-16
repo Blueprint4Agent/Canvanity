@@ -33,6 +33,7 @@ def test_celery_broker_is_independent_of_api_fakeredis() -> None:
         "canvas-asset-cleanup": {"task": "canvanity.assets.cleanup", "schedule": 60.0},
         "canvas-view-retention": {"task": "canvanity.canvas_stats.cleanup", "schedule": 3600.0},
     }
+    assert {"app.workers.assets", "app.workers.canvas_stats"} <= set(app.conf.include)
     assert app.conf.task_acks_late
     assert app.conf.task_time_limit < app.conf.broker_transport_options["visibility_timeout"]
     app.close()
@@ -145,3 +146,50 @@ def test_billing_worker_reports_failed_users_and_always_disposes_db(monkeypatch)
     with pytest.raises(RuntimeError, match="batch lookup failed"):
         billing.reconcile_billing.run()
     assert dispose.await_count == 2
+
+
+def test_cleanup_workers_bind_storage_and_release_resources_on_failure(monkeypatch, tmp_path):
+    """Scenario: a failed Beat run releases its own storage and DB even inside a bound context."""
+    from app.infrastructure.object_storage import provider
+    from app.infrastructure.object_storage.config import StorageConfig
+    from app.infrastructure.object_storage.identity import object_storage_location
+    from app.workers import assets, canvas_stats
+
+    config = StorageConfig(
+        APP_MODE="development", OBJECT_STORAGE_PROVIDER="local", OBJECT_STORAGE_LOCAL_ROOT=tmp_path
+    )
+    worker_client = AsyncMock()
+    dispose = AsyncMock()
+    create = AsyncMock(return_value=worker_client)
+    monkeypatch.setattr(provider, "storage_config", config)
+    monkeypatch.setattr(provider, "create_object_storage", create)
+    monkeypatch.setattr(assets, "dispose_db", dispose)
+    monkeypatch.setattr(canvas_stats, "dispose_db", dispose)
+    outer = Mock()
+    client_token = provider.request_storage.set(outer)
+    location_token = provider.request_storage_location.set(outer)
+
+    async def fail(*, limit, retry_id):
+        assert provider.provide_object_storage() is worker_client
+        assert provider.provide_storage_location() == object_storage_location(config)
+        assert limit == 20 and retry_id is None
+        raise RuntimeError("failed drain")
+
+    monkeypatch.setattr("app.usecases.community.cleanup.cleanup_assets", fail)
+    monkeypatch.setattr(
+        "app.usecases.community.cleanup.cleanup_canvas_views",
+        AsyncMock(side_effect=RuntimeError("failed prune")),
+    )
+    try:
+        with pytest.raises(RuntimeError, match="failed drain"):
+            assets.cleanup_assets.run()
+        worker_client.close.assert_awaited_once()
+        assert provider.provide_object_storage() is outer
+        assert provider.provide_storage_location() is outer
+        with pytest.raises(RuntimeError, match="failed prune"):
+            canvas_stats.cleanup_canvas_view_records.run()
+        create.assert_awaited_once_with(config)
+        assert dispose.await_count == 2
+    finally:
+        provider.request_storage_location.reset(location_token)
+        provider.request_storage.reset(client_token)

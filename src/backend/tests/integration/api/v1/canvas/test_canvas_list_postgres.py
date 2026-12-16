@@ -14,11 +14,16 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.models.board import BoardMember, BoardPolicy
-from app.models.canvas import Canvas, CanvasDocument, CanvasPublication, CanvasPublicationCounter
-from app.models.tag import CanvasTag
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.common.infrastructure.board import BoardMember, BoardPolicy
+from app.modules.community.common.infrastructure.canvas import (
+    Canvas,
+    CanvasDocument,
+    CanvasPublication,
+    CanvasPublicationCounter,
+)
+from app.modules.community.common.infrastructure.tag import CanvasTag
 from tests.integration.api.v1.canvas.test_canvas_list import (
     AT,
     assert_lifecycle,
@@ -127,16 +132,16 @@ async def assert_snapshot(test_db, r, plan_path):
             await asyncio.gather(task, return_exceptions=True)
 
 
-def test_real_postgres_owner_list_policy_lifecycle_snapshot_and_preservation(monkeypatch, tmp_path):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_real_postgres_owner_list_policy_lifecycle_snapshot_and_preservation(tmp_path):
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_owner_list_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={"server_settings": {"search_path": schema, "statement_timeout": "10000"}},
         )
         created = False
@@ -146,8 +151,6 @@ def test_real_postgres_owner_list_policy_lifecycle_snapshot_and_preservation(mon
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 yield db
 
-        for model in ("board", "canvas", "canvas_feed", "canvas_list", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
         try:
             async with admin.begin() as connection:
                 await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

@@ -32,8 +32,8 @@ Stripe 해지 완료 안내도 켠 경우 완료 메시지 담당을 하나로 �
 
 ## 유실·중복 처리
 
-MailQueueService가 기존 Celery `b4fastapi.notifications.drain`을 빈 payload로 깨우고,
-MailService와 기존 브랜드 템플릿으로 발송합니다. Beat는 매분 조회하므로 브로커 깨우기 실패로
+`OutboxModule.wake_delivery`가 Celery `b4fastapi.notifications.drain`을 빈 payload로 깨우고,
+워커가 `MailDelivery`와 기존 브랜드 템플릿을 사용해 발송합니다. Beat는 매분 조회하므로 브로커 깨우기 실패로
 커밋한 예약이 유실되지 않습니다. Worker와 Beat 하나를 실행해야 하며 HTTP 요청에서 SMTP를 실행하지 않습니다.
 
 삭제와 예약은 함께 커밋됩니다. outbox 저장이 실패하면 삭제도 롤백됩니다.
@@ -82,8 +82,8 @@ SMTP 수락 직후 워커가 종료되면 중복 전달될 수 있으므로 불�
 
 ```sh
 cd src/backend
-uv run python -m app.manage_notifications list --limit 50
-uv run python -m app.manage_notifications retry <64자리-notification-id>
+uv run python -m app.cli.manage_notifications list --limit 50
+uv run python -m app.cli.manage_notifications retry <64자리-notification-id>
 ```
 
 list는 수신 정보 없이 안전한 메타데이터만 만료 시각 내림차순으로 최대 100건 반환합니다.

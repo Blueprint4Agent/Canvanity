@@ -43,7 +43,7 @@
 
 ## 저장소·검증·보류
 
-`canvas router → CanvasListService → models/canvas_list.py`에서 모델 저장소가 SQL·세션·DB 오류 변환을 소유한다. PG `REPEATABLE READ READ ONLY`/SQLite `BEGIN` snapshot 안에서 계정/scope, 현재 작성자 header와 Board/member, grade·Board/Shelf 정책·현재 Tags를 최대6개 SELECT의 batch로 읽는다. Shelf scope는 Board/member와 필터 독립 본인 존재를1회 더 조회하고 같은 정책 batch로 현재 read 허용 여부를 판단하므로 최대7개 SELECT다. 행이 없거나 scope가 막히면 더 적게 읽는다. 서비스는 기존 BoardPermissionService와 공유 capability helper로 판정하며 항목별 SQL/단건 서비스 호출을 하지 않는다. snapshot 시작 뒤 완료된 권한 변경은 다음 요청에 반영하며 이미 시작한 응답의 회수를 보장하지 않는다.
+`CanvasListModule`이 호출하는 [본인 목록 저장소](../../src/backend/app/modules/community/common/infrastructure/canvas_list.py)가 SQL·세션·DB 오류 변환을 소유한다. PG `REPEATABLE READ READ ONLY`/SQLite `BEGIN` snapshot 안에서 계정/scope, 현재 작성자 header와 Board/member, grade·Board/Shelf 정책·현재 Tags를 최대6개 SELECT의 batch로 읽는다. Shelf scope는 Board/member와 필터 독립 본인 존재를1회 더 조회하고 같은 정책 batch로 현재 read 허용 여부를 판단하므로 최대7개 SELECT다. 행이 없거나 scope가 막히면 더 적게 읽는다. `CanvasListModule`은 `BoardPermissions`와 공용 권한 판정 함수를 사용해 목록 항목마다 SQL이나 단건 조회를 반복하지 않는다. snapshot 시작 뒤 완료된 권한 변경은 다음 요청에 반영하며 이미 시작한 응답의 회수를 보장하지 않는다.
 
 기존 author_id·Board/Shelf·정책·Tag 키를 재사용하며 새 migration/startup 변경은 없다. 계산 시각 정렬은 별도 표현식 인덱스를 선행 추가하지 않는다. 격리 PG EXPLAIN과 작은 fixture는 쿼리 구조/기존 키의 근거이며 큰 목록 처리량이나 scan/sort 입력의 상한을 보장하지 않는다.
 

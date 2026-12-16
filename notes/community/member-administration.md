@@ -42,6 +42,6 @@ Owner/Admin 응답은 `scope=management`이고 회원의 user_id/name/handle/rol
 
 ## 저장과 검증
 
-라우터는 BoardMembershipService를 주입받고 서비스는 BoardPermissionService와 models/board.py의 BoardRepository를 사용한다. 쿼리·세션·잠금·ORM 저장 필드 변경·감사 저장·flush/commit과 DB 오류 변환은 모두 같은 모델 파일의 Repository/BoardTransaction 안에 있다.
+회원 관리 유스케이스는 `BoardMembershipModule`을 주입받는다. 모듈 구현은 `BoardPermissions`로 권한을 확인하고 [보드 저장소](../../src/backend/app/modules/community/common/infrastructure/board.py)가 쿼리·세션·잠금·ORM 쓰기·감사 기록·커밋과 DB 오류 변환을 담당한다.
 
 0025_board_member_indexes는 기존 테이블에 `(board_id,joined_at,user_id)`와 `(board_id,created_at,id)` 조회 인덱스만 추가한다. 배포 시 기존 migration 경로로 적용한다. 회원 데이터/스키마 필드는 바꾸지 않는다. 실제 PostgreSQL에서 동시 변경의 단일 승자·stale revision·감사 원자성·타 Board 등급 거부와 migration 왕복을 검증한다.

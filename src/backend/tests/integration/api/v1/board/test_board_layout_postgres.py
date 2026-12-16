@@ -13,14 +13,18 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error import AuthException
-from app.core.error.board_exception import BoardErrorCode, BoardException
-from app.models.board import Board, BoardMember, BoardPolicy, BoardTransaction
-from app.models.canvas import CanvasPatchForm, CanvasPublishForm
-from app.models.canvas_feed import CanvasFeedRepository
-from app.models.user import User
+from app.common.community.canvas import CanvasPatchForm, CanvasPublishForm
+from app.common.community.errors import AuthException, BoardErrorCode, BoardException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.common.infrastructure.board import (
+    Board,
+    BoardMember,
+    BoardPolicy,
+    BoardTransaction,
+)
+from app.modules.community.common.infrastructure.canvas_feed import CanvasFeedRepository
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_layout import (
     assert_collection_bounds,
     assert_projection,
@@ -40,7 +44,7 @@ pytestmark = [
 
 
 async def assert_races(test_db, r):
-    boards, layouts = services()
+    boards, layouts = services(test_db)
     board_id = r.boards[0].id
     current = await layouts.get(r.owner.id, board_id)
     docs = [current.document.model_dump(mode="json") for _ in range(2)]
@@ -185,16 +189,16 @@ async def assert_races(test_db, r):
             await asyncio.gather(task, return_exceptions=True)
 
 
-def test_real_postgres_layout_locks_cas_snapshot_and_existing_data(monkeypatch):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_real_postgres_layout_locks_cas_snapshot_and_existing_data():
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_layout_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={
                 "server_settings": {
                     "search_path": schema,
@@ -209,8 +213,6 @@ def test_real_postgres_layout_locks_cas_snapshot_and_existing_data(monkeypatch):
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 yield db
 
-        for model in ("board", "canvas", "canvas_feed", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
         try:
             async with admin.begin() as connection:
                 await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

@@ -11,18 +11,17 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.canvas import Canvas
-from app.models.canvas_comment import (
+from app.common.community.canvas_comment import CommentCreateForm, CommentPatchForm
+from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.canvas.infrastructure.canvas_comment import CanvasCommentModuleImpl
+from app.modules.community.common.infrastructure.canvas import Canvas
+from app.modules.community.common.infrastructure.canvas_comment import (
     CanvasComment,
-    CommentCreateForm,
-    CommentPatchForm,
     CommentRepository,
 )
-from app.models.user import User
-from app.services.canvas_comment import CanvasCommentService
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
 
 pytestmark = [
@@ -34,16 +33,16 @@ pytestmark = [
 ]
 
 
-def test_postgres_comments_migration_cas_orphan_and_canvas_cascade(monkeypatch):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_postgres_comments_migration_cas_orphan_and_canvas_cascade():
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_comments_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={"server_settings": {"search_path": schema, "statement_timeout": "10000"}},
         )
         created = False
@@ -52,9 +51,6 @@ def test_postgres_comments_migration_cas_orphan_and_canvas_cascade(monkeypatch):
         async def test_db():
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 yield db
-
-        for model in ("board", "canvas", "canvas_feed", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
 
         async def migrate(target, downgrade=False):
             async with engine.begin() as connection:
@@ -75,7 +71,7 @@ def test_postgres_comments_migration_cas_orphan_and_canvas_cascade(monkeypatch):
             before = await r.canvas.get(None, cid)
             await migrate("0032_canvas_comments")
             assert await r.canvas.get(None, cid) == before
-            service = CanvasCommentService(r.canvas.access, CommentRepository())
+            service = CanvasCommentModuleImpl(r.canvas.access, CommentRepository(test_db))
             row = await service.create(r.writer.id, cid, CommentCreateForm(body="원본"))
             results = await asyncio.gather(
                 *[

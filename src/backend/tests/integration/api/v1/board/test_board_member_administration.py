@@ -7,9 +7,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.models.board import Board, BoardMember, BoardMemberAudit
-from app.models.user import User
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.board import Board, BoardMember, BoardMemberAudit
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD, signup
 
 pytestmark = pytest.mark.primary_data

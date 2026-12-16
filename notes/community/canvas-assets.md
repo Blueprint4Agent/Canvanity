@@ -14,7 +14,7 @@
 
 요약에는 id/canvas_id/content_type/byte_size/width/height/frame_count/state/expires_at/created_at/url만 반환한다. 객체 키·저장 위치·해시·원본 이름은 반환하지 않는다. 성공 응답은 `Cache-Control: private, no-store`, 이미지 응답은 nosniff와 UUID 파일명을 사용한다. 정적 public 디렉터리에 파일을 노출하지 않는다.
 
-CanvasAccessService가 CanvasService와 AssetService의 현재 작성자·멤버·계정·Board/Shelf 검사를 공유한다. Owner/Admin/Moderator와 공개 visibility도 타인 초안에 접근하지 못한다. 탈퇴/pending/제재·정지된 Board는 404다. 다른 Canvas의 에셋 ID도 404다. 업로드는 active Board의 draft와 현재 Shelf 읽기/작성 정책을 요구한다. 읽기는 등급 강등·휴지통·Board 보관 후에도 유효한 작성자에게 허용한다. 미사용 파일 삭제는 등급이 낮아도 가능하지만 보관 Board에서는 변경하지 않는다. 초안·공개본 중 하나라도 참조하면 ASSET_REFERENCED 409다.
+`CanvasAccess`가 `CanvasModule`과 `AssetModule`의 현재 작성자·멤버·계정·Board/Shelf 검사를 공유한다. Owner/Admin/Moderator와 공개 visibility도 타인 초안에 접근하지 못한다. 탈퇴/pending/제재·정지된 Board는 404다. 다른 Canvas의 에셋 ID도 404다. 업로드는 active Board의 draft와 현재 Shelf 읽기/작성 정책을 요구한다. 읽기는 등급 강등·휴지통·Board 보관 후에도 유효한 작성자에게 허용한다. 미사용 파일 삭제는 등급이 낮아도 가능하지만 보관 Board에서는 변경하지 않는다. 초안·공개본 중 하나라도 참조하면 ASSET_REFERENCED 409다.
 
 ## 이미지와 저장 한도
 
@@ -45,8 +45,8 @@ Celery task `canvanity.assets.cleanup`를 singleton Beat가 60초마다 발행�
 
 ```bash
 cd src/backend
-uv run python -m app.manage_asset_cleanup --limit 20
-uv run python -m app.manage_asset_cleanup --limit 20 --retry-id <outbox-uuid>
+uv run python -m app.cli.manage_asset_cleanup --limit 20
+uv run python -m app.cli.manage_asset_cleanup --limit 20 --retry-id <outbox-uuid>
 ```
 
 CLI는 완료/실패/건너뜀 수와 조치할 작업 ID·상태·시도·안전한 오류·위치 지문을 출력한다. 정상적인 본문 참조 보호는 경고 대상에서 제외한다. 원래 설정을 복원한 뒤 blocked/dead 작업을 재처리한다. 활성 lease는 수동 재처리로 덮어쓰지 않는다. 완료 tombstone도 재처리할 수 있어 뒤늦은 객체 복원/put을 정리한다. 비밀키는 env에만 두며 위치 기록에는 provider/root 또는 endpoint/bucket/region만 들어간다. 앱 시작 시 실제 클라이언트와 위치를 함께 고정하므로 실행 중 전역 설정만 바뀌어도 다른 위치로 오인하지 않는다. DB 연결은 기존 설정처럼 DB_DRIVER/DB_NAME/DB_HOST 등으로 구성한다.

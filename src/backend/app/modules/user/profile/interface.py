@@ -3,6 +3,8 @@ from typing import Protocol, TypedDict
 
 
 class ProfileChanges(TypedDict, total=False):
+    handle: str | None
+    interests: list[str]
     name: str
     bio: str | None
     location: str | None
@@ -10,6 +12,7 @@ class ProfileChanges(TypedDict, total=False):
 
 
 class ProfileInfo(TypedDict):
+    handle: str | None
     email: str
     name: str
     id: int

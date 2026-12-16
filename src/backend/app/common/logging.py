@@ -15,6 +15,7 @@ def get_logger(name: str | None = None) -> logging.Logger:
 
 _APP_DIR = Path(__file__).resolve().parents[1]
 _REPORT_LEVELS = {
+    "ASSET_CLEANUP_DEFERRED": logging.WARNING,
     "SESSION_CLEANUP_FAILED": logging.ERROR,
     "VERIFICATION_CLEANUP_FAILED": logging.ERROR,
     "PHOTO_CLEANUP_FAILED": logging.WARNING,

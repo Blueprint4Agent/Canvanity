@@ -14,39 +14,41 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error.auth_exception import AuthException
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.core.object_storage.identity import StorageLocation
-from app.core.object_storage.local import LocalObjectStorage
-from app.models.asset import (
+from app.common.community.canvas import (
+    CanvasContent,
+    CanvasDocumentSaveForm,
+    CanvasPatchForm,
+    CanvasPublishForm,
+    CanvasUnpublishForm,
+    utc_now,
+)
+from app.common.community.errors import AuthException, CanvasErrorCode, CanvasException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.infrastructure.object_storage.identity import StorageLocation
+from app.infrastructure.object_storage.local import LocalObjectStorage
+from app.modules.community.asset.infrastructure.asset import AssetModuleImpl
+from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.common.infrastructure.asset import (
     Asset,
     AssetDeletionOutbox,
     AssetRepository,
     AssetTransaction,
     CanvasAssetRef,
 )
-from app.models.board import Board, BoardMember, BoardTransaction
-from app.models.canvas import (
+from app.modules.community.common.infrastructure.board import Board, BoardMember, BoardTransaction
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.canvas import (
     Canvas,
-    CanvasContent,
-    CanvasDocumentSaveForm,
-    CanvasPatchForm,
     CanvasPublicationTag,
-    CanvasPublishForm,
     CanvasRepository,
     CanvasTransaction,
-    CanvasUnpublishForm,
-    utc_now,
 )
-from app.models.tag import CanvasTag, Tag
-from app.models.user import User, Users
-from app.services.asset import AssetService
-from app.services.board_permission import BoardPermissionService
-from app.services.canvas import CanvasService
-from app.services.canvas_access import CanvasAccessService
+from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.community.common.infrastructure.tag import CanvasTag, Tag
+from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
+from tests.fixtures.community_deletion import delete_account
 from tests.integration.api.v1.canvas.test_canvas_publication import database_state
 from tests.integration.api.v1.tag.test_tag_postgres import seed_existing_content, wait_until_blocked
 from tests.unit.services.test_canvas_image import encoded_image
@@ -62,13 +64,13 @@ pytestmark = [
 
 async def assert_publication_transactions(test_db, seed, root):
     owner, writer, board, other, canvas, grades = seed
-    access = CanvasAccessService(BoardPermissionService())
-    service = CanvasService(access, CanvasRepository())
-    repository = AssetRepository()
+    access = CanvasAccess(BoardPermissions())
+    service = CanvasModuleImpl(access, CanvasRepository(test_db))
+    repository = AssetRepository(test_db)
     storage = LocalObjectStorage(root, 8 * 1024 * 1024)
     await storage.initialize()
     location = StorageLocation("e" * 64, {"provider": "local", "root": str(root)})
-    assets = AssetService(access, repository, storage, location)
+    assets = AssetModuleImpl(access, repository, storage, location)
 
     async def current_form():
         own = await service.get(writer.id, canvas.id)
@@ -472,7 +474,7 @@ async def assert_publication_transactions(test_db, seed, root):
         results = await asyncio.wait_for(
             asyncio.gather(
                 service.publish(writer.id, canvas.id, form),
-                Users.delete_account(writer.id, writer.email),
+                delete_account(writer.id, writer.email),
                 return_exceptions=True,
             ),
             5,
@@ -495,15 +497,15 @@ async def assert_publication_transactions(test_db, seed, root):
 def test_real_postgres_publication_migration_state_cas_policy_cleanup_and_account_races(
     monkeypatch, tmp_path
 ):
-    url = make_url(SETTINGS.DATABASE_URL)
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_publication_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={"server_settings": {"search_path": schema, "statement_timeout": "10000"}},
         )
         created = False
@@ -522,8 +524,7 @@ def test_real_postgres_publication_migration_state_cas_policy_cleanup_and_accoun
 
                 await connection.run_sync(apply)
 
-        for model in ("board", "canvas", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
+        monkeypatch.setattr("app.infrastructure.database.provider.transactions._session", test_db)
         try:
             async with admin.begin() as connection:
                 await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

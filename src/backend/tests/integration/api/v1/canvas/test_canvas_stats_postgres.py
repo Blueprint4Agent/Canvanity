@@ -12,17 +12,23 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.board import BoardMember
-from app.models.canvas import Canvas, CanvasRepository
-from app.models.canvas_comment import CommentCreateForm, CommentRepository
-from app.models.canvas_stats import CanvasStatsRepository, CanvasView
-from app.models.user import User
-from app.services.canvas_comment import CanvasCommentService
-from app.services.canvas_like import CanvasLikeService
-from app.services.canvas_stats import CanvasStatsService, cleanup_canvas_views
+from app.common.community.canvas_comment import CommentCreateForm
+from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.canvas.infrastructure.canvas_comment import CanvasCommentModuleImpl
+from app.modules.community.canvas.infrastructure.canvas_like import CanvasLikeModuleImpl
+from app.modules.community.canvas.infrastructure.canvas_stats import CanvasStatsModuleImpl
+from app.modules.community.cleanup.module import ViewRetentionModuleImpl
+from app.modules.community.common.infrastructure.board import BoardMember
+from app.modules.community.common.infrastructure.canvas import Canvas, CanvasRepository
+from app.modules.community.common.infrastructure.canvas_comment import CommentRepository
+from app.modules.community.common.infrastructure.canvas_stats import (
+    CanvasStatsRepository,
+    CanvasView,
+)
+from app.modules.user.common.infrastructure.schema import User
+from app.usecases.community.cleanup import PruneCanvasViews, cleanup_canvas_views
 from tests.integration.api.v1.canvas.test_canvas_feed import seed_feed
 
 pytestmark = [
@@ -34,16 +40,16 @@ pytestmark = [
 ]
 
 
-def test_postgres_stats_daily_race_window_current_access_and_cascades(monkeypatch):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_postgres_stats_daily_race_window_current_access_and_cascades():
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_stats_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={"server_settings": {"search_path": schema, "statement_timeout": "10000"}},
         )
         created = False
@@ -52,9 +58,6 @@ def test_postgres_stats_daily_race_window_current_access_and_cascades(monkeypatc
         async def test_db():
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 yield db
-
-        for model in ("board", "canvas", "canvas_feed", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
 
         async def migrate(target, downgrade=False):
             async with engine.begin() as connection:
@@ -74,12 +77,12 @@ def test_postgres_stats_daily_race_window_current_access_and_cascades(monkeypatc
             cid = UUID(int=900)
             before = await r.canvas.get(None, cid)
             await migrate("0034_canvas_views")
-            service = CanvasStatsService(r.canvas.access, CanvasStatsRepository())
+            service = CanvasStatsModuleImpl(r.canvas.access, CanvasStatsRepository(test_db))
             assert (await service.get(None, cid)).activity_score == 0
-            await CanvasLikeService(r.canvas.access, CanvasRepository()).set(
+            await CanvasLikeModuleImpl(r.canvas.access, CanvasRepository(test_db)).set(
                 r.writer.id, cid, liked=True
             )
-            await CanvasCommentService(r.canvas.access, CommentRepository()).create(
+            await CanvasCommentModuleImpl(r.canvas.access, CommentRepository(test_db)).create(
                 r.writer.id, cid, CommentCreateForm(body="집계 원본")
             )
             results = await asyncio.gather(*[service.record(r.reader.id, cid) for _ in range(6)])
@@ -119,12 +122,9 @@ def test_postgres_stats_daily_race_window_current_access_and_cascades(monkeypatc
                 and current.like_count == current.comment_count == 1
                 and current.activity_score == 4
             )
-            assert (
-                await cleanup_canvas_views(repository=CanvasStatsRepository(), at=at, limit=1) == 1
-            )
-            assert (
-                await cleanup_canvas_views(repository=CanvasStatsRepository(), at=at, limit=1) == 0
-            )
+            prune = PruneCanvasViews(ViewRetentionModuleImpl(CanvasStatsRepository(test_db)))
+            assert await cleanup_canvas_views(operation=prune, at=at, limit=1) == 1
+            assert await cleanup_canvas_views(operation=prune, at=at, limit=1) == 0
             async with test_db() as db:
                 member = await db.get(BoardMember, (r.boards[0].id, r.reader.id))
                 member.status = "banned"

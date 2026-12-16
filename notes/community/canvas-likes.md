@@ -15,7 +15,7 @@
 
 `0031_canvas_likes`는 `(canvas_id,user_id)` 복합 기본키, 계정 조회용 인덱스와 두 FK `ON DELETE CASCADE`를 추가한다. migration은 기존 자료를 수정하지 않으며 행이 남은 downgrade는 거부한다.
 
-서비스는 공용 `CanvasAccessService`와 `BoardPermissionService`로 권한을 판단하고 저장소가 SQL/트랜잭션을 소유한다. 변경은 Board 배타 → 현재 User 공유 → Canvas 배타 잠금 순서를 사용한다. 같은 Board의 정책/회원/게시 상태 변경과 직렬화하며 동시 중복 PUT은 하나의 관계만 남긴다. GET은 Board/Canvas 공유 잠금으로 집계와 현재 권한을 유지한다. 이 잠금은 같은 Board 반응 쓰기를 직렬화하므로 큰 Board의 처리량 최적화는 별도 측정 후 다룬다. 본문 JSONB는 좋아요 조회에서 로딩하지 않는다.
+`CanvasLikeModule`은 `CanvasAccess`가 게시본을 읽으며 계산한 `react` 권한을 확인한다. 같은 트랜잭션에선 등급·보드 정책·선반 정책을 한 번씩만 읽고, 다음 요청에선 다시 평가한다. 저장소가 SQL·트랜잭션을 담당한다. 변경은 Board 배타 → 현재 User 공유 → Canvas 배타 잠금 순서를 사용한다. 같은 Board의 정책/회원/게시 상태 변경과 직렬화하며 동시 중복 PUT은 하나의 관계만 남긴다. GET은 Board/Canvas 공유 잠금으로 집계와 현재 권한을 유지한다. 이 잠금은 같은 Board 반응 쓰기를 직렬화하므로 큰 Board의 처리량 최적화는 별도 측정 후 다룬다. 본문 JSONB는 좋아요 조회에서 로딩하지 않는다.
 
 게시 취소·재게시·휴지통은 좋아요 행을 보존한다. 공개 접근이 막히면 집계도 숨긴다. 복구/재게시 후에는 같은 관계를 다시 사용한다. 계정/Canvas 영구삭제는 관계를 제거하며 Board 영구삭제는 기존 Canvas 삭제를 통해 정리된다. 좋아요 변경으로 metadata/document/publication clocks나 게시 시각은 바뀌지 않는다. SQL/commit 실패는 저장소가 기존 Canvas 도메인 503으로 변환하며 부분 변경은 반환하지 않는다.
 

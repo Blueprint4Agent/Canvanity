@@ -5,6 +5,7 @@ from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
 from app.injection import transactional
 from app.modules.auth.credential.interface import CredentialModule
 from app.modules.auth.identity.interface import IdentityModule
+from app.modules.community.account.interface import CommunityAccountModule
 from app.modules.user.profile.interface import ProfileChanges, ProfileInfo, ProfileModule
 
 
@@ -31,14 +32,21 @@ class Output(BaseOutput):
     keyboard_shortcuts: dict[str, list[str]] | None
     bio: str | None
     location: str | None
+    handle: str | None
+    interests: tuple[str, ...]
     has_password: bool
     oauth_providers: tuple[str, ...]
 
 
 class ProfileReader:
     def __init__(
-        self, profiles: ProfileModule, identities: IdentityModule, credentials: CredentialModule
+        self,
+        community: CommunityAccountModule,
+        profiles: ProfileModule,
+        identities: IdentityModule,
+        credentials: CredentialModule,
     ):
+        self._community = community
         self._profiles = profiles
         self._identities = identities
         self._credentials = credentials
@@ -46,6 +54,7 @@ class ProfileReader:
     async def _output(self, user_id: int, profile: ProfileInfo) -> Output:
         return Output(
             **profile,
+            interests=await self._community.interests(user_id),
             has_password=await self._credentials.has_password(user_id),
             oauth_providers=await self._identities.connected_providers(user_id),
         )
@@ -62,4 +71,6 @@ class UpdateProfile(ProfileReader, BaseUseCase[Input, Output]):
     @transactional
     async def execute(self, data: Input) -> Output:
         profile = await self._profiles.update_profile(data.user_id, data.changes)
+        if "interests" in data.changes:
+            await self._community.replace_interests(data.user_id, data.changes["interests"])
         return await self._output(data.user_id, profile)

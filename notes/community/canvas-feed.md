@@ -57,7 +57,7 @@ title/summary/visibility/정렬 tags/source clocks/게시시각은 snapshot 값�
 
 ## 현재 권한·인증
 
-매 요청에서 현재 활성 계정·Board 상태/visibility·멤버 상태/역할/등급·Shelf override 또는 Board 기본 `read_canvas`를 검사한다. `BoardPermissionService`와 SQL의 운영 역할 상수는 공유하며 SQLite/실제 PostgreSQL에서 단건 `view=publication`과 허용/거부를 대조한다.
+매 요청에서 현재 활성 계정·Board 상태/visibility·멤버 상태/역할/등급·Shelf override 또는 Board 기본 `read_canvas`를 검사한다. `BoardPermissions`와 SQL의 운영 역할 상수는 공유하며 SQLite/실제 PostgreSQL에서 단건 `view=publication`과 허용/거부를 대조한다.
 
 - suspended Board와 suspended/banned 멤버는 제외한다. archived Board의 읽기는 허용한다.
 - private Board는 active 멤버만 읽는다. pending/탈퇴/비회원은 public 조건만 사용할 수 있다.
@@ -68,7 +68,7 @@ optional Bearer를 사용한다. 토큰 없음/API Key-only는 익명이고 inva
 
 ## 커서와 동시 변경
 
-허용된 행에 필터/정렬을 적용한 뒤 `limit+1`을 조회한다. 다음 커서는 마지막 **반환** 항목에서만 만들고 추가 확인 행이나 제한 행의 ID를 넣지 않는다. 서비스에서 후보를 먼저 limit한 뒤 권한으로 제거하지 않는다.
+허용된 행에 필터/정렬을 적용한 뒤 `limit+1`을 조회한다. 다음 커서는 마지막 **반환** 항목에서만 만들고 추가 확인 행이나 제한 행의 ID를 넣지 않는다. 모듈에서 후보를 먼저 limit한 뒤 권한으로 제거하지 않는다.
 
 커서는 `v=1`, `domain=canvas-publication-feed`, 경로별 scope(`plaza`, `board:UUID`, `shelf:UUID`), `sort=latest`, 소속·Interest·Tag의 canonical SHA-256 `filter_hash`, 마지막 UTC RFC3339 `published_at`, UUID `canvas_id`만 받는다. 정수/bool 혼동·날짜/시간대·UUID·추가/중복 JSON key·잘못된/비정규 Base64URL·길이를 검사한다. scope/필터가 다른 커서와 잘못된 payload는422 `CANVAS_INVALID_CURSOR`다. limit만 바꾸는 것은 허용한다. 서명 없는 커서는 권한 증명이 아니며 사용자 간 전달해도 각 요청자의 현재 권한을 다시 적용한다.
 
@@ -78,7 +78,7 @@ PostgreSQL의 단일 SELECT statement MVCC에서 계정/scope 허용 여부, rea
 
 ## 저장소와 검증·후속
 
-`routers/v1/canvas.py → CanvasFeedService → models/canvas_feed.py`의 모델 저장소가 SQL·세션·DB 오류 변환을 소유한다. 서비스는 DI·커서·scope 결과 흐름만 담당한다. 기존 게시 정렬 `(published_at,canvas_id)`, 게시태그 `(tag_id,canvas_id)`, Board/Shelf·회원/등급·정책/관심사 키를 사용하며 새 migration은 없다. 결과 limit는 대형 권한 JOIN/scan 비용의 상한이나 처리량 SLA가 아니다. JSONB GIN·인기순/추천 인덱스는 선행 추가하지 않는다.
+`CanvasFeedModule`이 커서와 조회 범위를 검증하고, [피드 저장소](../../src/backend/app/modules/community/common/infrastructure/canvas_feed.py)가 SQL·세션·DB 오류 변환을 담당한다. 기존 게시 정렬 `(published_at,canvas_id)`, 게시태그 `(tag_id,canvas_id)`, Board/Shelf·회원/등급·정책/관심사 키를 사용하며 새 migration은 없다. 결과 limit는 대형 권한 JOIN/scan 비용의 상한이나 처리량 SLA가 아니다. JSONB GIN·인기순/추천 인덱스는 선행 추가하지 않는다.
 
 API/SQLite 검사는 query/응답 whitelist·실제 Bearer/API Key·권한 행렬·동일시각 UUID tie·다중 태그·필터/초안 비노출·페이지 사이 제재·게시/재게시/취소/이동/휴지통/SET NULL과 단건 parity를 검증한다. opt-in 실제 PostgreSQL은 localhost의 고유 임시 schema에서 같은 시나리오와 단일 statement 결과 뒤 재게시/권한 축소가 완료되는 경쟁·EXPLAIN·기존 인덱스를 확인하고 schema 제거를 재검증한다. 기존 개발 DB/파일을 수정하지 않는다. 기본 전체 검사에서 opt-in skip과 별도 PostgreSQL 실행을 구분해 기록한다.
 

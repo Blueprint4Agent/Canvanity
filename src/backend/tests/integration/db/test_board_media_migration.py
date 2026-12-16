@@ -8,14 +8,15 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.db.migrations import _build_alembic_config
-from app.models.board_media import BoardMediaAsset, now
+from app.common.community.board_media import now
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.common.infrastructure.board_media import BoardMediaAsset
 from tests.integration.api.v1.board.test_board_media_postgres import old_state, seed_legacy
 
 pytestmark = pytest.mark.primary_data
 
 
-def test_populated_sqlite_board_media_additive_upgrade_and_safe_downgrade(tmp_path, monkeypatch):
+def test_populated_sqlite_board_media_additive_upgrade_and_safe_downgrade(tmp_path):
     url = f"sqlite+aiosqlite:///{tmp_path / 'media-migration.db'}"
     config = _build_alembic_config(url)
 
@@ -30,9 +31,6 @@ def test_populated_sqlite_board_media_additive_upgrade_and_safe_downgrade(tmp_pa
         async def test_db():
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 yield db
-
-        for model in ("board", "board_media", "canvas", "canvas_feed", "asset", "tag", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
 
         async def migrate(target, downgrade=False):
             async with engine.begin() as connection:

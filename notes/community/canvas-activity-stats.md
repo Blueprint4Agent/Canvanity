@@ -19,7 +19,7 @@
 
 ## 저장·경쟁·보존
 
-0034는 `(canvas_id,user_id,viewed_on)` 복합 PK와 집계/만료/계정 삭제 인덱스를 추가한다. 원본 필드는 두 ID와 날짜 세 개뿐이다. 같은 Board 배타→현재 User 공유→Canvas 배타 잠금과 PK로 중복 기록·현재 정책을 보호한다. 읽기는 공유 잠금과 본문 JSONB를 제외한 공개 metadata를 사용한다. 모델이 SQL/세션/트랜잭션·오류 변환을 소유하며 서비스가 기간/점수 정책을 적용한다. 기록은 Canvas metadata/document/publication clocks를 변경하지 않는다.
+0034는 `(canvas_id,user_id,viewed_on)` 복합 PK와 집계/만료/계정 삭제 인덱스를 추가한다. 원본 필드는 두 ID와 날짜 세 개뿐이다. 같은 Board 배타→현재 User 공유→Canvas 배타 잠금과 PK로 중복 기록·현재 정책을 보호한다. 읽기는 공유 잠금과 본문 JSONB를 제외한 공개 metadata를 사용한다. 저장소가 SQL·세션·트랜잭션·오류 변환을 맡고 `CanvasStatsModule`이 기간·점수 정책을 적용한다. 기록은 Canvas metadata/document/publication clocks를 변경하지 않는다.
 
 Canvas/Board 영구삭제·계정 삭제는 조회 원본을 CASCADE로 제거한다. 게시 취소/휴지통은 원본을 기간 내 보존하되 통계 접근을 막는다. 자료가 남은 downgrade는 거부한다. commit 실패는503으로 전달하며 같은 날짜 재시도는 PK로 중복을 방지한다.
 

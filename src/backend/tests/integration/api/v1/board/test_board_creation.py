@@ -6,8 +6,9 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.models.board import (
+from app.infrastructure.database.provider import get_db
+from app.modules.community.account.exceptions import BoardOwnershipRequired
+from app.modules.community.common.infrastructure.board import (
     Board,
     BoardInterest,
     BoardLayout,
@@ -19,7 +20,8 @@ from app.models.board import (
     Shelf,
     ShelfPolicy,
 )
-from app.models.user import User, Users
+from app.modules.user.common.infrastructure.schema import User
+from tests.fixtures.community_deletion import delete_account
 from tests.fixtures.payload_data import build_login_payload, build_signup_payload
 
 pytestmark = pytest.mark.primary_data
@@ -190,11 +192,10 @@ def test_owner_can_remove_empty_board_without_leaking_account_or_bypassing_confi
         async with get_db() as db:
             user = await db.get(User, user_id)
             email = user.email
-        from app.core.error import AuthErrorCode, AuthException
 
-        with pytest.raises(AuthException) as error:
-            await Users.delete_account(user_id, email)
-        assert error.value.code.error == AuthErrorCode.BOARD_OWNERSHIP_REQUIRED.code.error
+        with pytest.raises(BoardOwnershipRequired) as error:
+            await delete_account(user_id, email)
+        assert error.value.code == "BOARD_OWNERSHIP_REQUIRED"
 
     asyncio.run(owner_delete_guard())
     assert remove(headers).status_code == 204

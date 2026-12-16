@@ -2,7 +2,7 @@
 
 ## 백엔드 사용법
 
-목록 라우터에서 `app.routers.list_query`의 `PageQuery`, `PageSizeQuery`, `SearchQuery`와 같은 모듈의 `DEFAULT_PAGE_SIZE`를 재사용합니다.
+목록 라우터에서 `app.http.dependencies.query`의 `PageQuery`, `PageSizeQuery`, `SearchQuery`와 같은 모듈의 `DEFAULT_PAGE_SIZE`를 재사용합니다.
 
 ```python
 page: PageQuery = 1,
@@ -10,11 +10,11 @@ page_size: PageSizeQuery = DEFAULT_PAGE_SIZE,
 search: SearchQuery = "",
 ```
 
-본문이 아닌 개별 쿼리 파라미터입니다. page는 1 이상, page_size는 1~100(기본 20), search는 최대 200자이며 잘못된 값은 422입니다. 기존 계약처럼 길이 검증 후 서비스에서 앞뒤 공백을 제거합니다. 빈 검색어는 검색 조건을 추가하지 않습니다. 임의로 자르지 않습니다.
+본문이 아닌 개별 쿼리 파라미터입니다. page는 1 이상, page_size는 1~100(기본 20), search는 최대 200자이며 잘못된 값은 422입니다. 기존 계약처럼 길이 검증 후 `DirectoryModule`에서 앞뒤 공백을 제거합니다. 빈 검색어는 검색 조건을 추가하지 않습니다. 임의로 자르지 않습니다.
 
 이름 있는 도메인 응답은 `PageResponse[DomainItemResponse]`를 상속하고 필요한 summary를 추가합니다. `items`, `total`, `page`, `page_size`를 공유하면서 관리자 스키마 이름과 평면 JSON을 유지합니다. 프론트엔드는 생성 타입을 사용하고 수동으로 복제하지 않습니다.
 
-검색 필드와 정렬은 저장소가 소유합니다. 문자 그대로의 부분 검색은 `Users.list_admin_users`처럼 `icontains(search, autoescape=True)`를 사용하여 `%`, `_`를 와일드카드로 해석하지 않습니다. 대소문자 비교는 DB/콜레이션에 따르며 모든 유니코드 동등성을 보장하지 않습니다. 개수와 행 조회에 동일한 권한/필터 조건을 적용합니다. 고유 키로 동률을 해소하는 정렬(관리자는 ID 내림차순) 후 `(page - 1) * page_size` offset과 limit을 적용합니다. 개수 계산·페이지 처리를 위해 전체 행을 읽지 않습니다. 요청 간 고정 스냅샷은 보장하지 않습니다.
+검색 필드와 정렬은 저장소가 소유합니다. 문자 그대로의 부분 검색은 `SqlDirectoryRepository.directory`처럼 `icontains(search, autoescape=True)`를 사용하여 `%`, `_`를 와일드카드로 해석하지 않습니다. 대소문자 비교는 DB/콜레이션에 따르며 모든 유니코드 동등성을 보장하지 않습니다. 개수와 행 조회에 동일한 권한/필터 조건을 적용합니다. 고유 키로 동률을 해소하는 정렬(관리자는 ID 내림차순) 후 `(page - 1) * page_size` offset과 limit을 적용합니다. 개수 계산·페이지 처리를 위해 전체 행을 읽지 않습니다. 요청 간 고정 스냅샷은 보장하지 않습니다.
 
 범위 밖 페이지는 빈 `items`, 실제 필터 적용 `total`, 요청한 `page`를 반환합니다. UI는 성공 응답 후 보정해 재요청할 수 있습니다. 빈 결과는 404가 아닌 200입니다. 목록 조회 전에 권한을 확인하고 전체 통계는 필터된 건수와 구분해 표시합니다.
 

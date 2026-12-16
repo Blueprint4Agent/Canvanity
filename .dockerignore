@@ -4,6 +4,7 @@
 .gitattributes
 .vscode
 .DS_Store
+worklog
 
 src/frontend/node_modules
 src/frontend/dist
@@ -12,7 +13,13 @@ src/backend/.venv
 src/backend/.pytest_cache
 src/backend/.ruff_cache
 src/backend/__pycache__
-src/backend/template.db
+# 개발 DB, 파일 저장소와 이미 패키징된 프런트는 이미지에 포함하지 않는다.
+src/backend/**/*.db
+src/backend/**/*.db-*
+src/backend/**/*.sqlite3
+src/backend/**/*.sqlite3-*
+src/backend/data/object-storage
+src/backend/app/static/dist
 
 **/__pycache__
 **/*.pyc
