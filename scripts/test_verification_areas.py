@@ -47,16 +47,16 @@ class AreaTests(unittest.TestCase):
 
     def test_explicit_owners_exclude_unrelated_runtime_tools(self):
         cases = [
-            (True, "notes/contracts.md", set()),
-            (True, "src/contracts/openapi.json", {"contracts"}),
+            (True, "contracts/README.md", set()),
+            (True, "contracts/openapi.json", {"contracts"}),
             (False, "contracts/openapi.json", {"contracts"}),
-            (True, "assets/branding/logo.svg", {"branding", "deployment"}),
+            (True, "branding/logo.svg", {"branding", "deployment"}),
             (True, "AGENTS.md", {"governance"}),
-            (True, ".agents/skills/commit/SKILL.md", {"governance"}),
-            (True, ".agents/skills/pr/references/merge.md", {"governance"}),
+            (True, ".agents/skills/b4-commit/SKILL.md", {"governance"}),
+            (True, ".agents/skills/b4-pr/references/merge.md", {"governance"}),
             (True, "src/backend/TEST.md", {"governance"}),
             (True, "docker/docker-compose.yml", {"deployment"}),
-            (True, "src/backend/app/services/auth.py", {"backend"}),
+            (True, "src/backend/app/usecases/sign_in/login.py", {"backend"}),
             (True, "scripts/indexnow.py", {"publication"}),
             (False, "src/hooks/useAuth.tsx", {"frontend-app"}),
             (False, "scripts/verification.py", {"harness"}),
@@ -76,7 +76,7 @@ class AreaTests(unittest.TestCase):
                 self.assertEqual(set(scope["areas"]), expected)
                 self.assertEqual(set(scope["ownership"][path]), expected)
                 commands = v.targets(scope, parent, "all")
-                if path.endswith("auth.py"):
+                if expected == {"backend"}:
                     self.assertIn("backend-test", str(commands))
                     self.assertNotIn("test-ui", str(commands))
                 if path.endswith("useAuth.tsx"):
@@ -93,7 +93,7 @@ class AreaTests(unittest.TestCase):
 
     def test_executable_skill_files_keep_unknown_full_fallback(self):
         root = self.fixture(True)
-        self.change(root, ".agents/skills/commit/scripts/helper.py")
+        self.change(root, ".agents/skills/b4-commit/scripts/helper.py")
         scope = v.plan(root)
         self.assertEqual(set(scope["areas"]), PARENT_AREAS)
 

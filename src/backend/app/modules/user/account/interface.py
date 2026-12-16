@@ -26,6 +26,7 @@ class UserInfo:
     keyboard_shortcuts: dict[str, list[str]] | None
     bio: str | None
     location: str | None
+    handle: str | None = None
 
     def mail_recipient(self) -> MailRecipient:
         return MailRecipient(user_id=self.id, email=self.email, name=self.name)

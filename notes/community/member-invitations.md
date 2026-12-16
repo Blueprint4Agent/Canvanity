@@ -16,7 +16,7 @@ Bearer 인증을 요구한다. user_id는 1~2,147,483,647의 JSON 정수, expect
 
 성공은 200 `{member, board_revision}`와 `Cache-Control: private, no-store`다. 기존 회원 상세 DTO의 공개 프로필·역할·상태·등급·가입 시각만 반환하고 이메일/인증 정보는 포함하지 않는다. 대상 계정이 없거나 비활성이면 BOARD_INVITEE_NOT_FOUND 404, stale revision은 BOARD_REVISION_CONFLICT 409와 current_revision이다.
 
-요청→라우터→DI BoardMembershipService/BoardPermissionService→기존 models/board.py Repository를 따른다. 서비스는 흐름·권한을 판단하고, SQL·세션·ORM 쓰기·DB 오류 정규화는 모델에 둔다. Board 행 잠금 아래에서 권한·revision을 확인하고 대상 계정에 FOR SHARE를 적용해 활성 확인부터 commit까지 비활성화/삭제를 직렬화한다. 기존 계정 삭제는 User 잠금 뒤 소유 Board를 일반 조회하고 멤버 삭제는 FK cascade하므로, 해당 흐름에 역방향 Board 행 잠금을 추가하지 않는다. 공유 잠금 때문에 같은 대상의 이름/계정 수정도 짧은 초대 트랜잭션이 끝날 때까지 기다릴 수 있다.
+초대 유스케이스가 `BoardMembershipModule`을 호출한다. `BoardPermissions`가 권한을 검사하고 `BoardRepository`가 SQL·세션·ORM 쓰기와 DB 오류 변환을 담당한다. Board 행 잠금 아래에서 권한·revision을 확인하고 대상 계정에 FOR SHARE를 적용해 활성 확인부터 commit까지 비활성화/삭제를 직렬화한다. 기존 계정 삭제는 User 잠금 뒤 소유 Board를 일반 조회하고 멤버 삭제는 FK cascade하므로, 해당 흐름에 역방향 Board 행 잠금을 추가하지 않는다. 공유 잠금 때문에 같은 대상의 이름/계정 수정도 짧은 초대 트랜잭션이 끝날 때까지 기다릴 수 있다.
 
 회원 등록·revision 1회 증가·member_invited 감사(수행 운영자/대상/이전 없음/이후 role/status/grade_id/reason)는 같은 트랜잭션에서 commit한다. 실패하면 함께 롤백한다. 감사는 기존 Owner/Admin의 member-audit에서 조회한다. 기존 self join의 member_joined 이벤트와 기본값은 유지한다. 새 테이블이나 migration은 없다.
 

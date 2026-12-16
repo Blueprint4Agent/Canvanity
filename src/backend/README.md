@@ -10,13 +10,11 @@ Canvanity 커뮤니티 구현은 [도메인 문서](../../notes/community/README
 
 ## 1) 핵심 규칙
 
-- 레이어링 패턴: `Router -> Service -> Repository -> DB`
-- 관계형 DB 세션·CRUD·커밋/롤백·SQLAlchemy 오류 해석은 리포지토리가 담당하며 서비스는 결과를 조합합니다. Redis는 이 경계에서 제외합니다.
-- 인터페이스 리뷰는 업무 책임 위반과 enum/status/정책값 일관성을 구분합니다. 라우터의 순수 유틸과 AuthService의 Request는 허용하며 타 서비스 private 구현 의존은 금지합니다.
-- 환경 변수는 `app/core/config/settings.py`의 `SETTINGS`를 통해 접근
-- 스키마/모델이 바뀌면 Alembic 마이그레이션 업데이트 필수
-- RBAC는 `app/deps.py` 의존성(예: admin 전용 가드)으로 강제
-- `LOGIN_ENABLED=false` 부트스트랩 모드에서는 bootstrap 사용자를 `admin`으로 프로비저닝/승격
+- [요청 흐름과 모듈 구성](../../notes/architecture.md)에서 URL별 라우터와 업무별 유스케이스를 찾습니다.
+- 라우터는 `@inject`로 유스케이스를 받고, 유스케이스는 모듈의 공개 계약을 조합합니다. 개별 모듈은 형제 모듈을 직접 참조하지 않습니다.
+- SQL, 관계형 세션, 잠금, 커밋·롤백과 드라이버 오류 변환은 저장소와 트랜잭션 구현이 담당합니다. DB 테이블이나 열이 바뀌면 Alembic 등록과 마이그레이션을 함께 확인합니다.
+- `app/config/runtime.py`가 설정을 로드하고 각 공급자가 필요한 자원을 제공합니다.
+- `app/http/dependencies/authentication.py`에서 세션·API 키·역할별 인증을 처리합니다. 개발용 로그인 비활성화 모드에는 전용 부트스트랩 계정을 사용합니다.
 - 시작 시 백엔드는 현재 `DATABASE_URL`에 대해 Alembic `upgrade head`만 수행(다운그레이드 경로 없음)
 - API 키는 누적 사용량(`request_count`)과 선택적 만료(`expires_at`)를 추적
 - 실시간 SSE 스트림은 `/api/v1/events/stream`에서 제공되며 heartbeat 및 Redis Pub/Sub fan-out을 사용
@@ -31,18 +29,9 @@ Canvanity 커뮤니티 구현은 [도메인 문서](../../notes/community/README
 
 ```mermaid
 flowchart LR
-    R[Router app/routers/v1/*]
-    S[Service app/services/*]
-    U[Util app/utils/*]
-    P[Repository app/models/*]
-    D[(Database)]
-    X[External MSA/API]
-
-    R --> S
-    S --> U
-    S --> P
-    P --> D
-    S --> X
+    R[라우터] --> U[유스케이스] --> M[모듈]
+    M --> P[저장소] --> D[(DB)]
+    M --> A[외부 어댑터]
 ```
 
 ## 2) 설정

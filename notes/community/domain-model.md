@@ -2,11 +2,11 @@
 
 [진입점](README.md) · [권한](membership-policy.md) · [API](api-design.md)
 
-## 서비스 경계
+## 모듈 경계
 
-FastAPI 모듈러 모놀리스를 유지한다. `routers/v1/<domain>.py → services/<domain>.py → models/<domain>.py`와 도메인 에러 모듈의 기존 경계를 사용한다. BoardService는 생성 트랜잭션을 조정하고 MembershipService는 역할/등급/상태 및 BoardPermissionService를 소유한다. ShelfService는 분류/정책, CanvasService는 게시 수명주기/메타데이터/문서, MediaService는 에셋, 공개 목록은 CanvasFeedService가 담당하고 models/canvas_feed.py가 현재 권한을 적용한 SQL을 소유한다.
+FastAPI 모듈러 모놀리스를 유지한다. [백엔드 요청 흐름](../architecture.md)에 따라 라우터는 HTTP를 처리하고 유스케이스는 모듈 계약을 호출한다. `board`는 보드·회원·등급·정책·선반, `canvas`는 초안·게시·피드·상호작용, `asset`은 이미지, `catalog`는 태그와 관심사를 담당한다. `account`는 프로필의 관심사 연결과 보드 소유자의 계정 삭제 제한을 처리한다.
 
-현재 `get_db()`는 세션 수명만 관리하며 자동 commit하지 않는다. 세션·SQL·트랜잭션·ORM 쓰기와 드라이버 오류 변환은 각 모델/저장소가 소유하고 복합 작업도 하나의 저장소 트랜잭션으로 조합한다. 서비스는 DI로 받은 저장소 결과/도메인 실패를 사용하고 관계형 세션을 열거나 전달하지 않는다. 객체 저장소 호출은 DB 트랜잭션과 원자적이지 않으므로 파일 실패 보상을 별도로 처리한다.
+[공유 저장소 계약](../../src/backend/app/modules/community/common/repository.py)을 사용하는 [인프라 구현](../../src/backend/app/modules/community/common/infrastructure/)이 SQL·세션·잠금·트랜잭션·ORM 쓰기와 드라이버 오류 변환을 소유한다. 같은 커밋이 필요한 작업은 하나의 트랜잭션에서 처리한다. 파일을 외부 저장소에 기록하는 작업은 실패 및 커밋 결과 불명에 대비해 별도로 보상한다.
 
 ```mermaid
 erDiagram
@@ -32,7 +32,7 @@ erDiagram
     ASSETS ||--o{ CANVAS_ASSET_REFS : used
 ```
 
-그림의 필수 관계는 생성 트랜잭션 완료 시 조건이다. 아래 DB 제약과 서비스 검증을 함께 적용한다.
+그림의 필수 관계는 생성 트랜잭션 완료 시 조건이다. 아래 DB 제약과 모듈 검증을 함께 적용한다.
 
 ## 공통 규약
 
@@ -66,7 +66,7 @@ erDiagram
 
 기존 users가 프로필을 보유하므로 새 profiles 테이블로 복사하지 않는다. 댓글/좋아요/구독/조회 통계·자동 승급 지표는 #26 이후 마이그레이션에서 만든다. tags 자체의 존재는 공개 검색 가능하지만 제한 콘텐츠의 연결/건수는 노출하지 않는다.
 
-등급 rank/기본 등급/단일 Owner의 **존재**는 부분 유니크만으로 강제되지 않는다. 해당 Board 행을 FOR UPDATE로 잠그고 최소 1개 등급·정확히 1개 기본 등급·owner_id와 활성 Owner 멤버 일치를 서비스에서 commit 전에 검사한다. Owner를 중복으로 두지 않으며 여러 운영자는 Admin/Moderator로 지정한다. 소유권 이전은 전용 Owner 액션으로만 수행하며 일반 멤버 PATCH에서 owner 지정은 거부한다.
+등급 rank/기본 등급/단일 Owner의 **존재**는 부분 유니크만으로 강제되지 않는다. 해당 Board 행을 FOR UPDATE로 잠그고 최소 1개 등급·정확히 1개 기본 등급·owner_id와 활성 Owner 멤버 일치를 보드 모듈에서 commit 전에 검사한다. Owner를 중복으로 두지 않으며 여러 운영자는 Admin/Moderator로 지정한다. 소유권 이전은 전용 Owner 액션으로만 수행하며 일반 멤버 PATCH에서 owner 지정은 거부한다.
 
 ## 생성·수정 트랜잭션
 
@@ -100,7 +100,7 @@ POST publish는 expected_document_revision/expected_metadata_revision/expected_p
 
 게시글 이동은 동일 Board 내 Manual Shelf만 허용한다. 이동 즉시 새 Shelf 권한이 적용되며 공개 snapshot 제목/본문은 유지한다. 현재 Canvas visibility와 snapshot.visibility의 교집합을 적용해 축소는 즉시, 확대는 재게시 후 적용한다. 공개 제목/태그 수정도 재게시 때 반영하며 썸네일 생성은 후속이다. 읽기 응답은 현재 Board/Shelf/멤버 권한을 재검사한 뒤 공개 snapshot에서 가져온다.
 
-Board archived는 읽기와 Owner의 명시적 복원·소유권 이전만 허용, suspended는 일반 사용자에게 404를 반환하고 작성/운영 변경도 차단한다. 서비스 운영자의 정지/해제는 기존 앱 관리자 기능과 분리한 후속 관리 경로다. Board 영구 삭제는 archived 상태의 Owner가 confirm_slug와 expected_revision을 지정한 전용 DELETE에서만 허용한다. Board·멤버·정책·Shelf·Canvas·공개본·댓글/좋아요/구독(구현 후)을 같은 트랜잭션에서 삭제하고, 파일 키/저장 위치를 삭제 outbox에 남겨 commit 후 재시도 가능한 정리를 수행한다. 삭제 outbox는 Board FK를 두지 않아 부모 삭제 뒤에도 남으며 다른 Board/프로필의 공유 참조가 있는 파일은 제거하지 않는다. API는 DB 삭제 완료를 반환하며 파일 물리 삭제 완료를 보장하지 않는다. UI에서 다른 작성자의 게시글도 사라짐을 명시적으로 확인한다. 비어 있지 않은 Shelf와 기본 Shelf 삭제는 409. 빈 비기본 Shelf만 운영자가 삭제할 수 있다.
+Board archived는 읽기와 Owner의 명시적 복원·소유권 이전만 허용, suspended는 일반 사용자에게 404를 반환하고 작성/운영 변경도 차단한다. 서비스 운영자의 정지/해제는 기존 앱 관리자 기능과 분리한 후속 관리 경로다. Board 영구 삭제는 archived 상태의 Owner가 confirm_slug와 expected_revision을 지정한 전용 DELETE에서만 허용한다. Board·멤버·정책·Shelf·Canvas·공개본·댓글/좋아요/구독을 같은 트랜잭션에서 삭제하고, 파일 키/저장 위치를 삭제 outbox에 남겨 commit 후 재시도 가능한 정리를 수행한다. 삭제 outbox는 Board FK를 두지 않아 부모 삭제 뒤에도 남으며 다른 Board/프로필의 공유 참조가 있는 파일은 제거하지 않는다. API는 DB 삭제 완료를 반환하며 파일 물리 삭제 완료를 보장하지 않는다. UI에서 다른 작성자의 게시글도 사라짐을 명시적으로 확인한다. 비어 있지 않은 Shelf와 기본 Shelf 삭제는 409. 빈 비기본 Shelf만 운영자가 삭제할 수 있다.
 
 계정 삭제 시 소유 Board가 있으면 기존 탈퇴에 **409 BOARD_OWNERSHIP_REQUIRED**를 추가하고 먼저 활성 멤버에게 소유권을 이전하도록 한다. POST ownership-transfer는 기존 Owner를 Admin으로 내리고 대상 active 멤버를 Owner로 바꾸며 owner_id·감사를 같은 트랜잭션에서 갱신한다. Board를 먼저 잠그고 기존 Owner를 먼저 해제해 부분 유니크를 지키며 실패 시 전부 rollback한다. 마지막 Owner를 삭제하거나 비활성/타 Board 멤버에게 이전할 수 없다. sole Owner가 넘길 대상이 없으면 Board 보관→명시적 영구 삭제 후 계정을 삭제할 수 있다. #22에서 이 종료 경로와 파일 삭제 outbox까지 구현한 후 계정 삭제 소유 검사를 활성화한다. 일반 탈퇴 사용자 문서 author_id는 SET NULL로 익명화하고 문서 공개 상태는 유지한다. 삭제된 계정 에셋의 정리는 공개/초안 참조를 확인한다. 이 기존 탈퇴 계약 영향은 #22 구현에서 양쪽 OpenAPI·테스트·설명과 함께 적용한다.
 

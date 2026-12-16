@@ -16,7 +16,7 @@ Board 소유의 avatar/cover를 현재 운영 권한·Board revision과 연결�
 
 reason은 공백 제거 후 1~500자다. DELETE revision은 strict JSON 정수 0~2,147,483,647이며 bool/float/문자열을 거부한다. multipart revision은 전송상 문자열이므로 ASCII 숫자 1~10자리만 정수로 파싱한다. 음수·부호·공백·지수·소수·bool·범위 초과는 422다.
 
-PUT은 파싱 전 encoded 본문을 **8MiB+64KiB**, multipart를 파일 최대1개/텍스트 필드 최대2개/각 텍스트 part 최대2048바이트로 제한한다. 개수·텍스트 part 한도는 HTTP400 `{detail:string}`, encoded/파일 바이트 한도는 413 `ASSET_TOO_LARGE`, 필수 필드/slot/revision/reason 검증은422다. 이 파서는 GET/DELETE에는 적용하지 않는다. 전송 파싱 뒤 서비스가 현재 권한/CAS를 검사한 다음 파일 바이트를 읽고 디코딩한다.
+PUT은 파싱 전 encoded 본문을 **8MiB+64KiB**, multipart를 파일 최대1개/텍스트 필드 최대2개/각 텍스트 part 최대2048바이트로 제한한다. 개수·텍스트 part 한도는 HTTP400 `{detail:string}`, encoded/파일 바이트 한도는 413 `ASSET_TOO_LARGE`, 필수 필드/slot/revision/reason 검증은422다. 이 파서는 GET/DELETE에는 적용하지 않는다. 전송 파싱 뒤 `BoardMediaModule`이 현재 권한/CAS를 검사한 다음 파일 바이트를 읽고 디코딩한다.
 
 ## 현재 권한과 revision
 

@@ -1,19 +1,25 @@
 import base64
 import json
-from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.error.auth_exception import AuthErrorCode, AuthException
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.deps import get_current_token_user
-from app.main import register_exception_handlers
-from app.models.canvas_feed import CanvasFeedQuery, CanvasFeedResponse
+from app.common.community.canvas_feed import CanvasFeedQuery, CanvasFeedResponse
+from app.common.community.errors import (
+    AuthErrorCode,
+    AuthException,
+    CanvasErrorCode,
+    CanvasException,
+)
+from app.http.dependencies.authentication import get_current_token_user
+from app.http.exception_handlers import register_exception_handlers
+from app.http.openapi import register_openapi_contracts
+from app.modules.community.canvas.infrastructure.canvas_feed import CanvasFeedModuleImpl
+from app.modules.community.canvas.interface import CanvasFeedModule
 from app.routers.v1.canvas import router
-from app.services.canvas_feed import CanvasFeedService
+from app.routers.v1.events import RealtimeStreamEvent
 
 pytestmark = pytest.mark.api_test
 BOARD, SHELF, CANVAS, TAG = [str(UUID(int=n)) for n in (1, 2, 3, 4)]
@@ -45,28 +51,28 @@ ITEM = {
 
 
 @pytest.fixture
-def feed_api():
+def feed_api(mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
-    service = AsyncMock(spec=CanvasFeedService)
-    service.list.return_value = CanvasFeedResponse(items=[ITEM])
-    app.dependency_overrides[CanvasFeedService] = lambda: service
-    return TestClient(app), service
+    module = mock_module(CanvasFeedModule)
+    module.list.return_value = CanvasFeedResponse(items=[ITEM])
+    return TestClient(app), module
 
 
 @pytest.mark.parametrize("path", PATHS)
 def test_feed_routes_return_only_snapshot_headers_and_current_location(feed_api, path):
-    client, service = feed_api
+    client, module = feed_api
     response = client.get(path, params={"limit": 1, "interest_id": "ai", "tag_id": TAG})
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "private, no-store"
     assert response.json() == {"items": [ITEM], "next_cursor": None}
-    user_id, query = service.list.await_args.args
+    user_id, query = module.list.await_args.args
     assert user_id is None and query.limit == 1 and query.sort == "latest"
     assert query.interest_id == "ai" and query.tag_id == UUID(TAG)
     assert query.board_id == (UUID(BOARD) if "/boards/" in path else None)
     assert query.shelf_id == (UUID(SHELF) if "/shelves/" in path else None)
+    register_openapi_contracts(client.app, RealtimeStreamEvent)
     operation = client.app.openapi()["paths"][
         path.replace(BOARD, "{board_id}").replace(SHELF, "{shelf_id}")
     ]["get"]
@@ -96,33 +102,33 @@ def test_feed_routes_return_only_snapshot_headers_and_current_location(feed_api,
         {"q": "secret"},
     ],
 )
-def test_feed_query_validation_precedes_service(feed_api, path, params):
-    client, service = feed_api
+def test_feed_query_validation_precedes_module(feed_api, path, params):
+    client, module = feed_api
     assert client.get(path, params=params).status_code == 422
-    service.list.assert_not_awaited()
+    module.list.assert_not_awaited()
 
 
 @pytest.mark.parametrize("path", PATHS[1:])
 def test_scoped_routes_reject_location_query_overrides(feed_api, path):
-    client, service = feed_api
+    client, module = feed_api
     assert client.get(path, params={"board_id": BOARD, "shelf_id": SHELF}).status_code == 422
-    service.list.assert_not_awaited()
+    module.list.assert_not_awaited()
 
 
 @pytest.mark.parametrize("path", PATHS)
 def test_feed_optional_auth_preserves_bearer_identity_and_api_key_is_anonymous(
     feed_api, sample_user, path
 ):
-    client, service = feed_api
+    client, module = feed_api
     assert client.get(path, headers={"X-API-Key": "ignored-for-public-read"}).status_code == 200
-    assert service.list.await_args.args[0] is None
-    service.list.reset_mock()
+    assert module.list.await_args.args[0] is None
+    module.list.reset_mock()
     denied = client.get(path, headers={"Authorization": "Bearer invalid-token"})
     assert denied.status_code == 401 and denied.json()["detail"]["error"] == "INVALID_TOKEN"
-    service.list.assert_not_awaited()
+    module.list.assert_not_awaited()
     client.app.dependency_overrides[get_current_token_user] = lambda: sample_user
     assert client.get(path).status_code == 200
-    assert service.list.await_args.args[0] == sample_user.id
+    assert module.list.await_args.args[0] == sample_user.id
 
 
 @pytest.mark.parametrize(
@@ -135,10 +141,10 @@ def test_feed_optional_auth_preserves_bearer_identity_and_api_key_is_anonymous(
     ],
 )
 def test_feed_propagates_declared_errors(feed_api, error, status):
-    client, service = feed_api
-    service.list.side_effect = error
+    client, module = feed_api
+    module.list.side_effect = error
     response = client.get(PATHS[0])
-    assert response.status_code == status and response.json()["detail"]["error"] == error.code.error
+    assert response.status_code == status and response.json()["detail"]["error"] == error.code.value
 
 
 def encode(value):
@@ -153,7 +159,7 @@ def valid_cursor():
         "domain": "canvas-publication-feed",
         "scope": "plaza",
         "sort": "latest",
-        "filter_hash": CanvasFeedService._filter_hash(CanvasFeedQuery()),
+        "filter_hash": CanvasFeedModuleImpl._filter_hash(CanvasFeedQuery()),
         "published_at": "2026-11-03T12:00:00.123456Z",
         "canvas_id": CANVAS,
     }
@@ -183,8 +189,8 @@ def valid_cursor():
 def test_cursor_rejects_wrong_domain_scope_filters_types_extra_and_dates(valid_cursor, change):
     value = encode({**valid_cursor, **change})
     with pytest.raises(CanvasException) as error:
-        CanvasFeedService._before(value, "plaza", valid_cursor["filter_hash"])
-    assert error.value.code == CanvasErrorCode.INVALID_CURSOR.code
+        CanvasFeedModuleImpl._before(value, "plaza", valid_cursor["filter_hash"])
+    assert error.value.code == CanvasErrorCode.INVALID_CURSOR
 
 
 @pytest.mark.parametrize(
@@ -193,14 +199,16 @@ def test_cursor_rejects_wrong_domain_scope_filters_types_extra_and_dates(valid_c
 )
 def test_cursor_rejects_garbage_duplicate_keys_and_noncanonical_encoding(cursor, valid_cursor):
     with pytest.raises(CanvasException):
-        CanvasFeedService._before(cursor, "plaza", valid_cursor["filter_hash"])
+        CanvasFeedModuleImpl._before(cursor, "plaza", valid_cursor["filter_hash"])
 
 
 def test_cursor_preserves_microsecond_ties_and_binds_normalized_filters(valid_cursor):
-    before = CanvasFeedService._before(encode(valid_cursor), "plaza", valid_cursor["filter_hash"])
+    before = CanvasFeedModuleImpl._before(
+        encode(valid_cursor), "plaza", valid_cursor["filter_hash"]
+    )
     assert before[0].microsecond == 123456 and before[1] == UUID(CANVAS)
-    base = CanvasFeedService._filter_hash(CanvasFeedQuery())
-    assert CanvasFeedService._filter_hash(CanvasFeedQuery(limit=100, cursor="x")) == base
+    base = CanvasFeedModuleImpl._filter_hash(CanvasFeedQuery())
+    assert CanvasFeedModuleImpl._filter_hash(CanvasFeedQuery(limit=100, cursor="x")) == base
     for query in (
         CanvasFeedQuery(board_id=BOARD),
         CanvasFeedQuery(shelf_id=SHELF),
@@ -208,6 +216,6 @@ def test_cursor_preserves_microsecond_ties_and_binds_normalized_filters(valid_cu
         CanvasFeedQuery(tag_id=TAG),
     ):
         with pytest.raises(CanvasException):
-            CanvasFeedService._before(
-                encode(valid_cursor), "plaza", CanvasFeedService._filter_hash(query)
+            CanvasFeedModuleImpl._before(
+                encode(valid_cursor), "plaza", CanvasFeedModuleImpl._filter_hash(query)
             )

@@ -12,14 +12,14 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.db.session import get_db
-from app.core.error.auth_exception import AuthErrorCode, AuthException
-from app.core.error.tag_exception import TagErrorCode, TagException
-from app.models.canvas import Canvas, CanvasDocument
-from app.models.tag import CanvasTag, Tag, TagCreateForm, TagRepository, TagSearchQuery
-from app.models.user import User
+from app.common.community.errors import AuthErrorCode, AuthException, TagErrorCode, TagException
+from app.common.community.tag import TagCreateForm, TagSearchQuery
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.canvas import Canvas, CanvasDocument
+from app.modules.community.common.infrastructure.tag import CanvasTag, Tag, TagRepository
+from app.modules.user.common.infrastructure.schema import User
 from tests.fixtures.canvas_document_data import canvas_document
 from tests.integration.api.v1.asset.test_canvas_assets import images as images, upload
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD, signup
@@ -89,7 +89,7 @@ def test_sqlite_concurrent_get_or_create_preserves_first_display_name(integratio
     _, user_id = signup(integration_client, "tag-race")
 
     async def race():
-        repository = TagRepository()
+        repository = TagRepository(get_db)
         results = await asyncio.gather(
             *[
                 repository.get_or_create(user_id, TagCreateForm(name=name))
@@ -235,7 +235,7 @@ def test_tag_repository_rechecks_active_account_and_translates_unknown_database_
     _, user_id = signup(integration_client, "tag-active")
 
     async def check():
-        repository = TagRepository()
+        repository = TagRepository(get_db)
         async with get_db() as db:
             (await db.get(User, user_id)).is_active = False
             await db.commit()
@@ -265,12 +265,12 @@ def test_populated_sqlite_tag_migration_preserves_all_content_and_checks_foreign
     assert save(r, canvas_document(asset)).status_code == 200
     clone = tmp_path / "tag-migration.db"
     with (
-        sqlite3.connect(make_url(SETTINGS.DATABASE_URL).database) as source,
+        sqlite3.connect(make_url(database_config.DATABASE_URL).database) as source,
         sqlite3.connect(clone) as target,
     ):
         source.backup(target)
     url = f"sqlite+aiosqlite:///{clone}"
-    monkeypatch.setattr(SETTINGS, "DATABASE_URL", url)
+    monkeypatch.setattr(database_config, "DATABASE_URL", url)
     config = _build_alembic_config(url)
     command.downgrade(config, "0027_canvas_assets")
     tables = (

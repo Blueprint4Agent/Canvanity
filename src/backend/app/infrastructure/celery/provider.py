@@ -17,9 +17,13 @@ def create_celery_app(settings: CeleryConfig):
             "app.workers.mail",
             "app.workers.notifications",
             "app.workers.billing",
+            "app.workers.assets",
+            "app.workers.canvas_stats",
         ],
         beat_schedule={
             "lifecycle-mail-outbox": {"task": "b4fastapi.notifications.drain", "schedule": 60.0},
+            "canvas-asset-cleanup": {"task": "canvanity.assets.cleanup", "schedule": 60.0},
+            "canvas-view-retention": {"task": "canvanity.canvas_stats.cleanup", "schedule": 3600.0},
             "billing-reconciliation": {"task": "b4fastapi.billing.reconcile", "schedule": 300.0},
         },
     )

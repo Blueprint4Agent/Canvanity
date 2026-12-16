@@ -115,10 +115,10 @@ frontend-build-sync: ## Regenerate local pinned types, then build 통합 프런�
 
 .PHONY: contract-export contract-check frontend-api-generate frontend-typecheck
 contract-export: ## Export the OpenAPI baseline without running a server
-	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../contracts/openapi.json
+	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../../contracts/openapi.json
 
 contract-check: frontend-contract-check ## Check backend export and pinned frontend baseline
-	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../contracts/openapi.json --check
+	cd $(BACKEND_DIR) && $(UV) run python -m app.cli.export_openapi ../../contracts/openapi.json --check
 
 frontend-api-generate: ## Generate types from 통합 프런트엔드 own pinned baseline
 	cd $(FRONTEND_DIR) && $(NPM) run generate:api:contract

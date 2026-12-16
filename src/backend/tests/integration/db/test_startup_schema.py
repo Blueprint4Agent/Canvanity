@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
+from app.config.runtime import application_config, database_config, oauth_config
+from app.infrastructure.database.base import Base
+from app.infrastructure.database.migrations import _build_alembic_config
 
 
 @pytest.mark.primary_data
@@ -19,26 +19,26 @@ from app.core.db.migrations import _build_alembic_config
 def test_reload_with_pending_models_keeps_schema_owned_by_migrations(
     tmp_path, monkeypatch, legacy_create_all
 ):
-    import app.core.db.session as database
+    import app.infrastructure.database.provider as database
     import app.main as main
 
     # Reproduce a reload between adding publication ORM models and writing their migration.
     path = tmp_path / "reload-schema.db"
     url = f"sqlite+aiosqlite:///{path}"
-    monkeypatch.setattr(SETTINGS, "DATABASE_URL", url)
-    monkeypatch.setattr(SETTINGS, "LOGIN_ENABLED", True)
-    monkeypatch.setattr(SETTINGS, "OAUTH_ENABLED", False)
-    monkeypatch.setattr(main.RedisManager, "verify_startup", AsyncMock())
-    monkeypatch.setattr(main.RedisManager, "close", AsyncMock())
-    monkeypatch.setattr(main.MAIL_SERVICE, "initialize", AsyncMock())
-    monkeypatch.setattr(main.BillingService, "initialize", AsyncMock())
+    monkeypatch.setattr(database_config, "DATABASE_URL", url)
+    monkeypatch.setattr(application_config, "LOGIN_ENABLED", True)
+    monkeypatch.setattr(oauth_config, "OAUTH_ENABLED", False)
+    monkeypatch.setattr(main.redis_manager, "verify_startup", AsyncMock())
+    monkeypatch.setattr(main.redis_manager, "close", AsyncMock())
+    monkeypatch.setattr(main.mail_transport, "initialize", AsyncMock())
+    monkeypatch.setattr(main, "initialize_billing", AsyncMock(return_value=False))
     config = _build_alembic_config(url)
     pending_tables = {
         "canvas_publication_counters",
         "canvas_publications",
         "canvas_publication_tags",
     }
-    assert pending_tables <= database.Base.metadata.tables.keys()
+    assert pending_tables <= Base.metadata.tables.keys()
 
     async def old_migration_head(_url):
         await asyncio.to_thread(command.upgrade, config, "0028_canvas_tags")
@@ -46,9 +46,7 @@ def test_reload_with_pending_models_keeps_schema_owned_by_migrations(
             await database.init_db()
 
     monkeypatch.setattr(main, "run_startup_schema_migrations", old_migration_head)
-    engine = create_async_engine(url)
-    monkeypatch.setattr(database, "_ENGINE", engine)
-    monkeypatch.setattr(database, "_SESSION_FACTORY", None)
+    monkeypatch.setattr(database, "_database", None)
 
     async def start_and_stop():
         async with main.application_lifespan(FastAPI()):

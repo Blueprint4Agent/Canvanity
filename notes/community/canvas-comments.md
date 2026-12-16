@@ -2,6 +2,8 @@
 
 상위 [#26](https://github.com/Blueprint4Agent/Canvanity/issues/26)의 독립 단위 [#64](https://github.com/Blueprint4Agent/Canvanity/issues/64)다. [좋아요](canvas-likes.md) 다음으로 게시본에 댓글을 연결한다. 제품 UI·답글·알림은 별도다.
 
+`CanvasCommentModule`은 게시본 접근 검사에서 `CanvasAccess`가 계산한 `create_comment` 권한을 같은 트랜잭션에서 재사용한다. 댓글의 작성자·운영 권한과 상태·버전은 댓글 모듈이 별도로 검사한다.
+
 ## 계약과 사용자 흐름
 
 - `GET /canvases/{canvas_id}/comments`: 기본 visible 댓글을 최신순 `(created_at,id)`으로 반환한다. `limit=1..100`(기본20), `cursor`, `status=visible|all`을 받는다. all은 현재 활성 Board Owner/Admin/Moderator만 사용한다. 응답은 items/next_cursor와 현재 can_create다.

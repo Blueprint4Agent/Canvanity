@@ -5,17 +5,15 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.models.board import (
-    ACTIONS,
-    ActionPolicy,
+from app.common.community.board import ACTIONS, ActionPolicy, ShelfState
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.board import (
     Board,
     BoardMember,
     BoardMemberAudit,
     BoardPolicy,
     Shelf,
     ShelfPolicy,
-    ShelfState,
 )
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD
 from tests.integration.api.v1.board.test_board_member_administration import (

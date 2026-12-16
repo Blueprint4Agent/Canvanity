@@ -6,7 +6,7 @@
 
 ## 공통 계약
 
-아래는 전체 목표 API의 설계 명세다. 현재 구현된 개설/조회/빈 보드 삭제 API의 구체 계약과 화면은 [Board 개설 흐름](board-creation.md)을 우선한다. `/api/v1` 기준, snake_case, 신규 ID는 UUID, 기존 user_id는 정수다. Interest id는 기존 slug다. 도메인 예외는 기존 ServiceException/ErrorResponse(`detail.error/message/details`)와 도메인별 응답 생성기를 사용한다. Pydantic의 구조 검증 오류는 기존 FastAPI 422 배열을 유지한다. 새로운 422 도메인 오류는 기존 도메인 에러 DTO를 사용한다.
+아래는 전체 목표 API의 설계 명세다. 현재 구현된 개설/조회/빈 보드 삭제 API의 구체 계약과 화면은 [Board 개설 흐름](board-creation.md)을 우선한다. `/api/v1` 기준, snake_case, 신규 ID는 UUID, 기존 user_id는 정수다. Interest id는 기존 slug다. 도메인 예외는 `DomainError`를 사용한다. `app/http/exception_handlers.py`가 `HTTP_ERRORS`를 기준으로 상태와 응답(`detail.error`, `detail.message`, 필요한 경우 `detail.details`)을 결정한다. Pydantic의 구조 검증 오류는 기존 FastAPI 422 배열을 유지한다. 새로운 422 도메인 오류는 기존 도메인 에러 DTO를 사용한다.
 
 | 응답 | 기준                                                                       |
 | ---- | -------------------------------------------------------------------------- |

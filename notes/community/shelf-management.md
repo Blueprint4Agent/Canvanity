@@ -37,7 +37,7 @@ private Board의 public 정책은 active 멤버 경계를 넓히지 않는다. p
 
 ## 저장 책임·동시성·감사
 
-ShelfService는 BoardRepository와 BoardPermissionService를 생성자 DI로 사용한다. SQL·세션·ORM 쓰기·잠금·감사/revision·DB 오류 변환은 기존 app/models/board.py의 Repository/Transaction이 소유한다. 새 Repository 파일/테이블/migration을 추가하지 않는다.
+선반 유스케이스는 `ShelfModule`을 호출한다. 모듈 구현은 `BoardRepository`와 `BoardPermissions`를 생성자로 받는다. [보드 저장소](../../src/backend/app/modules/community/common/infrastructure/board.py)가 SQL·세션·ORM 쓰기·잠금·감사와 버전 변경·DB 오류 변환을 담당한다.
 
 모든 변경은 Board 행을 잠근 뒤 현재 역할/상태와 expected_revision을 검사한다. Shelf ID로 Board를 해석한 뒤 잠금 아래 Shelf를 다시 읽어 삭제 경쟁의 오래된 객체를 사용하지 않는다. 정렬은 전체 ID를 검사하고 변경·감사·revision 증가를 한 트랜잭션으로 저장한다. 같은 revision의 경쟁 변경은 하나만 성공하고 다른 요청은 BOARD_REVISION_CONFLICT 409다. no-op도 현재 권한과 revision을 검사하되 revision/감사는 추가하지 않는다. 실패는 전체 롤백하고 정규화된 BOARD_UNAVAILABLE 503으로 반환한다.
 

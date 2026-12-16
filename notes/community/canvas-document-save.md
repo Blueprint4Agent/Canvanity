@@ -40,17 +40,17 @@ OpenAPI는 입력 검증의 `detail: []`와 에셋 도메인 오류의 `detail: 
 
 새 PUT의 전용 `APIRoute` 전송 어댑터는 실제 스트림을 세어 JSON 디코딩 **전** 최대 2 MiB + 64 KiB(2,162,688바이트)를 허용한다. Content-Length가 없거나 거짓으로 작아도 같은 상한을 적용하고 초과 chunk 뒤의 데이터는 더 읽지 않는다. 유효한 요청은 공개 `Request(scope, receive)`로 재생하여 FastAPI의 일반 Body DTO·의존성·오류 처리를 유지한다. GET·메타데이터·파일 업로드에는 이 제한을 적용하지 않는다.
 
-64 KiB는 요청 envelope/공백 여유다. `utils/canvas_limits.py`의 기술 상수를 모델과 전송 어댑터가 공유한다. `CanvasContent` 자체는 정규화 compact UTF-8 JSON 2 MiB 이하이며, Text/Image/Drawing/Shape/Edge·엔진 버전·기하·연결·순서·개수 검증을 그대로 사용한다. 전송 상한은 413, 전송 범위 안에서 정규화 문서 상한을 넘기면 422다. 두 제한 모두 성능 SLA가 아니다.
+64 KiB는 요청 envelope/공백 여유다. `app/common/community/canvas_limits.py`의 기술 상수를 모델과 전송 어댑터가 공유한다. `CanvasContent` 자체는 정규화 compact UTF-8 JSON 2 MiB 이하이며, Text/Image/Drawing/Shape/Edge·엔진 버전·기하·연결·순서·개수 검증을 그대로 사용한다. 전송 상한은 413, 전송 범위 안에서 정규화 문서 상한을 넘기면 422다. 두 제한 모두 성능 SLA가 아니다.
 
-`CanvasAccessService`는 잠금을 얻은 뒤 현재 활성 계정·작성자·active 멤버·active Board와 Shelf `read_canvas`/`create_canvas`를 재검사한다. `CanvasService`는 draft 상태를 확인한다. Owner/Admin/Moderator와 앱 관리자도 타인 초안을 우회하지 않는다. 등급 강등·Shelf 제한 후 자신의 GET 복구는 유지하고 쓰기는 거부한다. 현재 `capabilities.edit_document`는 `draft`이고 현재 작성 정책을 만족할 때만 true다. 보관/휴지통에서는 false다.
+`CanvasAccess`는 잠금을 얻은 뒤 현재 활성 계정·작성자·active 멤버·active Board와 Shelf `read_canvas`/`create_canvas`를 재검사한다. `CanvasModule`은 draft 상태를 확인한다. Owner/Admin/Moderator와 앱 관리자도 타인 초안을 우회하지 않는다. 등급 강등·Shelf 제한 후 자신의 GET 복구는 유지하고 쓰기는 거부한다. 현재 `capabilities.edit_document`는 `draft`이고 현재 작성 정책을 만족할 때만 true다. 보관/휴지통에서는 false다.
 
 ## CAS·참조·정리의 원자성
 
-세션·SQL·ORM 쓰기·트랜잭션·드라이버 오류 변환은 기존 `models/canvas.py`와 `models/asset.py`에 둔다. 서비스는 저장소/공유 가드를 DI로 받고 세션을 열거나 전달하지 않는다. 별도 Repository 파일과 파일 I/O는 추가하지 않는다.
+세션·SQL·ORM 쓰기·트랜잭션·드라이버 오류 변환은 `CanvasTransaction`과 `AssetTransaction`에서 처리한다. 캔버스 모듈은 저장소와 공유 가드를 주입받으며 세션을 열거나 전달하지 않는다. 별도 Repository 파일과 파일 I/O는 추가하지 않는다.
 
 잠금 순서는 **Board → 활성 User 공유 잠금 → Canvas → CanvasDocument → 정렬한 해당 Canvas의 Asset → outbox**다. 계정 삭제의 User→Canvas SET NULL 순서를 지키고, Board 정책/회원 변경·정리 claim과 직렬화한다. 문서 행을 잠근 뒤 `UPDATE ... WHERE canvas_id=:id AND revision=:expected AND revision<MAX RETURNING revision`으로 최종 CAS를 수행한다. 동일 expected revision의 두 연결 중 하나만 성공하고 뒤 요청은 현재 revision의 409를 받는다.
 
-같은 `CanvasTransaction.save_document`가 실제 `CanvasImageNode.content.asset_id`의 중복 없는 집합을 추출하고 같은 세션의 `AssetTransaction.replace_refs(scope="draft")`를 호출한다. 새 참조는 해당 Board/Canvas의 ready 에셋이어야 하며, 조회/잠금도 그 소속으로 한정한다. 별도 에셋 트랜잭션이나 서비스 간 비공개 호출로 분리하지 않는다.
+같은 `CanvasTransaction.save_document`가 실제 `CanvasImageNode.content.asset_id`의 중복 없는 집합을 추출하고 같은 세션의 `AssetTransaction.replace_refs(scope="draft")`를 호출한다. 새 참조는 해당 Board/Canvas의 ready 에셋이어야 하며, 조회/잠금도 그 소속으로 한정한다. 별도 에셋 트랜잭션이나 모듈 간 비공개 호출로 분리하지 않는다.
 
 draft 참조만 교체하고 publication 참조는 보존한다. 어느 scope든 참조가 남으면 `expires_at=null`과 protected outbox를 유지한다. 마지막 참조가 없어질 때만 기존 24시간 미사용 유예/outbox를 다시 예약한다. ready의 `expires_at`은 정리 예정 시각이며 독립적인 참조 금지 시각이 아니다. 저장이 먼저 잠금을 얻으면 참조와 protected 작업이 정리를 막고, worker가 먼저 deleting으로 claim하면 저장이 에셋 검증에서 실패한다.
 

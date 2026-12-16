@@ -34,7 +34,7 @@ Board archived는 작성자 조회만 허용하고 변경/휴지통/복구/새 �
 
 본문은 schema_version=1, engine(excalidraw 0.18.1/adapter 1), settings(배경 #F8F7F4·dots·3200×2100), 빈 nodes/edges/element_order로 초기화한다. 이는 기존 검증 어댑터의 포맷을 따른 초기값이며 제품 편집기의 채택·설치를 의미하지 않는다. [객체 스키마](canvas-content-schema.md)는 Text/Image/Drawing/Shape/Edge의 실제 출력 타입과 문서 내부 검증을 정의한다. 생성 데이터는 계속 비어 있고, [본문 저장](canvas-document-save.md)이 동일 모델을 PUT 입력으로 받고 실제 에셋 소속/ready·draft 참조와 함께 저장한다.
 
-세션·SQL·ORM 쓰기·트랜잭션·드라이버 오류 변환은 기존 패턴대로 models/canvas.py 안의 CanvasRepository/CanvasTransaction이 소유한다. 같은 세션에 BoardTransaction을 조합해 Board 권한 데이터를 읽고, CanvasService는 저장소와 공유 CanvasAccessService를 생성자 DI로 사용한다. 공유 가드는 BoardPermissionService로 정책을 평가하며 이미지 서비스도 같은 작성자 경계를 사용한다. 별도 Repository 파일이나 다른 서비스 private 호출은 없다.
+[캔버스 저장소](../../src/backend/app/modules/community/common/infrastructure/canvas.py)의 `CanvasRepository`와 `CanvasTransaction`이 세션·SQL·ORM 쓰기·트랜잭션·드라이버 오류 변환을 담당한다. 같은 세션의 `BoardTransaction`으로 보드 권한 데이터를 읽는다. `CanvasModule`과 `AssetModule` 구현은 `CanvasAccess`를 통해 동일한 작성자 조건과 `BoardPermissions`의 정책을 적용한다.
 
 변경은 Board→활성 User 공유 잠금→Canvas 순서다. User 잠금은 Canvas 행보다 먼저 얻어 계정 삭제의 User→Canvas SET NULL 순서와 충돌하지 않게 한다. 정책/역할 변경과 같은 Board 잠금을 사용해 변경 commit 뒤의 새 쓰기가 오래된 권한을 사용하지 않도록 한다. GET은 Board/User/Canvas 공유 잠금과 SQLite 읽기 transaction으로 현재 정책과 view를 일관되게 읽으며 진행 중인 요청의 snapshot을 마칠 수 있다.
 

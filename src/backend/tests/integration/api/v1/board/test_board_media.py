@@ -14,28 +14,34 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.session import get_db
-from app.core.object_storage import StorageError, StorageErrorCode
-from app.models.asset import Asset, AssetDeletionOutbox, AssetRepository, CanvasAssetRef
-from app.models.board import (
+from app.common.community.board import BoardDeleteForm
+from app.common.community.board_media import BoardMediaChangeForm
+from app.infrastructure.database.provider import get_db
+from app.infrastructure.object_storage.base import StorageError, StorageErrorCode
+from app.modules.community.asset.infrastructure.board_media import BoardMediaModuleImpl
+from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
+from app.modules.community.cleanup.module import AssetCleanupModuleImpl
+from app.modules.community.common.infrastructure.asset import (
+    Asset,
+    AssetDeletionOutbox,
+    AssetRepository,
+    CanvasAssetRef,
+)
+from app.modules.community.common.infrastructure.board import (
     Board,
-    BoardDeleteForm,
     BoardMember,
     BoardMemberAudit,
     BoardRepository,
 )
-from app.models.board_media import (
+from app.modules.community.common.infrastructure.board_media import (
     BoardMediaAsset,
-    BoardMediaChangeForm,
     BoardMediaRef,
     BoardMediaRepository,
     BoardMediaTransaction,
 )
-from app.models.user import User
-from app.services.asset_cleanup import AssetCleanupService
-from app.services.board import BoardService
-from app.services.board_media import BoardMediaService
-from app.services.board_permission import BoardPermissionService
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import (
     revision,
     roster as roster,
@@ -52,10 +58,10 @@ def media(roster):
     r.board_id = UUID(r.board["id"])
     r.storage = r.client.app.state.object_storage
     r.location = r.client.app.state.object_storage_location
-    r.repository = BoardMediaRepository()
-    r.cleanup_repository = AssetRepository()
-    r.cleanup = AssetCleanupService(r.cleanup_repository, r.storage, r.location)
-    r.service = BoardMediaService(BoardPermissionService(), r.repository, r.storage, r.location)
+    r.repository = BoardMediaRepository(get_db)
+    r.cleanup_repository = AssetRepository(get_db)
+    r.cleanup = AssetCleanupModuleImpl(r.cleanup_repository, CleanupStorage(r.storage, r.location))
+    r.service = BoardMediaModuleImpl(BoardPermissions(), r.repository, r.storage, r.location)
     return r
 
 
@@ -365,7 +371,9 @@ def test_failure_compensation_preserves_original_selection_and_confirmed_ready(
 def test_limits_saturation_and_database_ready_same_board_slot_constraints(media, monkeypatch):
     r = media
     first = upload(r).json()["media"]
-    monkeypatch.setattr("app.models.board_media.MAX_BOARD_MEDIA_ASSETS", 1)
+    monkeypatch.setattr(
+        "app.modules.community.common.infrastructure.board_media.MAX_BOARD_MEDIA_ASSETS", 1
+    )
     assert upload(r).status_code == 409
 
     async def invalid(kind):
@@ -433,7 +441,7 @@ def test_delete_board_rollback_pending_late_put_and_tombstone_reopen(media, monk
         async with get_db() as db:
             (await db.get(Board, r.board_id)).status = "archived"
             await db.commit()
-        await BoardService(BoardPermissionService(), BoardRepository()).delete_board(
+        await BoardModuleImpl(BoardPermissions(), BoardRepository(get_db)).delete_board(
             r.ids["owner"],
             r.board_id,
             BoardDeleteForm(expected_revision=expected, confirm_slug=r.board["slug"]),
@@ -577,18 +585,18 @@ def test_board_media_cleanup_cli_uses_isolated_database_and_files(media):
 
     from sqlalchemy.engine import make_url
 
-    from app.core.config.settings import SETTINGS
+    from app.config.runtime import database_config, storage_config
 
     r = media
     assert upload(r).status_code == 200 and remove(r).status_code == 200
     completed = subprocess.run(
-        [sys.executable, "-m", "app.manage_asset_cleanup", "--limit", "5"],
+        [sys.executable, "-m", "app.cli.manage_asset_cleanup", "--limit", "5"],
         env={
             **os.environ,
             "DB_DRIVER": "sqlite+aiosqlite",
-            "DB_NAME": make_url(SETTINGS.DATABASE_URL).database,
+            "DB_NAME": make_url(database_config.DATABASE_URL).database,
             "OBJECT_STORAGE_PROVIDER": "local",
-            "OBJECT_STORAGE_LOCAL_ROOT": str(SETTINGS.OBJECT_STORAGE_LOCAL_ROOT),
+            "OBJECT_STORAGE_LOCAL_ROOT": str(storage_config.OBJECT_STORAGE_LOCAL_ROOT),
             "TRACING_ENABLED": "false",
         },
         capture_output=True,

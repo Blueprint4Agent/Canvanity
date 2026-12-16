@@ -53,6 +53,7 @@ async def get_current_user(
     return user
 
 
+OptionalTokenUser = Annotated[Principal | None, Depends(get_current_token_user)]
 CurrentUser = Annotated[Principal, Depends(get_current_user)]
 SessionUser = Annotated[Principal, Depends(get_current_session_user)]
 

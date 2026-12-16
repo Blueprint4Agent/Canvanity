@@ -9,6 +9,7 @@ from app.modules.auth.authorization.interface import AccessSettings
 from app.modules.auth.session.interface import SessionModule
 from app.modules.auth.verification.interface import VerificationModule
 from app.modules.billing.checkout.interface import BillingCheckoutModule
+from app.modules.community.account.interface import CommunityAccountModule
 from app.modules.notification.outbox.interface import OutboxModule
 from app.modules.user.account.exceptions import AccountDeletionFailed
 from app.modules.user.account.interface import AccountModule
@@ -34,6 +35,7 @@ class Output(BaseOutput):
 class DeleteAccount(BaseUseCase[Input, Output]):
     def __init__(
         self,
+        community: CommunityAccountModule,
         user: AccountModule,
         verification: VerificationModule,
         billing: BillingCheckoutModule,
@@ -42,6 +44,7 @@ class DeleteAccount(BaseUseCase[Input, Output]):
         session: SessionModule,
         access: AccessSettings,
     ):
+        self._community = community
         self._user = user
         self._verification = verification
         self._billing = billing
@@ -60,6 +63,7 @@ class DeleteAccount(BaseUseCase[Input, Output]):
         await self._verification.consume_deletion_code(user.id, data.code)
         remove = await self._user.prepare_deletion(user.id, data.email)
         await self._billing.authorize_deletion(user.id)
+        await self._community.authorize_deletion(user.id)
         self._outbox.record_deletion(user.id, user.email, data.language)
         return Output(await remove())
 

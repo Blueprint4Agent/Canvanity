@@ -9,11 +9,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.session import get_db
-from app.models.canvas import Canvas
-from app.models.canvas_stats import CanvasView
-from app.models.user import User
-from app.services.canvas_stats import cleanup_canvas_views
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.canvas import Canvas
+from app.modules.community.common.infrastructure.canvas_stats import CanvasView
+from app.modules.user.common.infrastructure.schema import User
+from app.usecases.community.cleanup import cleanup_canvas_views
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import draft as draft, snapshot
 from tests.integration.api.v1.canvas.test_canvas_publication import publish, unpublish
@@ -51,14 +51,17 @@ def test_real_sources_daily_deduplication_state_changes_and_unchanged_clocks(dra
     assert comment.status_code == 201
     at = datetime.now(UTC) + timedelta(seconds=1)
     before = snapshot(r)
-    with patch("app.services.canvas_stats.utc_now", return_value=at):
+    with patch("app.modules.community.canvas.infrastructure.canvas_stats.utc_now", return_value=at):
         assert stats(r).json()["activity_score"] == 2 and rows(r) == []
         first = view(r).json()
         assert first["recorded"] and first["stats"]["view_count"] == 1
         assert not view(r).json()["recorded"]
         assert view(r, "outsider").json()["stats"]["view_count"] == 2
         assert stats(r).json()["activity_score"] == 4
-    with patch("app.services.canvas_stats.utc_now", return_value=at + timedelta(days=1)):
+    with patch(
+        "app.modules.community.canvas.infrastructure.canvas_stats.utc_now",
+        return_value=at + timedelta(days=1),
+    ):
         assert view(r).json()["stats"]["view_count"] == 3
         assert stats(r).json()["window_started_on"] == (at.date() - timedelta(days=28)).isoformat()
         assert (
@@ -99,7 +102,7 @@ def test_window_boundary_bounded_cleanup_rollback_and_cascades(draft):
             await db.commit()
 
     r.client.portal.call(seed)
-    with patch("app.services.canvas_stats.utc_now", return_value=at):
+    with patch("app.modules.community.canvas.infrastructure.canvas_stats.utc_now", return_value=at):
         assert stats(r).json()["view_count"] == 1
         assert r.client.portal.call(lambda: cleanup_canvas_views(at=at, limit=1)) == 1
         assert r.client.portal.call(lambda: cleanup_canvas_views(at=at, limit=1)) == 1

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.models.canvas import (
+from app.common.community.canvas import (
     MAX_CANVAS_DOCUMENT_BYTES,
     MAX_CANVAS_ELEMENTS,
     MAX_CANVAS_POINTS,

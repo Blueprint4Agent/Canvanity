@@ -70,9 +70,9 @@ collection은 [공개 목록](canvas-feed.md)의 현재 계정/Board/Shelf/멤�
 
 ## 읽기 일관성과 한도
 
-models/board.py의 기존 저장소가 홈 읽기 트랜잭션을 소유한다. PostgreSQL은 첫 조회 전 REPEATABLE READ READ ONLY, SQLite는 명시 BEGIN으로 계정/Board/member/grade/policy/shelves/layout과 공개 header/정렬 태그를 같은 snapshot에서 읽는다. 새 요청은 변경된 권한을 적용하며 이미 시작한 읽기는 이전 snapshot을 마칠 수 있다. 전달된 정보의 회수는 보장하지 않는다. 일반 공개 feed의 단일 statement 계약은 그대로 유지한다.
+`BoardRepository`가 홈 읽기 트랜잭션을 소유한다. PostgreSQL은 첫 조회 전 REPEATABLE READ READ ONLY, SQLite는 명시 BEGIN으로 계정/Board/member/grade/policy/shelves/layout과 공개 header/정렬 태그를 같은 snapshot에서 읽는다. 새 요청은 변경된 권한을 적용하며 이미 시작한 읽기는 이전 snapshot을 마칠 수 있다. 전달된 정보의 회수는 보장하지 않는다. 일반 공개 feed의 단일 statement 계약은 그대로 유지한다.
 
-같은 source는 최대 limit으로 중복 제거한다. 최대 100개 고유 source를 하나의 ranked SQL로 조회하고 source별 최신 published_at/UUID 내림차순 최대 20개 header를 먼저 고른 뒤 고정 태그를 연결한다. 항목별 N+1·위젯별 서비스 호출·본문 SELECT는 없다. 응답은 최대 100위젯·위젯당 20 header·header당 10 Tag이며 중복 위젯은 각자의 limit만 잘라 사용한다. 높은 동시 처리량/대규모 Board SLA를 주장하지 않는다.
+같은 source는 최대 limit으로 중복 제거한다. 최대 100개 고유 source를 하나의 ranked SQL로 조회하고 source별 최신 published_at/UUID 내림차순 최대 20개 header를 먼저 고른 뒤 고정 태그를 연결한다. 항목별 N+1·위젯별 모듈 호출·본문 SELECT는 없다. 응답은 최대 100위젯·위젯당 20 header·header당 10 Tag이며 중복 위젯은 각자의 limit만 잘라 사용한다. 높은 동시 처리량/대규모 Board SLA를 주장하지 않는다.
 
 SQLite와 실제 고유 schema PostgreSQL에서 기본 문서 왕복, 현재 역할/등급, 관리/방문자 분리, CAS 단일 승자, 권한 회수의 lock 대기, flush/commit 실패 원자성, 기존 Canvas/publication/Tag/Asset/ref/outbox 보존과 Board 삭제를 검증한다. 비밀 source 비노출·메뉴 숨김·고정 header/Tag·본문 미조회·metadata와 hydration 사이의 변경 일관성도 확인한다. 원래 개발 DB/env/파일은 변경하지 않는다.
 

@@ -255,11 +255,14 @@ class Deployment:
         code = """import sys
 try:
  from importlib.util import find_spec
- # Recovery may select a prebuilt image from before the configuration move.
- if find_spec("app.config") is None:
+ # 이전 이미지 복구 시에만 과거 설정 경로를 사용한다. 현재 설정의 로딩 실패는 숨기지 않는다.
+ if find_spec("app.config") is not None:
+  from app.config.runtime import mail_config, oauth_config
+ elif find_spec("app.common") is not None and find_spec("app.common.config") is not None:
   from app.common.config.runtime import mail_config, oauth_config
  else:
-  from app.config.runtime import mail_config, oauth_config
+  from app.core.config import SETTINGS
+  mail_config = oauth_config = SETTINGS
  errors = mail_config.get_smtp_validation_errors() + oauth_config.get_oauth_validation_errors()
  if errors:
   print("Enabled email/OAuth settings are incomplete; review the deployment environment.", file=sys.stderr)

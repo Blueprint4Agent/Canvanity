@@ -3,20 +3,26 @@
 import base64
 import json
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.error.auth_exception import AuthErrorCode, AuthException
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.deps import get_current_session_user
-from app.main import register_exception_handlers
-from app.models.canvas_list import CanvasListQuery, CanvasListResponse
+from app.common.community.canvas_list import CanvasListQuery, CanvasListResponse
+from app.common.community.errors import (
+    AuthErrorCode,
+    AuthException,
+    CanvasErrorCode,
+    CanvasException,
+)
+from app.http.dependencies.authentication import get_current_session_user
+from app.http.exception_handlers import register_exception_handlers
+from app.http.openapi import register_openapi_contracts
+from app.modules.community.canvas.infrastructure.canvas_list import CanvasListModuleImpl
+from app.modules.community.canvas.interface import CanvasListModule
 from app.routers.v1.canvas import router
-from app.services.canvas_list import CanvasListService
+from app.routers.v1.events import RealtimeStreamEvent
 
 pytestmark = pytest.mark.api_test
 PATH = "/api/v1/me/canvases"
@@ -24,19 +30,18 @@ AT = datetime(2026, 11, 4, 0, 0, 0, 123456, tzinfo=UTC)
 
 
 @pytest.fixture
-def list_api(sample_user):
+def list_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
-    service = AsyncMock(spec=CanvasListService)
-    service.list.return_value = CanvasListResponse(items=[], as_of=AT)
-    app.dependency_overrides[CanvasListService] = lambda: service
+    module = mock_module(CanvasListModule)
+    module.list.return_value = CanvasListResponse(items=[], as_of=AT)
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
-    return TestClient(app), service
+    return TestClient(app), module
 
 
 def test_list_session_identity_defaults_cache_and_openapi(list_api, sample_user):
-    client, service = list_api
+    client, module = list_api
     response = client.get(PATH)
     assert response.status_code == 200 and response.headers["cache-control"] == "private, no-store"
     assert response.json() == {
@@ -44,7 +49,8 @@ def test_list_session_identity_defaults_cache_and_openapi(list_api, sample_user)
         "as_of": AT.isoformat().replace("+00:00", "Z"),
         "next_cursor": None,
     }
-    assert service.list.await_args.args == (sample_user.id, CanvasListQuery())
+    assert module.list.await_args.args == (sample_user.id, CanvasListQuery())
+    register_openapi_contracts(client.app, RealtimeStreamEvent)
     operation = client.app.openapi()["paths"][PATH]["get"]
     assert operation["security"] == [{"OAuth2PasswordBearer": []}]
     assert {"200", "401", "404", "422", "503"} <= operation["responses"].keys()
@@ -63,7 +69,7 @@ def test_list_session_identity_defaults_cache_and_openapi(list_api, sample_user)
         "cursor": "valid-cursor",
     }
     assert client.get(PATH, params=params).status_code == 200
-    assert service.list.await_args.args[1] == CanvasListQuery(**params)
+    assert module.list.await_args.args[1] == CanvasListQuery(**params)
 
 
 @pytest.mark.parametrize(
@@ -86,10 +92,10 @@ def test_list_session_identity_defaults_cache_and_openapi(list_api, sample_user)
         {"q": "private"},
     ],
 )
-def test_list_invalid_query_never_calls_service(list_api, params):
-    client, service = list_api
+def test_list_invalid_query_never_calls_module(list_api, params):
+    client, module = list_api
     assert client.get(PATH, params=params).status_code == 422
-    service.list.assert_not_awaited()
+    module.list.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -102,11 +108,11 @@ def test_list_invalid_query_never_calls_service(list_api, params):
     ],
 )
 def test_list_requires_bearer_and_rejects_bad_bearer_or_key(list_api, headers):
-    client, service = list_api
+    client, module = list_api
     del client.app.dependency_overrides[get_current_session_user]
     response = client.get(PATH, headers=headers)
     assert response.status_code == 401 and response.json()["detail"]["error"] == "INVALID_TOKEN"
-    service.list.assert_not_awaited()
+    module.list.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -119,10 +125,10 @@ def test_list_requires_bearer_and_rejects_bad_bearer_or_key(list_api, headers):
     ],
 )
 def test_list_domain_errors_are_declared_and_propagated(list_api, error, status):
-    client, service = list_api
-    service.list.side_effect = error
+    client, module = list_api
+    module.list.side_effect = error
     response = client.get(PATH)
-    assert response.status_code == status and response.json()["detail"]["error"] == error.code.error
+    assert response.status_code == status and response.json()["detail"]["error"] == error.code.value
 
 
 def encode(value):
@@ -137,7 +143,7 @@ def cursor_payload():
         "domain": "canvas-owner-list",
         "user_id": 7,
         "sort": "last_modified",
-        "filter_hash": CanvasListService._filter_hash(CanvasListQuery()),
+        "filter_hash": CanvasListModuleImpl._filter_hash(CanvasListQuery()),
         "last_modified_at": AT.isoformat(),
         "canvas_id": str(UUID(int=3)),
     }
@@ -168,10 +174,10 @@ def cursor_payload():
 )
 def test_cursor_binds_domain_version_user_filters_sort_types_and_utc(cursor_payload, change):
     with pytest.raises(CanvasException) as error:
-        CanvasListService._before(
+        CanvasListModuleImpl._before(
             encode({**cursor_payload, **change}), 7, cursor_payload["filter_hash"]
         )
-    assert error.value.code == CanvasErrorCode.INVALID_CURSOR.code
+    assert error.value.code == CanvasErrorCode.INVALID_CURSOR
 
 
 @pytest.mark.parametrize(
@@ -180,7 +186,7 @@ def test_cursor_binds_domain_version_user_filters_sort_types_and_utc(cursor_payl
 )
 def test_cursor_rejects_garbage_extra_and_duplicate_json(value, cursor_payload):
     with pytest.raises(CanvasException):
-        CanvasListService._before(value, 7, cursor_payload["filter_hash"])
+        CanvasListModuleImpl._before(value, 7, cursor_payload["filter_hash"])
 
 
 def test_cursor_preserves_tie_and_limit_change_but_rejects_changed_normalized_filters(
@@ -188,10 +194,13 @@ def test_cursor_preserves_tie_and_limit_change_but_rejects_changed_normalized_fi
 ):
     query = CanvasListQuery()
     value = encode(cursor_payload)
-    assert CanvasListService._before(value, 7, cursor_payload["filter_hash"]) == (AT, UUID(int=3))
-    assert CanvasListService._filter_hash(
+    assert CanvasListModuleImpl._before(value, 7, cursor_payload["filter_hash"]) == (
+        AT,
+        UUID(int=3),
+    )
+    assert CanvasListModuleImpl._filter_hash(
         CanvasListQuery(limit=100, cursor="x")
-    ) == CanvasListService._filter_hash(query)
+    ) == CanvasListModuleImpl._filter_hash(query)
     for query in (
         CanvasListQuery(status="all"),
         CanvasListQuery(publication="published"),
@@ -199,4 +208,4 @@ def test_cursor_preserves_tie_and_limit_change_but_rejects_changed_normalized_fi
         CanvasListQuery(shelf_id=UUID(int=3)),
     ):
         with pytest.raises(CanvasException):
-            CanvasListService._before(value, 7, CanvasListService._filter_hash(query))
+            CanvasListModuleImpl._before(value, 7, CanvasListModuleImpl._filter_hash(query))

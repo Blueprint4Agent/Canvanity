@@ -17,6 +17,7 @@ from app.infrastructure.object_storage.base import (
 )
 from app.infrastructure.object_storage.client import create_object_storage
 from app.infrastructure.object_storage.config import StorageConfig
+from app.infrastructure.object_storage.identity import object_storage_location
 from app.infrastructure.object_storage.local import LocalObjectStorage
 from app.infrastructure.object_storage.provider import object_storage_lifespan
 from app.infrastructure.object_storage.s3 import S3ObjectStorage, create_s3_client
@@ -357,9 +358,11 @@ def test_lifespan_dependency_and_cleanup_on_failure(tmp_path):
     # When: a request uses storage initialized by the application lifespan.
     with TestClient(app) as client:
         storage = app.state.object_storage
+        assert app.state.object_storage_location == object_storage_location(config)
         assert client.get("/object").json() == {"size": 5}
     # Then: shutdown clears the reference and closes the instance.
     assert not hasattr(app.state, "object_storage")
+    assert not hasattr(app.state, "object_storage_location")
     assert storage._closed
 
     async def fail():

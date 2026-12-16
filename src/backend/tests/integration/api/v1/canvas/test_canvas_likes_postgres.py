@@ -13,17 +13,24 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
-from app.core.config.settings import SETTINGS
-from app.core.db.migrations import _build_alembic_config
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.models.board import Board, BoardCreateForm, BoardMember, BoardRepository, BoardTransaction
-from app.models.canvas import CanvasCreateForm, CanvasLike, CanvasPublishForm, CanvasRepository
-from app.models.user import User
-from app.services.board import BoardService
-from app.services.board_permission import BoardPermissionService
-from app.services.canvas import CanvasService
-from app.services.canvas_access import CanvasAccessService
-from app.services.canvas_like import CanvasLikeService
+from app.common.community.board import BoardCreateForm
+from app.common.community.canvas import CanvasCreateForm, CanvasPublishForm
+from app.common.community.errors import CanvasErrorCode, CanvasException
+from app.config.runtime import database_config
+from app.infrastructure.database.migrations import _build_alembic_config
+from app.modules.community.board.infrastructure.board import BoardModuleImpl
+from app.modules.community.canvas.infrastructure.canvas import CanvasModuleImpl
+from app.modules.community.canvas.infrastructure.canvas_like import CanvasLikeModuleImpl
+from app.modules.community.common.infrastructure.board import (
+    Board,
+    BoardMember,
+    BoardRepository,
+    BoardTransaction,
+)
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.canvas import CanvasLike, CanvasRepository
+from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.tag.test_tag_postgres import wait_until_blocked
 
 pytestmark = [
@@ -35,16 +42,16 @@ pytestmark = [
 ]
 
 
-def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
-    url = make_url(SETTINGS.DATABASE_URL)
+def test_postgres_migration_idempotence_policy_race_and_cascade():
+    url = make_url(database_config.DATABASE_URL)
     assert url.drivername == "postgresql+asyncpg" and url.host in {"localhost", "127.0.0.1", "::1"}
     schema = "canvanity_likes_test_" + uuid4().hex
-    config = _build_alembic_config(SETTINGS.DATABASE_URL)
+    config = _build_alembic_config(database_config.DATABASE_URL)
 
     async def run():
-        admin = create_async_engine(SETTINGS.DATABASE_URL)
+        admin = create_async_engine(database_config.DATABASE_URL)
         engine = create_async_engine(
-            SETTINGS.DATABASE_URL,
+            database_config.DATABASE_URL,
             connect_args={"server_settings": {"search_path": schema, "statement_timeout": "10000"}},
         )
         created, task = False, None
@@ -63,8 +70,6 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
 
                 await connection.run_sync(migrate)
 
-        for model in ("board", "canvas", "user"):
-            monkeypatch.setattr(f"app.models.{model}.get_db", test_db)
         try:
             async with admin.begin() as connection:
                 await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
@@ -83,8 +88,8 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
                 ]
                 db.add_all([owner, reader])
                 await db.commit()
-            permission = BoardPermissionService()
-            boards = BoardService(permission, BoardRepository())
+            permission = BoardPermissions()
+            boards = BoardModuleImpl(permission, BoardRepository(test_db))
             board = await boards.create(
                 owner.id, BoardCreateForm(name="좋아요 검증", slug="likes-test")
             )
@@ -100,8 +105,8 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
                     )
                 )
                 await db.commit()
-            access = CanvasAccessService(permission)
-            canvases = CanvasService(access, CanvasRepository())
+            access = CanvasAccess(permission)
+            canvases = CanvasModuleImpl(access, CanvasRepository(test_db))
             canvas = await canvases.create(
                 owner.id,
                 board.id,
@@ -124,7 +129,7 @@ def test_postgres_migration_idempotence_policy_race_and_cascade(monkeypatch):
             before = await canvases.get(None, cid)
             await migration("0031_canvas_likes")
             assert await canvases.get(None, cid) == before
-            likes = CanvasLikeService(access, CanvasRepository())
+            likes = CanvasLikeModuleImpl(access, CanvasRepository(test_db))
             results = await asyncio.gather(
                 *[likes.set(reader.id, cid, liked=True) for _ in range(6)]
             )

@@ -5,10 +5,15 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.core.error.board_exception import BoardErrorCode, BoardException
-from app.models.board import Board, BoardMember, BoardMemberAudit, BoardMemberGrade
-from app.services.board_permission import BoardPermissionService
+from app.common.community.errors import BoardErrorCode, BoardException
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.board import (
+    Board,
+    BoardMember,
+    BoardMemberAudit,
+    BoardMemberGrade,
+)
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
 from tests.integration.api.v1.board.test_board_creation import PAYLOAD, signup
 
 pytestmark = pytest.mark.primary_data
@@ -152,21 +157,21 @@ def test_join_rollback_and_injected_policy(integration_client):
 
     client.portal.call(check)
 
-    class Deny(BoardPermissionService):
+    class Deny(BoardPermissions):
         @staticmethod
         def check_read(board, member):
             raise BoardException(BoardErrorCode.NOT_FOUND)
 
-    client.app.dependency_overrides[BoardPermissionService] = Deny
-    try:
+    # Board permissions are now constructed by the module provider on each request.
+    with patch(
+        "app.modules.community.common.infrastructure.board_permission.BoardPermissions", Deny
+    ):
         assert client.get(path + "/home", headers=owner).status_code == 404
         assert client.post(path + "/join", headers=member).status_code == 404
-    finally:
-        client.app.dependency_overrides.pop(BoardPermissionService)
 
 
 def test_global_admin_and_other_board_owner_do_not_gain_board_staff(integration_client):
-    from app.models.user import User
+    from app.modules.user.common.infrastructure.schema import User
 
     client = integration_client
     owner, _ = signup(client, "scope-owner")

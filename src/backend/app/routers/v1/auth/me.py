@@ -50,6 +50,28 @@ class DeleteAccountForm(RequestModel):
 
 class UpdateProfileForm(RequestModel):
     model_config = ConfigDict(json_schema_extra={"minProperties": 1})
+    handle: Annotated[str, Field(json_schema_extra={"maxLength": 24})] | None = Field(
+        default=None,
+        description="Unique lowercase @handle: 2-24 Latin/Korean letters, digits or underscores; null clears it.",
+    )
+    interests: (
+        Annotated[list[Annotated[str, Field(min_length=1, max_length=40)]], Field(max_length=8)]
+        | SkipJsonSchema[None]
+    ) = Field(default_factory=lambda: None)
+
+    @field_validator("interests", mode="before")
+    @classmethod
+    def normalize_interests(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("interests cannot be null; use an empty list to clear.")
+        if (
+            isinstance(value, list)
+            and len(value) <= 8
+            and all(isinstance(item, str) for item in value)
+        ):
+            return list(dict.fromkeys(item.strip() for item in value))
+        return value
+
     bio: str | None = Field(default=None, max_length=100)
     location: Annotated[str, Field(max_length=100)] | None = Field(
         default=None,
@@ -121,7 +143,9 @@ async def me(current_user: CurrentUser) -> UserResponse:
 @router.patch(
     "/me",
     response_model=UserResponse,
-    responses=error_responses("PROFILE_UPDATE_FAILED"),
+    responses=error_responses(
+        "PROFILE_UPDATE_FAILED", "HANDLE_ALREADY_EXISTS", "INTEREST_NOT_AVAILABLE"
+    ),
 )
 @inject
 async def update_me(
@@ -288,6 +312,7 @@ async def request_deletion_code(
         *EMAIL_ACCESS_ERRORS,
         "ACCOUNT_DELETE_FAILED",
         "ACCOUNT_BILLING_REVIEW_REQUIRED",
+        "BOARD_OWNERSHIP_REQUIRED",
         "ACCOUNT_DELETE_CODE_INVALID",
         "ACCOUNT_DELETE_CONFIRMATION_REQUIRED",
         "LAST_ADMIN_REQUIRED",

@@ -24,6 +24,7 @@ def snapshot(row: Row) -> User:
         row.bio,
         row.location,
         row.is_active,
+        row.handle,
     )
 
 

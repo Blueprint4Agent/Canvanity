@@ -2,6 +2,7 @@ from app.modules.user.common.domain.nickname import Nickname
 from app.modules.user.common.exceptions import UserNotFound
 from app.modules.user.profile.exceptions import ProfileUpdateFailed
 
+from .domain.handle import Handle
 from .domain.keyboard_shortcuts import KeyboardShortcuts
 from .domain.region_code import RegionCode
 from .interface import ProfileChanges, ProfileInfo, ProfileModule
@@ -23,6 +24,9 @@ class ProfileModuleImpl(ProfileModule):
 
     async def update_profile(self, user_id: int, changes: ProfileChanges) -> ProfileInfo:
         changes = changes.copy()
+        if "handle" in changes:
+            handle = Handle.optional(changes["handle"])
+            changes["handle"] = handle.value if handle else None
         if "name" in changes:
             changes["name"] = Nickname(changes["name"]).value
         if "location" in changes:

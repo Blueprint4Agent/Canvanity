@@ -5,8 +5,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.db.session import get_db
-from app.models.board import (
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.board import (
     Board,
     BoardMember,
     BoardMemberAudit,

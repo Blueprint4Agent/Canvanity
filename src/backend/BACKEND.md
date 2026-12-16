@@ -1,6 +1,6 @@
 # 백엔드 엔지니어링 가이드
 
-> Canvanity 적용: 개발 문서·커밋·PR은 한국어이며, src/frontend는 같은 저장소의 일반 디렉터리입니다. 아래 기반 템플릿의 별도 저장소·서브모듈 절차는 적용하지 않습니다. 루트 AGENTS.md와 PROJECT_BRIEF.md를 우선합니다.
+> Canvanity 적용: 개발 문서·커밋·PR은 한국어이며, src/frontend는 같은 저장소의 일반 디렉터리입니다. 루트 AGENTS.md와 PROJECT_BRIEF.md를 우선합니다.
 
 이 프로젝트는 에이전트 중심 코딩 패턴에 맞춰 최적화되어 있으며, 사람과 에이전트 모두 일관되고 높은 품질의 결과를 유지하기 위해 동일한 규칙을 따라야 합니다.
 
@@ -19,354 +19,55 @@
 2. 이 문서
 3. 로컬 파일 주석 및 기존 코드 스타일
 
-## 0.1) 백엔드 프로젝트 구조
+## 요청 처리와 코드 탐색
 
-```text
-src/backend/
-  alembic/
-    env.py
-    versions/
-      0001_*.py
-      0002_*.py
-      ...
-  app/
-    core/
-      config/
-        settings.py
-      db/
-        session.py
-        migrations.py
-      cache/
-        redis.py
-      observability/
-        logging.py
-        request_context.py
-        metrics.py
-        health.py
-        tracing.py
-      mail/
-        service.py
-        templates.py
-        queue.py
-      celery/
-        app.py
-        publisher.py
-        tasks.py
-        mail.py
-      realtime/
-        events.py
-        broker.py
-        sse.py
-        domain_events/
-          api_key.py
-      error/
-        error.py
-        auth_exception.py
-        api_key_exception.py
-    models/
-      user.py
-      api_key.py
-      oauth.py
-    routers/
-      v1/
-        auth.py
-        api_key.py
-        events.py
-    services/
-      auth.py
-      api_key.py
-      realtime.py
-    utils/
-      token.py
-      cookies.py
-      security.py
-    deps.py
-    main.py
-  alembic.ini
-  pyproject.toml
-```
-
-## 0.1.1) 디렉터리 책임
-
-- `app/core/`
-1. 애플리케이션 전역 인프라와 횡단 관심사
-2. 엔드포인트별 비즈니스 규칙 금지
-3. `app/core/config/`는 `SETTINGS` 기반 환경 설정을 담당
-4. `app/core/db/`는 DB 엔진/세션 생명주기와 시작 시 스키마 마이그레이션 오케스트레이션을 담당
-5. `app/core/cache/`는 Redis 같은 공용 cache/broker client를 담당
-6. `app/core/observability/`는 logging, request correlation, metrics, tracing, health check를 담당
-7. `app/core/mail/`은 mail provider/service와 email template을 담당
-8. `app/core/error/`는 공통 도메인 에러 기반과 에러 응답 빌더를 담당
-9. `app/core/realtime/`은 SSE 전송 프리미티브, broker fan-out, realtime event schema를 담당
-10. `app/core/celery/`는 별도 worker 실행, `app/core/mail/queue.py`는 메일 발행을 담당
-11. router/service/utils 전역에 `os.getenv(...)` 직접 사용 분산 금지
-
-- `app/models/`
-1. 데이터 형태 정의: SQLAlchemy 엔티티 및 API/Pydantic 스키마
-2. 모델 도메인에 결합된 저장소 스타일 데이터 접근 헬퍼
-3. HTTP 전송 처리 금지
-
-- `app/routers/`
-1. HTTP 전송 계층만 담당 (요청 파싱, 응답 매핑, status/response 선언)
-2. 서비스 메서드 호출 및 도메인 예외를 전역 앱 핸들러로 전파
-3. 도메인 비즈니스 오케스트레이션 로직 포함 금지
-
-- `app/services/`
-1. 도메인 비즈니스 로직 및 오케스트레이션 계층
-2. 리포지토리, utils, Redis, 외부 API를 유스케이스 결과로 조합하며 관계형 CRUD는 리포지토리만 통해 수행
-3. 도메인/리포지토리 실패를 처리하며 SQLAlchemy/드라이버 오류 해석은 리포지토리가 담당
-
-- `app/utils/`
-1. 서비스 간 공유 가능한 재사용 기술 헬퍼
-2. 보안/토큰/쿠키/세션/암호화 유틸 함수
-3. 도메인 정책 결정 로직 보유 금지
-
-- `app/core/realtime/`
-1. SSE 전달을 위한 실시간 전송 프리미티브
-2. 시스템 이벤트 스키마(`connected`, `ping`) + 브로커 fan-out(`broker.py`) + 스트림 heartbeat 루프(`sse.py`) 구성
-3. 도메인 단위 실시간 이벤트 enum은 `app/core/realtime/domain_events/` 하위에 정의 (예시: `app/core/realtime/domain_events/api_key.py`의 `APIKeyRealtimeEventType`)
-4. 서비스 계층에서 도메인 이벤트를 브로커 채널에 발행하고, 라우터는 `RealtimeService`를 통해 스트림을 소비
-
-- `app/deps.py`
-1. auth/session/API-key 컨텍스트 해석용 DI 진입점
-2. 라우터에 request-scope 의존 객체 제공
-3. 의존성 wiring에 집중하고 피처 비즈니스 워크플로 임베딩 방지
-4. RBAC 가드(예: admin 전용 의존성)를 중앙화하여 라우터 중복 역할 체크 방지
-
-- `app/static/`
-1. 모놀리식 배포 모드에서 프론트 정적 아티팩트 위치
-2. `app/main.py`에서 `app/static/dist`를 마운트하여 SPA 자산 직접 제공 가능
-3. 비 API HTML 요청은 SPA fallback으로 `index.html` 라우팅 가능
-
-## 0.2) DB 애플리케이션 구조 (Alembic 포함)
-
-- 런타임 애플리케이션 경로:
-
-1. `app/core/db/session.py`에서 DB 엔진/세션 팩토리 초기화
-2. `app/models/*`에서 SQLAlchemy 모델/스키마 메타데이터 정의
-3. `app/services/*`에서 모델/리포지토리 함수를 사용해 도메인 연산 수행
-
-- 마이그레이션/버저닝 경로:
-
-1. `alembic/env.py`에서 메타데이터 및 마이그레이션 컨텍스트 로드
-2. `alembic/versions/*.py`에 버전 마이그레이션 스크립트 저장
-3. `alembic.ini`에서 Alembic 런타임 동작 설정
-
-- 역할 분리:
-
-1. Alembic: 스키마 이력 및 통제된 마이그레이션 워크플로
-2. 앱 런타임 DB 계층: 요청 시점 읽기/쓰기 연산
-
-```mermaid
-flowchart TD
-    A[Model Changes app/models/*] --> B[Alembic Revision alembic/versions/*.py]
-    B --> C[Alembic Upgrade]
-    C --> D[Database Schema]
-    E[App Runtime app/core/db/session.py] --> D
-    F[Services app/services/*] --> G[Models/Repositories app/models/*]
-    G --> E
-```
-
-## 0.2.1) 모놀리식 정적 서빙 구조
-
-- 이 프로젝트는 백엔드와 빌드된 프론트엔드를 함께 제공하는 모놀리식 서빙 모드를 지원합니다.
-- 정적 아티팩트 기대 경로:
-1. `src/backend/app/static/dist/`
-- 모놀리식 모드 런타임 동작:
-1. 백엔드는 `app/static/dist`를 static root로 마운트
-2. 자산 파일은 마운트된 디렉터리에서 직접 제공
-3. SPA 라우트(HTML accept 헤더를 가진 비 API 경로)는 `index.html` fallback 반환 가능
-- 운영 참고:
-1. `app/static/dist`에 프론트 빌드 결과가 없으면 static 마운트/fallback을 건너뜀
-
-## 0.3) Router-Service-Util-DB 관계
+[요청 처리 예시와 모듈 지도](../../notes/architecture.md)를 먼저 확인합니다. URL은 라우터에서, 업무 순서는 유스케이스에서, 기능별 규칙은 모듈에서 찾습니다.
 
 ```mermaid
 flowchart LR
-    R[Router app/routers/v1/*]
-    S[Service app/services/*]
-    U[Util app/utils/*]
-    P[Repository app/models/*]
-    D[(Database)]
-    X[External MSA/API]
-    E[Domain Error app/core/error/*]
-
-    R --> S
-    S --> U
-    S --> P
-    P --> D
-    S --> X
-    S --> E
-    E --> R
+    R[Router] --> U[UseCase] --> M[Module] --> P[저장소]
+    P --> D[(DB)]
 ```
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Client
-    participant R as Router
-    participant S as Service
-    participant U as Util
-    participant P as Repository
-    participant DB as Database
-    participant X as External MSA/API
-    participant M as App Main Handler
+| 코드 위치 | 책임 |
+| --- | --- |
+| [main.py](app/main.py) | FastAPI 수명주기, 미들웨어, 예외 핸들러, 라우트·OpenAPI·정적 파일 등록 |
+| [http/](app/http/) | 인증·쿠키·쿼리 의존성, 오류 매핑, SSE 응답, SPA fallback |
+| [routers/v1/](app/routers/v1/router.py) | URL 등록, HTTP 입력 검증, 공개 오류와 응답 계약 |
+| [usecases/](app/usecases/) | 요청자의 행위에 필요한 모듈 호출 순서와 결과, 트랜잭션 범위 |
+| [modules/](app/modules/) | 기능별 공개 계약, 도메인 규칙, 저장소와 외부 연동 구현 |
+| [common/](app/common/) | 공용 계약과 값, 유스케이스 기반 클래스, 공용 도메인 예외 |
+| [infrastructure/](app/infrastructure/) | 공용 DB·Redis·메일·Celery·실시간 전송·스토리지·관측 구현 |
+| [config/](app/config/runtime.py) | 환경 설정 로딩과 타입별 설정 구성 |
+| [injection.py](app/injection.py) | 타입 기반 주입, 트랜잭션 데코레이터 |
+| [workers/](app/workers/), [cli/](app/cli/) | 작업 실행, 운영자 명령, 계약 내보내기 |
 
-    C->>R: HTTP Request
-    R->>S: Call service method
-    S->>U: Use shared utility
-    S->>P: Request persistence operation
-    P->>DB: Query/Write and commit/rollback
-    P-->>S: Result or translated persistence failure
-    S->>X: Call external API (optional)
-    alt Success
-        S-->>R: Domain result DTO/model
-        R-->>C: HTTP Response
-    else Domain failure
-        S-->>R: Domain exception (ServiceException)
-        R-->>C: Exception propagation
-        M-->>C: HTTP error via app/main.py ServiceException handler
-    end
-```
+### HTTP 경계
 
-## 관계형 저장소 책임 경계 (필수)
+- `app/routers/v1/router.py`를 `/api/v1`에 등록합니다. FastAPI 의존성은 `app/http/dependencies/`에 둡니다. 세션 전용, API 키 허용, 관리자 및 사용자 목록 권한은 각 경로의 인증 계약을 따릅니다. 요청 크기 제한, 쿠키, 헤더, 리다이렉트와 SSE 프레임은 전송 계층에 둡니다.
+- 요청·응답 Pydantic 모델은 경로 가까이에 두고 공용 모델은 `app/routers/common/`에서 가져옵니다. 새 JSON 입력은 `RequestModel`로 알 수 없는 필드를 거부합니다. 커뮤니티에서 공유하는 데이터 타입과 제한은 `app/common/community/`에 둡니다.
+- 라우터 데코레이터 아래에 `@inject`를 붙이고 키워드 전용 인자로 유스케이스를 선언합니다. 요청을 유스케이스 입력으로 변환한 뒤 `await operation.execute(data)`를 호출합니다. `main.py`의 직접 등록 경로도 업무를 위임합니다.
+- 모놀리식 빌드는 `app/static/dist`에 배치합니다. SPA fallback은 비 API HTML 탐색에 한정하며 API 오류와 누락된 정적 파일의 404를 유지합니다. [배포 가이드](../../notes/monolithic-deployment.md)를 따릅니다.
 
-- 서비스/라우터/인증 의존성은 DB 세션을 획득하거나 전달받아 관계형 CRUD·트랜잭션 메서드
-  (`add`, `get`, `execute`, `scalar`, `scalars`, `delete`, `flush`, `refresh`,
-  `commit`, `rollback`, `begin`)를 실행하면 안 됩니다. 이를 위한 세션 팩토리,
-  SQL/쿼리 빌더, SQLAlchemy 예외, DB 드라이버의 서비스 import도 금지합니다.
-  별칭이나 헬퍼를 통한 우회도 같은 규칙을 적용합니다.
-- SQL 조건·조인·정렬·페이징·잠금·ORM 저장 속성 대입은 `app/models/`의
-  리포지토리가 담당합니다. 서비스는 업무 입력을 전달하고 결과를 사용하며,
-  쿼리를 서비스 private 메서드로 옮기는 것은 책임 분리가 아닙니다.
-- 트랜잭션은 리포지토리가 소유합니다. 일관성에 필요한 리포지토리 잠금 컨텍스트가
-  외부 연동 호출을 감쌀 수 있지만 DB 세션을 노출하면 안 됩니다. 스냅샷 저장도
-  리포지토리가 담당하며 원자적 삭제/outbox·CAS·커밋 결과 불명확 시 보상을 유지합니다.
-- DB 오류는 기존 도메인 코드와 원인 체인을 보존해 변환합니다. 서비스가 보상을
-  결정해야 하면 DB 구현과 무관한 리포지토리 오류를 사용합니다. 커밋 실패가
-  롤백 완료를 뜻하지는 않습니다.
-- 업무 정책·오케스트레이션은 서비스에 둡니다. 리포지토리는 트랜잭션 불변조건,
-  소유권 조건, 원자적 다중 테이블 작업을 처리할 수 있지만 서비스를 호출하거나
-  메일·실시간 이벤트·외부 연동을 실행하면 안 됩니다.
-- Redis는 이 관계형 경계에서 제외합니다. 인프라 헬스 프로브는 core에 유지하며
-  관리자용 엔진 메타데이터 확인은 관계형 CRUD에 해당하지 않습니다.
-- 구현 전과 완료 시 수동으로 이 경계를 리뷰합니다. 기존
-  `backend-architecture-check`는 문서화된 import 경계만 검사하므로 통과가 이 규칙을
-  보장하지 않습니다. 이번 변경에서는 새 자동 검사·테스트를 추가하지 않습니다.
+### 유스케이스와 모듈
 
-## Router/Service 인터페이스 리뷰 (필수)
+- 유스케이스는 입력과 출력을 선언하고 생성자로 필요한 모듈의 공개 계약을 받습니다. [회원가입](app/usecases/registration/register_user.py)은 계정·비밀번호·로그인 식별자·알림을 같은 업무 단위로 조합합니다. 입력 형식은 HTTP에서 확인하고, 닉네임이나 비밀번호와 같은 도메인 값의 규칙은 모듈을 직접 호출해도 적용합니다.
+- `auth/`, `user/`, `billing/`, `admin/`, `notification/`, `community/` 아래 각 하위 모듈이 기능을 소유합니다. `api_key/`, `inquiry/`도 각각 독립 모듈입니다. 모듈은 같은 그룹의 형제를 포함한 다른 모듈의 공개 인터페이스나 구현체를 가져오지 않습니다. 조합은 유스케이스에서 처리합니다. 그룹의 `common/`에는 하위 모듈에 의존하지 않는 공통 요소를 둡니다.
+- `interface.py`는 외부에서 호출할 연산을 선언합니다. `module.py`, `domain/`, `repository.py`, `infrastructure/`는 구현과 정책, 저장소 계약, 어댑터를 필요에 따라 나눕니다. 커뮤니티는 공유 트랜잭션과 ORM을 다루는 구현을 [커뮤니티 구조](../../notes/architecture.md)에 따라 배치합니다. 패키지 초기화 파일은 비워 둡니다.
+- 구현체는 해당 `Protocol`을 직접 상속합니다. `app/injection.py`가 모듈 구현과 인프라, 공용 `provider.py`를 탐색하므로 별도의 등록 목록을 만들지 않습니다. 반환 타입을 선언한 인자 없는 `provide_*` 함수가 설정과 공용 자원을 제공합니다. 업무 코드가 주입 컨테이너나 환경 변수를 직접 조회하지 않습니다.
+- 공용 인프라는 모듈·유스케이스·앱 진입점을 참조하지 않습니다. 제공자 SDK 호출, 연결과 종료, 외부 오류의 정규화는 인프라가 담당합니다. `app/main.py`가 앱별 자원과 종료 순서를 관리합니다. DB 종료 중 실패해도 Redis를 정리합니다.
 
-책임 경계 위반과 일관성 관례를 구분합니다. 유틸 호출이나 프레임워크 타입 사용만으로
-새 서비스가 필요하다고 판단하지 않습니다.
+### 관계형 저장소 책임 경계
 
-### 필수 책임 경계
+- SQL 조건·조인·정렬·잠금·페이지 처리·ORM 쓰기 및 DB 오류 해석은 저장소와 트랜잭션 구현에서 처리합니다. 라우터·인증 의존성·유스케이스·모듈 정책은 직접 또는 헬퍼를 통해 세션을 얻거나 전달받아 CRUD·커밋·롤백을 실행하지 않습니다. DB 상태 점검과 Redis는 별도 인프라 경계를 따릅니다.
+- `@transactional`은 사전 조건을 검사하고 `execute`를 트랜잭션 안에서 실행합니다. 같은 커밋이 필요한 저장소들은 `CurrentSession`을 사용합니다. `before_execute`의 조기 반환이나 본문·커밋 실패 시 `after_commit`은 실행되지 않습니다. 커밋 후 오류는 이미 저장된 데이터를 취소하지 않습니다.
+- 자체 커밋을 수행하는 저장소나 `OpenSession`은 외부 트랜잭션과 독립적입니다. 커뮤니티의 복합 갱신은 저장소의 동일 트랜잭션에서 현재 권한과 버전을 재검사합니다. 파일 업로드처럼 예약과 완료 저장 사이에 외부 호출이 필요한 경우 단계별 실패와 커밋 결과 불명에 대비해 보상 경로를 유지합니다.
+- 유스케이스는 공개 결과와 도메인 예외 또는 명시된 복구용 실패 계약을 사용합니다. DB 제약 이름, 드라이버 코드, `error.orig`는 해석하지 않습니다.
 
-- `app/main.py`를 포함한 모든 요청 진입점을 확인합니다. 사용자 조회·인증/세션 발급·
-  외부 연동 판단을 조합하는 업무 흐름은 서비스가, HTTP 파싱과 응답 구성은 핸들러가 담당합니다.
-- 라우터는 난수 세션 ID 생성, 쿠키, 언어/헤더 파싱, URL 구성, 로깅, 에러 응답 빌더처럼
-  순수 기술/전송 유틸을 직접 사용할 수 있습니다. 이를 감싸기 위한 전달 서비스는 만들지
-  않습니다. core import 여부는 디렉터리 이름이 아니라 수행하는 책임으로 판단합니다.
-- 인증/역할 가드는 `app/deps.py`가 담당합니다. 관리자가 타인의 문의를 조회/답변할 수
-  있는지 같은 기능별 접근 판단은 기능 서비스 또는 공통 권한 의존성이 담당합니다.
-  라우터에서 특권 접근 여부를 결정하지 말고 인증된 사용자를 전달합니다. 본인/관리자
-  목록처럼 서로 다른 라우트의 고정 조회 범위는 명시적인 서비스 입력으로 유지할 수 있습니다.
-- 다른 서비스의 기능은 공개 유스케이스 메서드 또는 공통 기술 유틸/어댑터로 재사용합니다.
-  다른 서비스의 private 메서드/provider client를 직접 호출하지 않습니다. provider의
-  timeout·오류 변환·현재 상태/소유권 확인을 해당 연산에 유지하며 SDK client 노출로 대신하지 않습니다.
-- HTTP 인증을 담당하는 AuthService는 IP·User-Agent·쿠키를 읽기 위해 Request를 받을 수
-  있습니다. 허용된 어댑터 경계이며 DTO나 별도 서비스를 강제할 위반이 아닙니다. 재사용이나
-  구체적인 테스트 필요가 생길 때 입력값을 분리합니다. SSE 연결 종료 감지의 Request도 허용합니다.
-- 도메인 예외는 전역 핸들러에 전파하며 라우터 catch는 OAuth redirect·쿠키 정리 등
-  명시적인 전송 처리에 한정합니다. 같은 status의 여러 에러 모델을 보존합니다. 시작/worker
-  인프라 실패를 무조건 HTTP 도메인 실패로 바꾸지 않습니다. 관계형 저장은 위의 별도 필수
-  리포지토리 경계를 따르며 Redis는 해당 경계에서 제외합니다.
+### 실시간 이벤트와 백그라운드 작업
 
-### 일관성 관례
-
-- 앱 오류 정의는 도메인 Exception/ErrorCode enum을 사용합니다. ServiceException.code는
-  중복 오류 문자열 대신 enum 멤버의 `.code`와 비교합니다. 외부 provider 이벤트/상태 문자열은 구분합니다.
-- 라우트 응답 선언과 HTTP 응답에는 FastAPI status 상수를 사용합니다.
-- 코드 발급과 응답 메타데이터가 같은 정책을 표현하면 만료/재요청 시간에 이름 있는
-  공유 상수를 사용합니다. 리터럴 중복을 없애기 위해 새 서비스/결과 DTO를 만들거나
-  의미가 다른 정책값을 하나로 합치지 않습니다.
-- 리뷰와 worklog는 확인된 책임 위반·일관성 정리·허용된 기존 설계를 구분합니다.
-  구조 변경에는 구체적인 이유를 기록하며 선호만으로 결함이라 판단하지 않습니다.
-  수동 하네스 규칙이며 이 정책을 위한 새 자동 검사나 테스트 요구는 추가하지 않습니다.
-
-## 0.4) 실시간 이벤트 프로젝트 패턴
-
-- 규칙:
-1. 공통 전송/시스템 실시간 로직은 `app/core/realtime/`에 유지 (`events.py`, `broker.py`, `sse.py`)
-2. 도메인 소유 실시간 이벤트 타입은 `app/core/realtime/domain_events/`에 배치
-3. 서비스는 `app.core.realtime`(re-export) 또는 `app.core.realtime.domain_events.<domain>`에서 이벤트 enum import
-4. 라우터에서 실시간 이벤트 enum을 직접 정의/소유하지 않음
-
-```mermaid
-flowchart LR
-    subgraph Router["Router Layer"]
-        ER["events.py (/api/v1/events/stream)"]
-    end
-
-    subgraph Service["Service Layer"]
-        AS["api_key.py"]
-        RS["realtime.py"]
-    end
-
-    subgraph RealtimeCore["Core Realtime"]
-        EV["events.py (connected/ping envelope)"]
-        BR["broker.py (Redis pub/sub)"]
-        SSE["sse.py (stream loop + heartbeat)"]
-        subgraph Domains["domain_events/"]
-            DAK["api_key.py (APIKeyRealtimeEventType)"]
-        end
-    end
-
-    AS --> DAK
-    AS --> RS
-    RS --> BR
-    ER --> RS
-    RS --> SSE
-    SSE --> EV
-```
-
-## 0.5) 백엔드 런타임 루프
-
-백엔드 동작을 추가하거나 변경할 때 다음 루프를 기본 확인 항목으로 사용합니다. 해당하지 않는 루프는 “해당 없음”으로 볼 수 있지만, 커밋 전에 이유가 명확해야 합니다.
-
-### 0.5.1) Request Lifecycle 루프
-
-새 API 동작은 다음 경로를 따라야 합니다.
-
-1. 요청은 `app/routers/v1/*`로 진입
-2. auth/session/request context는 `app/deps.py`를 통해 해석
-3. 라우터는 비즈니스 작업을 `app/services/*`에 위임
-4. 서비스는 관계형 읽기/쓰기를 리포지토리에 요청하고 DB 세션과 트랜잭션은 리포지토리가 소유
-5. 서비스는 도메인 결과를 반환하거나 도메인 예외를 발생
-6. 라우터/전역 핸들러는 결과 또는 에러를 HTTP 응답으로 매핑
-
-라우터가 서비스 오케스트레이션, 직접 DB 정책, 임의 에러 응답 생성을 포함해 이 루프를 우회하면 안 됩니다.
-
-### 0.5.2) Domain Event 루프
-
-백엔드 변경이 즉시 HTTP 응답 밖에서도 반영되어야 한다면 domain event 루프를 사용합니다.
-
-1. 서비스가 상태를 변경하는 도메인 액션 완료
-2. 서비스가 realtime broker 경로를 통해 타입이 있는 도메인 이벤트 발행
-3. realtime transport가 이벤트를 직렬화하고 스트리밍
-4. 프론트엔드 realtime hook이 이벤트를 소비하고 영향을 받는 상태를 refresh 또는 update
-
-라우터에서 transport-specific 이벤트를 직접 발행하지 않습니다. 이벤트 이름과 payload는 `app/core/realtime/domain_events/` 아래에서 도메인 단위와 타입을 유지합니다.
-
-### 0.5.3) Background Task 루프
-
-느리거나, 재시도 가능하거나, HTTP 응답 전에 완료될 필요가 없는 작업은 background task 루프를 사용합니다.
-
-1. 요청 처리 또는 도메인 서비스가 필요한 최소 payload로 task enqueue
-2. worker 소유 서비스가 side effect 실행
-3. 실패는 worker/service 경계에서 logging 및 정규화
-4. 호출자가 후속 상태를 알아야 하면 완료/실패를 status update, domain event, observable log로 노출
-
-queued task가 retry와 실패 동작을 더 명확하게 만들 수 있다면 장시간 외부 호출을 request handler 안에 숨기지 않습니다.
+- 문의 변경과 알림함 기록은 같은 트랜잭션으로 처리하고 커밋한 뒤에만 갱신 이벤트를 발행합니다. 알림 삭제 후에도 중복 방지 키를 보존합니다. SSE 연결은 현재 사용자 ID에 바인딩하며 [이벤트 유스케이스](app/usecases/events/stream_events.py)와 `app/infrastructure/realtime/`에서 구독·heartbeat·전송을 처리합니다. 연결이 끊긴 동안의 변경은 API 재조회로 복구합니다.
+- 메일 요청은 `MailModule`을 통합니다. 워커는 큐 입력 검증과 Celery 재시도를 담당합니다. 모듈은 만료·재시도 한도·배송·실패 보관을 담당합니다. DB와 브로커 사이의 유실을 복구해야 하는 작업은 outbox와 재처리 경로를 둡니다. [백그라운드 작업](CELERY.md)에서 실행 조건을 확인합니다.
 
 ## 1) 포맷팅 및 린팅 (Ruff 우선)
 
@@ -392,104 +93,24 @@ queued task가 retry와 실패 동작을 더 명확하게 만들 수 있다면 �
 
 - `typing.List`, `typing.Dict`, `typing.Optional`, `typing.Union` 사용 금지
 - `Any`, `Literal`, `Annotated`, `TypeAlias`는 꼭 필요한 경우에만 사용
-- 공개 함수(router 핸들러, 공개 service 메서드, 공개 util 함수)는 반환 타입 선언 필수
-- private service 메서드도 가능하면 타입 선언 권장
+- 공개 함수(router 핸들러, 공개 모듈·유스케이스 메서드, 공개 util 함수)는 반환 타입 선언 필수
+- private 모듈·유스케이스 메서드도 가능하면 타입 선언 권장
 
-## 3) 필수 레이어링 패턴 (Router -> Service -> Repository -> DB)
+## 3) 오류와 관측
 
-- 비즈니스 요청 흐름은 다음 순서를 따릅니다. 순수 기술/전송 엔드포인트와 허용된
-  어댑터는 위 라우터/서비스 경계 규칙을 따르며 전달만 하는 서비스를 추가하지 않습니다.
+- [공용 예외](app/common/exceptions.py)의 `DomainError`를 기반으로 공개 오류를 정의하고 [HTTP 오류표](app/http/exception_handlers.py)의 `HTTP_ERRORS`에 코드·상태·기본 메시지를 연결합니다. 경로별 오류는 [OpenAPI](app/http/openapi.py)의 `error_responses`로 선언합니다. 인증 의존성에 따른 오류도 함께 검토합니다. 입력 검증 오류에는 제출 값이나 예외 문맥을 노출하지 않습니다.
+- `RequestLoggingMiddleware`가 응답 시작 시 접근 로그를 한 번 남깁니다. 소요 시간은 헤더를 보내기까지의 시간입니다. SSE 전송이 나중에 실패해도 이미 보낸 상태 코드는 바뀌지 않습니다. 메서드와 라우트 템플릿, 처리 함수, 상태, 소요 시간과 오류 코드를 남기고 원시 URL, 본문, 인증정보는 제외합니다.
+- 내부에서 처리하고 종료한 실패에는 `app.common.logging.report_error`와 정해진 코드를 사용합니다. HTTP 경계나 워커로 전파할 실패를 중복 기록하지 않습니다. 운영 트래픽에서 DEBUG를 활성화하지 않습니다.
 
-1. Router: HTTP 전송 계층만
-2. Service: 비즈니스 로직과 오케스트레이션
-3. Repository: 관계형 쿼리·수정·트랜잭션·DB 오류 변환
-4. 유틸/Redis/외부 API: 서비스가 조합하는 별도 실행 의존성
+## 4) 계약과 검증
 
-- Router 규칙:
+1. 라우터·스키마를 변경하면 루트 `make contract-export`로 `contracts/openapi.json`을 갱신합니다. [계약 가이드](../../contracts/README.md)에 따라 `src/frontend/contracts/openapi.json`과 출처 정보를 함께 동기화하고 `make frontend-api-generate`로 타입을 생성합니다.
+2. `make contract-check`와 `make frontend-api-check`의 계약·생성 타입 일치 여부를 확인합니다. 보호 경로의 인증 오류, SSE의 스트림 스키마, 리다이렉트와 JSON 응답을 구분합니다.
+3. [테스트 규칙](TEST.md)과 [검증 정책](../../notes/verification.md)에 따라 루트에서 `make verify-plan` 후 `make verify`를 실행합니다. 브랜치 전체는 두 명령에 같은 `VERIFY_BASE`를 지정합니다. 시작·완료 시 진입점과 공개 계약, SQL 및 권한 경계, 오류와 커밋 후 처리도 수동으로 확인합니다.
 
-1. 요청/응답 스키마 매핑, 쿠키/헤더, 응답 선언만 처리
-2. 비즈니스 로직, 복잡한 도메인 분기, DB 직접 접근 금지
-3. 서비스 메서드 호출 후 도메인 예외는 `app/main.py`로 전파
-
-- Service 규칙:
-
-1. 도메인 비즈니스 규칙의 단일 소유자
-2. 리포지토리/Redis/외부 API 연산을 최종 비즈니스 결과로 조합
-3. 복잡도는 private 메서드(`_...`)로 분해
-
-- Util 규칙:
-
-1. 여러 서비스에서 쓰는 재사용 헬퍼 배치
-2. 쿠키/세션/토큰/암호화 같은 민감 기술 주제 중앙화
-3. 서비스별 도메인 정책 결정은 util이 아닌 service private 메서드에 유지
-
-## 4) 예외 모델링 규칙 (필수)
-
-- 모든 도메인 예외는 `app/core/error/error.py`의 공통 기반을 사용해야 합니다.
-- 필수 도메인 에러 모듈 패턴:
-
-1. `app/core/error/<domain>_exception.py` 생성
-2. `<Domain>ErrorCode(Enum)` 값을 `ServiceErrorCode(...)`로 정의
-3. `<Domain>Exception(ServiceException)` 정의
-4. `build_error_models(...)`로 OpenAPI 에러 모델 구성
-5. `build_error_responses_from_codes(...)`로 응답 매핑 구성
-
-- 1:1:1 매핑 규칙:
-
-1. router 모듈 1개
-2. service 모듈 1개
-3. domain error 모듈 1개
-
-- Router 전파 규칙:
-
-1. 라우트 데코레이터 `responses=`에는 해당 핸들러에서 전파 가능한 도메인 에러를 모두 포함
-2. 라우트 데코레이터에 `400/401/500` 같은 raw status 하드코딩 금지
-3. 일반 서비스 호출을 도메인 예외 변환만을 위해 `try/except`로 감싸지 않음
-4. 리다이렉트 기반 엔드포인트(예: OAuth callback)는 실패 경로가 리다이렉트라면 `responses=`에 JSON 도메인 에러 모델 문서화 금지
-5. OpenAPI 생성 전에 라우트 데코레이터 응답 계약(JSON vs redirect)을 실제 전송 동작과 일치시킬 것
-6. 라우터는 redirect 실패 계약이나 쿠키 정리 후 재-raise 같은 전송 계층 특수 부수효과가 있을 때만 도메인 예외를 catch 할 수 있음
-
-- Service raise 규칙:
-
-1. 리포지토리가 SQLAlchemy/드라이버 오류를 잡아 기존 도메인 예외 또는 명시적인 리포지토리 오류 계약으로 변환
-2. 서비스는 업무 흐름·보상 처리를 위해 리포지토리 오류를 처리하고 다른 외부 연동 실패를 도메인 예외로 변환할 수 있지만 SQLAlchemy 예외나 제약조건 이름/error.orig는 해석 금지
-3. `app/main.py`의 전역 예외 핸들러가 `ServiceException`을 HTTP JSON 응답으로 변환
-
-## 5) 예외 처리 및 로깅 패턴
-
-- 책임 분리:
-
-1. 리포지토리는 DB 실패 원인을 정규화하고 서비스는 업무 복구와 다른 외부 연동 실패 변환을 담당
-2. `app/main.py`가 공통 도메인 예외의 HTTP 변환 및 에러 로깅 수행
-3. 라우터는 엔드포인트별 전송 계층 동작만 처리
-
-- 현재 프로젝트 로깅 동작:
-
-1. 전역 `ServiceException` 핸들러가 `exception_log_level`로 레벨을 결정하고 `logger.log(... code=...)`로 로깅
-2. 예기치 않은 에러는 `logger.exception(...)`으로 스택트레이스 유지
-3. 이메일 등 민감 데이터는 마스킹 헬퍼 사용 필수
-4. HTTP 요청 상관관계는 `X-Request-ID`와 `X-Trace-ID`를 사용하며, 로그는 request context logging을 통해 두 값을 포함
-5. 런타임 로그 포맷은 key-value prefix(`level`, `logger`, `request_id`, `trace_id`) 뒤에 `message`를 붙이는 형식 사용
-
-- 권장 운영 규칙:
-
-1. 실패 로그에 에러 코드를 항상 포함
-2. 동일 실패 경로에서 중복 에러 로그 방지
-3. 재-raise 시 원인 보존 (`raise ... from error`)
-4. 인바운드 `X-Request-ID`가 있으면 보존하고, 활성 OpenTelemetry trace ID를 우선 사용하고 활성 span이 없으면 기존 헤더 대체 순서를 사용
-5. 애플리케이션 로그 메시지는 기존 event style인 `Event description (key=%s, other_key=%s).` 형태 유지
-
-## 6) 커밋 전 필수 체크
-
-범위별 Make 검증과 커밋 규칙은 루트 AGENTS.md와 `notes/verification.md`를 따릅니다.
-수동으로 고른 최소 테스트로 계획을 대체하지 않습니다. 계약 변경 시 OpenAPI 호환성을,
-의존성 변경 시 pyproject.toml/uv.lock 동기화를 확인합니다. 테스트 구조와 새 도메인
-온보딩은 `src/backend/TEST.md`를 따르며 선택 검사와 생략 이유를 기록합니다.
-
-## 7) DB 마이그레이션 규칙 (Alembic)
+## 5) DB 마이그레이션 규칙 (Alembic)
 
 - Alembic은 DB 스키마/마이그레이션 관리에만 사용합니다.
-- Alembic 규칙은 Router -> Service -> Repository -> DB 레이어링 패턴을 변경하거나 제약하지 않습니다.
 - 앱 startup은 Alembic만 스키마를 생성/변경하며 성공 후 요청을 받습니다. 뒤이어
   `create_all`을 실행하면 reload 중 migration이 없는 새 ORM 테이블이 이전 revision에
   생성될 수 있으므로 금지합니다. 기존 `init_db` 공개 helper는 명시적인 격리 스키마
@@ -498,13 +119,13 @@ queued task가 retry와 실패 동작을 더 명확하게 만들 수 있다면 �
 - SQLAlchemy 모델/스키마 추가/변경/삭제 시 Alembic 마이그레이션 업데이트는 필수입니다.
 - 표준 워크플로:
 
-1. 모델 업데이트
+1. ORM과 `alembic/env.py`의 스키마 등록 업데이트
 2. Alembic revision 생성
 3. 마이그레이션 스크립트 검토 및 조정
 4. `upgrade` 적용
 5. `downgrade` 경로 검증
 
-- 기본 명령 예시 (`src/backend`에서 실행):
+- 격리된 개발 DB의 명령 예시 (`src/backend`에서 실행):
 1. `alembic revision --autogenerate -m "describe-schema-change"`
 2. `alembic upgrade head`
 3. `alembic downgrade -1`
@@ -526,45 +147,6 @@ queued task가 retry와 실패 동작을 더 명확하게 만들 수 있다면 �
 7. 마이그레이션 사고 대응은 `src/backend/MIGRATION_ROLLFORWARD.md`를 따름
 8. 백업/복구 작업은 `src/backend/DB_BACKUP_RESTORE.md`를 따름
 
-## 8) 완료 체크리스트
-
-1. 라우터에 비즈니스 로직이 없다
-2. 서비스가 도메인 예외를 일관되게 raise 한다
-3. `responses=` 선언이 실제 전파 에러와 일치한다
-4. 타입 힌트가 내장 문법 규칙을 따른다
-5. Ruff 체크/포맷팅이 통과한다
-6. DB 변경이 있었다면 Alembic revision 및 upgrade 검증이 완료되었다
-
-## API 계약 기준 관리
-
-- 라우터·모델 변경 시 루트 `make contract-export`로 제공자 기준 파일을 갱신합니다. 프론트가 새 API를 도입할 때 자식 PR에서 자체 기준 파일·출처·타입을 갱신하며, 사용하지 않는 추가 API 때문에 자식을 강제로 다시 생성하지 않습니다.
-- `make contract-check`는 내보내기 최신 여부와 고정 소비자 계약의 엄격한 추가 호환성을 검사합니다. 동작 계약은 `contracts/README.md`, 한국어는 `notes/ko/contracts/README.md`를 따릅니다.
-- `get_current_user` 사용 라우터는 `current_user_error_responses(...)`로 인증·API Key 오류와 도메인 오류를 병합합니다. 동일 상태 코드의 응답 모델을 덮어쓰지 않습니다.
-- `app/core/openapi.py`는 SSE 데이터 스키마와 기존 INTERNAL_ERROR 응답을 문서화합니다. SSE 본문은 문자열 스트림이며 JSON data 모델은 `x-sse-event-schema`로 연결합니다.
-- 오류 형식·쿠키·refresh 동작을 바꾸려면 문서 변경과 별도의 동작 호환성 검토가 필요합니다.
-
-## 서비스 관측 데코레이터
-
-`app.core.observability.service`의 `@observe_service("api_key.create")`를
-비동기 서비스 메서드에 적용합니다. API Key 생성·조회·삭제·상태 변경에 적용되어 있습니다.
-고정 작업명, 결과(`success`, `error`, `cancelled`, `aborted`), 소요 시간(ms),
-도메인 에러 코드 또는 `INTERNAL_ERROR`를 완료 시 DEBUG 로그 한 건으로 기록합니다.
-기존 요청 컨텍스트 로깅을 사용하며 상세 오류 로그는 전역 핸들러가 담당합니다.
-
-`TRACING_ENABLED=true`이면 활성 컨텍스트 아래에 서비스 span을 생성합니다.
-기존 SQL·Redis 계측이 켜져 있으면 서비스 span 아래에 연결됩니다. 시작 시 기존
-tracing provider/exporter 설정이 필요합니다. 완료 로그는 DEBUG 수준에서 출력합니다.
-작업명과 소요 시간은 span 이름과 기본 타임스탬프를 사용하며 사용자 정의 속성은 결과와 에러 코드만 기록합니다.
-성공 span은 기본 UNSET 상태를 유지합니다.
-새 Prometheus 메트릭은 추가하지 않습니다.
-
-작업명에 요청 데이터를 넣지 않습니다. 데코레이터는 인자·반환값·예외 메시지·스택을
-기록하지 않습니다. 이 제한은 해당 데코레이터에 적용되며 다른 계측의 수집 정책은 별개입니다.
-반환값·예외·취소·함수 메타데이터를 보존합니다. span 생명주기는 `start_as_current_span`이 관리하며,
-데코레이터에서 관측 처리 오류를 조용히 무시하지 않습니다.
-동기 함수와 async generator는 지원하지 않습니다. 라우터·SSE iterator 대신 서비스 경계에 적용합니다.
-성공은 이벤트 발행을 포함한 메서드 전체의 정상 반환을 뜻하며 트랜잭션·전달 보장을 추가하지 않습니다.
-
 ## Trace ID 연결
 
 로그와 `X-Trace-ID`는 유효한 활성 OpenTelemetry span의 trace ID를 우선 사용합니다.
@@ -583,32 +165,6 @@ Celery ContextTask는 task_log_context로 task ID와 trace ID를 설정하고 �
 메일 재시도에도 동일한 Celery ID와 전달된 trace header가 유지됩니다. 이는 로그
 상관관계이며 OTel span 전파는 아닙니다. 자세한 실행·실패 정책은 [Celery](CELERY.md)를
 따릅니다. 기존 RedisTaskQueueWorker는 제거했습니다.
-
-## 전역 예외 로그 레벨
-
-`app/core/observability/error_logging.py`에서 전역 핸들러의 레벨을 결정합니다.
-
-- 도메인 HTTP 5xx: 에러 코드와 관계없이 ERROR.
-- INVALID_CREDENTIALS, INVALID_TOKEN, ACCOUNT_LOCKED, INSUFFICIENT_ROLE,
-  OAUTH_IDENTITY_CONFLICT, API_KEY_INVALID, API_KEY_USER_MISMATCH: WARNING.
-- HTTP 429: WARNING.
-- 그 외 도메인 4xx: INFO. 이름·이메일 중복, 리소스 없음,
-  LOGIN_DISABLED, EMAIL_DISABLED, EMAIL_NOT_VERIFIED 등을 포함합니다.
-- 기존 일반 HTTPException fallback은 401/403/429에 WARNING,
-  그 외 4xx에 INFO, 5xx 또는 예상 밖 상태 범주에 ERROR를 사용합니다.
-- 예상하지 못한 일반 예외는 스택을 포함한 ERROR를 유지합니다.
-
-로그 레벨만 변경하며 응답 상태·본문·에러 코드·핸들러 등록은 유지합니다.
-프레임워크의 검증·HTTP 핸들러와 OAuth 리다이렉트 로그는 기존 동작을 유지합니다.
-메일·Worker 재시도 로그는 이번 정책 범위에 포함하지 않습니다.
-HTTP INFO·WARNING의 컨텍스트 표시는 기존 formatter 정책을 따릅니다.
-
-## 메일·Worker 로그 책임
-
-MailService는 마스킹된 수신자로 발송 시도 DEBUG와 SMTP 완료 INFO를 기록합니다.
-raise_on_failure=True이면 worker가 실패 처리를 담당합니다. Celery 메일 task는
-재시도를 WARNING, 실패 보관을 ERROR로 기록하며 예외 원문·payload를 출력하지
-않습니다. task/trace ID를 유지하고 task 완료와 SMTP 성공은 구분합니다.
 
 ## 인증 이메일 표시
 
@@ -634,7 +190,7 @@ make user-role EMAIL=person@example.com ROLE=user
 
 ```sh
 cd docker
-docker compose exec app .venv/bin/python -m app.manage_user_role --email person@example.com --role admin
+docker compose exec app .venv/bin/python -m app.cli.manage_user_role --email person@example.com --role admin
 ```
 
 마이그레이션이 적용된 대상 DB를 확인한 뒤 실행합니다. 계정이나 테이블을 생성하지
@@ -700,29 +256,13 @@ EMAIL_ENABLED=false인 경우에도 우회하지 않습니다. 가입·비밀번
 
 ## 결제 기반
 
-Bearer 세션 또는 앱 API 키 인증을 사용하는 Stripe·Link 등록은 라우터/서비스/저장소 구조를 따릅니다.
-상태 원본은 Stripe이며 웹훅 기반 로컬 상태나 결제 워커는 아직 없습니다.
-[설정·소유권·재시도·제한](../../notes/billing.md)을 확인하세요.
+결제 설정을 활성화하면 앱 시작 시 [초기화 유스케이스](app/usecases/startup/initialize_billing.py)가 제공자 연결, 가격과 포털 설정을 검증합니다. 비활성 상태에서는 외부 호출을 하지 않습니다. 결제 수단·플랜·구독·청구서·포털과 웹훅은 `app/modules/billing/`의 각 기능에 분리합니다.
 
-Stripe 활성화 시 lifespan은 마이그레이션과 요청 수신 전에 BillingService.initialize를
-완료해야 합니다. 잘못된 설정이나 제한 시간 내 Checkout 읽기 검증 실패는 시작을
-중단합니다. 비활성 시 외부 호출은 없습니다. 권한 검증 범위와 오류 처리의 상세 내용은
-결제 설정 안내를 참고하세요.
+Stripe 상태를 기준으로 서명 검증한 웹훅과 주기적 정합성 작업이 로컬 구독 정보를 갱신합니다. 고객과 실행 모드를 확인한 뒤 하나의 고객 잠금 아래 최신 버전을 비교하고 변경합니다. 중복 Checkout 방지를 위해 예약을 외부 호출보다 먼저 확정합니다. [결제 가이드](../../notes/billing.md)와 [생명주기 메일 복구](../../notes/lifecycle-mail.md)를 따릅니다.
 
-구독 Checkout은 설정된 정기 Price ID와 고객별 영속 예약(0009)을 사용합니다. 현재 구독은 Stripe에서 직접 조회하며 로컬 이용권이나 웹훅 투영은 없습니다. 요청 소유권·중복 방지·제한된 재시도·계정 삭제 정리는 결제 가이드를 따릅니다.
+운영 계정과 전용 개발 부트스트랩의 권한은 [실행 모드와 역할](../../notes/runtime-modes-rbac.md)을 확인합니다. 개발 모드에서 로그인을 끈 경우 `/config`는 만료 시간이 갱신된 부트스트랩 토큰을 발급하고 `Cache-Control: no-store`를 사용합니다. 쿠키 기반 갱신은 [CSRF 가이드](../../notes/csrf.md)를 따릅니다.
 
-실행 모드와 매니저 조회 권한은 [실행 모드와 역할](../../notes/runtime-modes-rbac.md)을 따릅니다. 기존 2개 역할/부트스트랩 승격 설명보다 이 정책이 우선합니다. 전용 부트스트랩만 허용하며 일반 계정 자동 승격 금지, 운영 인증 필수, CLI 변경 시 트랜잭션 감사 기록을 적용합니다.
-
-
-구독 시작·플랜 변경·계정 삭제 완료 메일은 migration 0011의 암호화 outbox를 사용합니다. 삭제 완료 메일은 사용자 삭제와 같은 트랜잭션에 기록하며 단일 Celery Beat가 1분마다 복구 작업을 발행합니다. 기존 인증·환영 메일의 큐 정책은 그대로 유지합니다. 운영 설정·보존 기간·중복 전달 한계는 [결제 문서](../../notes/billing.md)를 참조하세요.
-
-Uvicorn 액세스 로그는 `/metrics` 경로(쿼리 문자열 포함)를 제외합니다. 메트릭 수집과 애플리케이션·오류 진단 로그는 유지합니다.
-
-개발 모드에서 로그인을 끈 경우 `/config`는 만료 시간이 갱신된 부트스트랩 토큰을 발급하고 `Cache-Control: no-store`를 사용합니다. 서버 시작 때 생성한 토큰을 만료 후 재사용하지 않습니다.
-
-구독 상태 저장과 웹훅·Beat 정합성 복구는 결제 가이드 및 0012–0013 마이그레이션을 참고합니다.
-
-저장소 루트에서 `make db-current`로 현재 DB 버전을 확인하고 `make db-migrate`로 최신 마이그레이션을 적용합니다. 두 명령은 src/backend의 현재 환경 설정을 사용하며 API나 외부 연동 초기화를 실행하지 않습니다.
+저장소 루트에서 `make db-current`로 현재 DB 버전을 확인하고 `make db-migrate`로 최신 마이그레이션을 적용합니다. 두 명령은 `src/backend`의 현재 환경 설정을 사용합니다.
 
 ## 계정별 키보드 단축키
 
@@ -745,74 +285,23 @@ null을 보내면 두 기능 모두 기본값으로 복원됩니다. 사용자 �
 
 로그인·새로고침·데스크톱 인증 복구 시 DB 값을 다시 읽습니다. 로그인 없는 개발 모드의
 `/config` 역시 시작 시점의 사용자 스냅샷 대신 현재 DB 프로필을 읽습니다.
-기존 요청 → 서비스 → 저장소 경로를 사용하며, 별도 백그라운드 작업이나 실시간 이벤트는
+요청 → 유스케이스 → 모듈 → 저장소 경로를 사용하며, 별도 백그라운드 작업이나 실시간 이벤트는
 추가하지 않습니다. 이미 열린 다른 탭에는 변경을 즉시 전송하지 않습니다.
 
 ## 오브젝트 스토리지
 
-도메인의 파일 작업은 `core/object_storage/` 공통 인터페이스와 `get_object_storage`
-DI를 사용합니다. `OBJECT_STORAGE_PROVIDER=local|s3|r2|supabase`로 선택하며 클라이언트는
-앱 lifespan에서 생성/종료합니다. [설정·저장·접근 정책](../../notes/object-storage.md)을 따릅니다.
-프로필 사진 API/저장 방식은 아직 변경하지 않습니다. 이미지 정책과 DB/정리 처리는
-도메인 서비스에 두고 제공자에 결합하지 않습니다.
+`app/infrastructure/object_storage/`의 공급자가 요청에 연결된 클라이언트와 저장 위치 정보를 제공합니다. `OBJECT_STORAGE_PROVIDER=local|s3|r2|supabase`로 선택한 클라이언트의 생성과 종료는 앱 수명주기에서 관리합니다. [설정·저장·접근 정책](../../notes/object-storage.md)을 따릅니다.
 
 프로필 사진은 migration 0015와 인증된 PUT/GET/DELETE /auth/me/photo를 사용합니다.
 도메인에서 이미지 검증·변환, 고유 키 저장, DB 버전 비교, 보상 삭제를 처리합니다.
 기존 PATCH 사진 쓰기는 거부하며 기존 저장 사진의 표시는 유지합니다.
 로컬 자동 fallback은 없으며 [수명주기·실패 정책](../../notes/object-storage.md)을 따릅니다.
 
-생명주기 메일은 기존 MailQueueService와 암호화 outbox를 사용합니다. [발송·운영 복구](../../notes/lifecycle-mail.md)를 참고하세요. 앱 역할에 타인 메일 HTTP 접근을 부여하지 않습니다. Stripe가 원본이며 구독 조회는 서명 웹훅·Beat로 갱신한 DB 상태를 사용합니다. [93번 점검](../../notes/billing-audit-93.md)에 검증 근거를 기록했습니다.
+## 커뮤니티 기능
 
-## Board 개설
+[커뮤니티 문서](../../notes/community/README.md)에서 각 기능의 API·권한·데이터 제약을 확인합니다. 마이그레이션 `0021`부터 `0034`까지 기존 순서와 테이블을 유지합니다.
 
-`board` 도메인의 생성·공개/비공개 조회·빈 Board 삭제는 [Board 개설 흐름](../../notes/community/board-creation.md)을 따른다. 0024 migration과 단일 서비스 트랜잭션이 Owner·기본 등급/정책·Shelf·홈을 초기화한다. 기존 계정 삭제는 소유 Board가 있으면 BOARD_OWNERSHIP_REQUIRED를 반환한다. 멤버 관리·게시글·에셋 정리는 후속이다.
-
-
-## Board 데이터 접근 계층
-
-DB 쿼리·세션·행 잠금·flush/commit과 롤백 경계는 기존 `app/models/board.py` 안의 `BoardRepository`와 `BoardTransaction`이 담당한다. 별도 Repository 파일을 만들지 않는다. `BoardService`는 Repository와 `BoardPermissionService`를 FastAPI 생성자 DI로 주입받아 현재 권한·상태·한도 판단과 응답 구성을 수행한다. 변경 권한은 모델 트랜잭션의 잠금을 유지하는 동안 검사한다. Board 서비스의 직접 DB import는 아키텍처 검사에서 거부한다.
-
-
-Board 공개 가입/탈퇴는 `BoardMembershipService`가 BoardPermissionService·BoardRepository를 주입받아 처리한다. 현재 역할/등급/상태와 Board 경계를 검사하고 앱 전역 역할을 Board 권한으로 취급하지 않는다. 가입·탈퇴·감사 기록은 models/board.py의 Board 행 잠금 아래 같은 트랜잭션에 저장한다. Owner 탈퇴와 제재 상태 우회는 거부한다. 이번 범위는 API/계약이며 가입·탈퇴 UI는 제공하지 않는다.
-
-
-Board 회원 목록·역할/등급·제재 변경·감사 API는 [회원 운영 계약](../../notes/community/member-administration.md)을 따른다. 기존 BoardMembershipService/BoardPermissionService와 models/board.py 안의 Repository를 재사용하며, 서비스에서 세션·SQL·ORM 저장 필드 변경을 수행하지 않는다. 0025 migration은 회원/감사 keyset 조회용 복합 인덱스만 추가한다. UI·등급 정의 편집·초대·위임은 후속이다.
-
-Board 등급 정의 설정은 [등급 설정 계약](../../notes/community/grade-management.md)의 `BoardGradeService`를 DI로 사용한다. 이름·기본값·순서·삭제 대체의 DB 작업과 감사/revision은 기존 BoardTransaction이 소유한다. 기존 테이블/제약을 재사용하며 별도 migration은 추가하지 않는다. 역할 부여와 등급 정의는 분리한다. Board 예외의 기본 메시지는 다른 도메인과 같은 영어이고, UI 번역은 error 코드 기반 i18n이 담당한다. 전역 핸들러에 언어 분기를 추가하지 않는다.
-
-기존 계정의 [수동 초대](../../notes/community/member-invitations.md)는 BoardMembershipService/공유 가드와 기존 BoardTransaction을 사용한다. invite Board의 active Owner/Admin만 현재 활성 계정을 기본 등급의 일반 회원으로 등록한다. Board 잠금·대상 User 공유 잠금·현재 revision·회원/감사 저장을 한 트랜잭션으로 유지하고 제재/승인 상태 재등록은 409다. UI·메일·링크 초대는 포함하지 않는다.
-
-Board 기본 정보·공개/가입 정책·보관/복원은 [Board 기본 설정](../../notes/community/board-settings.md)을 따른다. 기존 BoardService/공유 권한 가드와 models/board.py의 잠금 트랜잭션을 재사용한다. visibility/status는 Owner 전용이고 혼합 요청의 필드 전체를 검사한다. 관심사 연결·revision·허용 필드의 board_updated 감사를 원자적으로 저장하며 보드 공개 범위를 기존 읽기 정책의 상위 경계로 적용한다. 새 migration·제품 UI·소유권 위임/영구 삭제는 포함하지 않는다.
-
-[소유권·종료](../../notes/community/board-lifecycle.md)는 기존 BoardService/Owner 가드와 BoardTransaction을 사용한다. 위임은 기존 Owner 역할을 먼저 해제한 뒤 새 Owner·owner_id·revision·감사를 원자적으로 갱신하고 대상 User 공유 잠금으로 계정 상태와 직렬화한다. DELETE는 보관 Board 전체 현재 데이터와 기존 active 빈 Board 정리를 지원한다. Canvas 이미지 연결 뒤에는 부모 FK 없는 에셋 정리 outbox를 같은 트랜잭션에 기록한다. 프로필 파일은 보존한다. 세션·SQL·ORM 쓰기는 기존 모델에 유지한다.
-
-[Shelf 관리/정책](../../notes/community/shelf-management.md)은 ShelfService·BoardPermissionService·기존 models/board.py의 Repository를 DI로 사용한다. 현재 Owner/Admin의 CRUD/전체 순서·Board 기본/Shelf별 4액션 정책을 Board 잠금/revision·허용 DTO 감사와 원자적으로 저장한다. 홈/일반 목록/직접 조회는 같은 현재 등급 정책을 사용하고 관리 조회는 별도다. Canvas 초안 기반과 함께 소속 FK/RESTRICT·초안/휴지통의 비어 있지 않음 검사를 연결한다. 공개 Canvas 목록은 아래 #53 계약으로 연결하며 제품 UI는 후속이고 별도 Repository 파일은 추가하지 않는다.
-
-[Canvas 초안 기반](../../notes/community/canvas-drafts.md)은 0026 migration과 models/canvas.py의 CanvasRepository/CanvasTransaction을 사용한다. 세션·SQL·트랜잭션·ORM 쓰기·드라이버 오류 변환은 모델에 두고 같은 세션의 공개 BoardTransaction 연산을 조합한다. CanvasService는 현재 작성자/활성 멤버와 공통 Shelf 정책을 검사하며 Board→User 공유 잠금→Canvas 순서를 유지한다. author SET NULL, 같은 Board 복합 FK/RESTRICT와 metadata/document revision을 분리하고 초안/휴지통을 Shelf/Board 삭제 경계에 포함한다. 제품 UI·목록은 후속이며 게시 snapshot/단건 공개 읽기는 아래 별도 계약을 따른다. 이미지·본문 저장·태그는 아래 별도 계약을 따른다.
-
-
-[Canvas 이미지 에셋](../../notes/community/canvas-assets.md)은 AssetService·CanvasAccessService·models/asset.py의 AssetRepository를 생성자 DI로 사용한다. 실제 이미지 검증/정규화·현재 작성자 권한은 서비스가, SQL·잠금·트랜잭션·ORM 쓰기·오류 변환은 모델이 소유한다. put 전 pending/outbox 예약과 성공 시 ready를 분리하고 파일 I/O는 SQL 잠금 밖에서 실행한다. 같은 Board/Canvas/ready 복합 FK가 draft/publication 참조를 보호한다. 0027 migration과 Board 삭제 연계, 주기적 AssetCleanupService·fenced lease/재시도/위치 검사·운영 CLI를 함께 제공한다. 원래 ObjectStorage 구현을 재사용하며 편집기 UI는 후속이다. 현재 publication 참조에 한정한 공개 이미지 읽기는 게시 계약을 따른다.
-
-
-쿠키 기반 refresh는 세션에 연결된 CSRF proof를 요구한다. bootstrap 헤더·자격 분기·TTL·프런트 연동은 [CSRF 가이드](../../notes/csrf.md)를 따른다. 관계형 세션/SQL을 서비스로 옮기지 않는다.
-
-CanvasContent의 Text/Image/Drawing/Shape/Edge 모델과 고정 엔진 필드·좌표/참조/순서·크기 검증은 [객체 스키마](../../notes/community/canvas-content-schema.md)를 따른다. [본문 저장 #47](../../notes/community/canvas-document-save.md)은 기존 빈 문서 생성을 유지하며 PUT 입력으로 같은 모델을 재사용한다. 전용 APIRoute는 JSON 디코딩 전 실제 바이트 상한만 처리하고, CanvasService/CanvasAccessService는 현재 권한과 draft를 검사한다. Board→활성 User 공유 잠금→Canvas→Document→해당 Canvas Asset→outbox 아래 모델의 조건부 UPDATE/RETURNING CAS와 같은 세션의 draft 참조를 원자 갱신한다. metadata revision과 publication 참조를 보존하고 새 migration·별도 Repository 파일·파일 I/O는 추가하지 않는다.
-
-[자유 Tag #49](../../notes/community/canvas-tags.md)는 TagService와 models/tag.py의 TagRepository/TagTransaction을 DI/같은 세션으로 조합한다. 0028은 기존 콘텐츠 테이블을 바꾸지 않고 전역 사전/Canvas 연결만 추가한다. NFC/trim·NFC(casefold) 키 고유성, 최초 표시명 재사용, active 계정 공유 잠금과 경쟁 INSERT를 모델이 소유한다. Canvas tag_ids는 ORM 열과 분리하며 metadata PATCH의 현재 권한/revision 아래 태그·일반 필드를 원자 갱신한다. 본문/Asset refs와 공식 Interest는 보존하고 공개 응답에는 사전의 ID/표시명만 노출한다.
-
-
-[Canvas 게시 #51](../../notes/community/canvas-publication.md)은 CanvasService/CanvasAccessService와 같은 모델 트랜잭션을 사용한다. 0029는 Canvas 부모를 바꾸지 않고 지속 publication 상태 counter·공개 snapshot·정렬 태그 관계만 추가한다. 게시의 metadata/document/publication 기대 clock과 취소의 publication clock을 분리하고 실제 게시/취소/휴지통 공개제거마다 상태 token을 증가시킨다. 초안 편집은 공개본을 바꾸지 않는다. optional GET은 현재 작성자 draft/나머지 publication과 명시 view를 구분하며 별도 공개 DTO가 source clocks/태그/본문만 반환한다. 공개 metadata/document/이미지는 현재 Board/User/Canvas 공유 잠금의 정책과 current/snapshot visibility 교집합·publication Asset refs를 적용한다. 목록/Plaza는 아래 #53 계약을 따른다. 운영자 타인 초안 접근·moderation·archive/UI는 추가하지 않는다.
-
-
-[공개 Canvas 목록 #53](../../notes/community/canvas-feed.md)은 CanvasFeedService와 models/canvas_feed.py의 저장소를 DI로 사용한다. 모델이 SQL·세션·DB 오류 변환을 소유하고 서비스는 엄격 scope/filter cursor와 결과 흐름을 담당한다. 현재 계정/Board/Shelf/회원·등급·제재와 current/snapshot visibility를 적용한 header page CTE를 먼저 limit+1한 뒤 정렬 snapshot tags와 한 statement로 읽는다. 단건 BoardPermissionService와 운영 역할 상수를 공유하며 실제 SQLite/PostgreSQL에서 parity·재게시 MVCC·본문 미로딩을 검증한다. 새 migration/N+1·JSONB 본문 선택은 없고 공개 목록 UI는 후속이며 공식 홈 위젯은 아래 #55 계약을 따른다.
-
-
-[Board 공식 홈 #55](../../notes/community/board-home-layout.md)은 기존 BoardRepository가 문서/revision/최소 감사와 읽기 snapshot을 소유한다. BoardLayoutService는 현재 활성 Owner/Admin과 허용 source를 판단하고 서비스에 DB 세션을 노출하지 않는다. 기존 INTEGER32와 API 상한을 일치시켜 새 migration이 없고 stale 우선/no-op/포화409를 구분하며 Board revision은 보존한다. 홈은 PG REPEATABLE READ READ ONLY/SQLite BEGIN 안에서 현재 계정/정책/layout과 공개 header/고정 태그를 읽는다. 모델 내부의 공개 batch 메서드로 같은 source를 중복 제거하고 한 ranked query로 source당 최대20개를 선택하며 본문 JSONB를 읽지 않는다. 제한/삭제 Shelf source의 위젯은 ID/config까지 생략하고 숨김 메뉴와 읽기 정책을 구분한다. 관리 GET은 전체 설정만 반환하며 Cover media는 아래 #59의 현재 요약과 연결한다. 신규 UI/개인 배치는 후속이다.
-
-
-[내 Canvas 목록 #57](../../notes/community/canvas-list.md)은 CanvasListService와 models/canvas_list.py 저장소를 DI로 조합한다. 세션 현재 작성자의 active 멤버/Board scope를 먼저 적용한 뒤 최근 metadata/document 수정순 header를 limit+1하고, PG RR READ ONLY/SQLite BEGIN 안에서 현재 Tags·grade·정책을 고정 batch로 읽는다. 본문 JSONB/관계 이름/total·N+1은 없고 현재 단건과 같은 순수 capabilities/30일 helper를 사용한다. status와 publication을 별도로 필터하며 as_of는 기한 평가 시각이다. 기존 author/Board/Shelf 키를 재사용하고 새 migration/UI는 없다.
-
-
-## Board 미디어 — #59
-
-[대표 이미지/커버](../../notes/community/board-media.md)는 BoardMediaService의 현재 구조 관리 권한/CAS·정규화/파일 I/O와 models/board_media.py의 DB 소유를 분리한다. 0030은 별도 media assets/ready slot refs만 추가하고 기존 부모/Canvas 필수 FK/outbox 컬럼을 바꾸지 않는다. Board→User SHARE→정렬 미디어→outbox에서 ref 해제 flush와 ready 선택·Board INTEGER32 revision/typed 감사·삭제 예약을 원자 반영한다. put 전 pending/outbox commit·I/O 밖 잠금·불명확 commit 보상 보호를 유지한다. 기존 worker는 strict namespace/양쪽 registry·현재 refs/프로필·descriptor를 검사하고 부모 없는 삭제 의도를 수습한다. Board 목록/홈/설정의 현재 요약은 같은 snapshot/batch이며 실제 cover widget과 공통 can_manage_media 가드를 연결한다. UI/제공자 설정은 후속이다.
+- [보드 개설](../../notes/community/board-creation.md)은 소유자·기본 등급과 정책·기본 선반·홈을 한 트랜잭션에 저장합니다. [회원 운영](../../notes/community/member-administration.md)과 [선반 관리](../../notes/community/shelf-management.md)는 보드 행을 잠근 뒤 현재 권한을 다시 확인합니다. [소유권](../../notes/community/board-lifecycle.md)이 남은 사용자의 계정 삭제에는 `BOARD_OWNERSHIP_REQUIRED`를 반환합니다.
+- [초안](../../notes/community/canvas-drafts.md), [본문](../../notes/community/canvas-document-save.md), [게시본](../../notes/community/canvas-publication.md)의 버전을 구분합니다. [공개 피드](../../notes/community/canvas-feed.md)와 [본인 목록](../../notes/community/canvas-list.md)은 각각의 권한·정렬·커서 범위에 따라 조회합니다. [공식 홈](../../notes/community/board-home-layout.md)은 같은 읽기 스냅샷에서 표시할 수 있는 위젯만 반환합니다.
+- [캔버스 이미지](../../notes/community/canvas-assets.md)와 [보드 미디어](../../notes/community/board-media.md)는 참조와 삭제 예약을 DB에 기록합니다. 저장 위치와 키의 소속, 현재 참조를 확인하고 정리합니다.
+- [좋아요](../../notes/community/canvas-likes.md)·[댓글](../../notes/community/canvas-comments.md)은 현재 게시본에 대한 동작별 권한을 확인합니다. [보드 구독](../../notes/community/board-subscriptions.md)은 회원 권한을 추가하지 않습니다. [활동 통계](../../notes/community/canvas-activity-stats.md)는 일별 조회 집계와 만료 정리를 구분합니다.

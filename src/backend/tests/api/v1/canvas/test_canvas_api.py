@@ -2,25 +2,31 @@ import asyncio
 import json
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.error.asset_exception import AssetErrorCode, AssetException
-from app.core.error.canvas_exception import CanvasErrorCode, CanvasException
-from app.deps import get_current_session_user, get_current_token_user
-from app.main import register_exception_handlers
-from app.models.canvas import (
+from app.common.community.canvas import (
     CanvasContent,
     CanvasDocumentResponse,
     CanvasDocumentSaveResponse,
     CanvasPublicationMutationResponse,
     CanvasResponse,
 )
-from app.routers.v1.canvas import MAX_CANVAS_DOCUMENT_REQUEST_BYTES, router
-from app.services.canvas import CanvasService
+from app.common.community.canvas_limits import MAX_CANVAS_DOCUMENT_REQUEST_BYTES
+from app.common.community.errors import (
+    AssetErrorCode,
+    AssetException,
+    CanvasErrorCode,
+    CanvasException,
+)
+from app.http.dependencies.authentication import get_current_session_user, get_current_token_user
+from app.http.exception_handlers import register_exception_handlers
+from app.http.openapi import register_openapi_contracts
+from app.modules.community.canvas.interface import CanvasModule
+from app.routers.v1.canvas import router
+from app.routers.v1.events import RealtimeStreamEvent
 from tests.fixtures.canvas_document_data import canvas_document
 
 pytestmark = pytest.mark.api_test
@@ -85,20 +91,19 @@ OPERATIONS = [
 
 
 @pytest.fixture
-def canvas_api(sample_user):
+def canvas_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
     app.dependency_overrides[get_current_token_user] = lambda: sample_user
-    service = AsyncMock(spec=CanvasService)
-    app.dependency_overrides[CanvasService] = lambda: service
-    return TestClient(app), service
+    module = mock_module(CanvasModule)
+    return TestClient(app), module
 
 
 @pytest.mark.parametrize("method,path,body,operation,status", OPERATIONS)
 def test_canvas_router_success_contract(canvas_api, method, path, body, operation, status):
-    client, service = canvas_api
+    client, module = canvas_api
     result = (
         1
         if operation == "trash"
@@ -112,7 +117,7 @@ def test_canvas_router_success_contract(canvas_api, method, path, body, operatio
         if operation in {"publish", "unpublish"}
         else CanvasResponse(**DATA)
     )
-    getattr(service, operation).return_value = result
+    getattr(module, operation).return_value = result
     response = client.request(method, path, json=body)
     assert response.status_code == status, response.text
     assert response.headers["cache-control"] == "private, no-store"
@@ -122,14 +127,14 @@ def test_canvas_router_success_contract(canvas_api, method, path, body, operatio
         assert response.json() == result.model_dump(mode="json")
     if status == 201:
         assert response.headers["location"] == PATH
-    getattr(service, operation).assert_awaited_once()
+    getattr(module, operation).assert_awaited_once()
 
 
 def test_document_route_serializes_typed_engine_objects_and_layer_order(canvas_api):
-    client, service = canvas_api
+    client, module = canvas_api
     fixture = Path(__file__).parents[3] / "fixtures" / "canvas_content_v1.json"
     raw = json.loads(fixture.read_text(encoding="utf-8"))
-    service.document.return_value = CanvasDocumentResponse(
+    module.document.return_value = CanvasDocumentResponse(
         document=CanvasContent.model_validate(raw), revision=0
     )
     response = client.get(PATH + "/document")
@@ -142,11 +147,11 @@ def test_document_route_serializes_typed_engine_objects_and_layer_order(canvas_a
     "method,path,body,operation,status", [op for op in OPERATIONS if op[0] != "GET"]
 )
 def test_all_draft_routes_require_session(canvas_api, method, path, body, operation, status):
-    client, service = canvas_api
+    client, module = canvas_api
     client.app.dependency_overrides.pop(get_current_session_user)
     client.app.dependency_overrides.pop(get_current_token_user)
     assert client.request(method, path, json=body).status_code == 401
-    getattr(service, operation).assert_not_awaited()
+    getattr(module, operation).assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -178,19 +183,19 @@ def test_all_draft_routes_require_session(canvas_api, method, path, body, operat
     ],
 )
 def test_canvas_patch_accepts_only_supported_metadata_fields(canvas_api, changes):
-    client, service = canvas_api
+    client, module = canvas_api
     response = client.patch(PATH, json={"expected_revision": 0, **changes})
     assert response.status_code == 422, response.text
-    service.change.assert_not_awaited()
+    module.change.assert_not_awaited()
 
 
 @pytest.mark.parametrize("revision", [-1, 2**63, True, 1.5, "1"])
 def test_metadata_revision_uses_strict_database_integer_range(canvas_api, revision):
-    client, service = canvas_api
+    client, module = canvas_api
     assert (
         client.patch(PATH, json={"expected_revision": revision, "title": "변경"}).status_code == 422
     )
-    service.change.assert_not_awaited()
+    module.change.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -205,10 +210,10 @@ def test_metadata_revision_uses_strict_database_integer_range(canvas_api, revisi
     ],
 )
 def test_canvas_creation_rejects_invalid_and_server_owned_fields(canvas_api, fields):
-    client, service = canvas_api
+    client, module = canvas_api
     response = client.post(CREATE_PATH, json={"shelf_id": SHELF, "title": "초안", **fields})
     assert response.status_code == 422
-    service.create.assert_not_awaited()
+    module.create.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -222,10 +227,10 @@ def test_canvas_creation_rejects_invalid_and_server_owned_fields(canvas_api, fie
     ],
 )
 def test_creation_rejects_invalid_tag_selection(canvas_api, tags):
-    client, service = canvas_api
+    client, module = canvas_api
     result = client.post(CREATE_PATH, json={"shelf_id": SHELF, "title": "초안", "tag_ids": tags})
     assert result.status_code == 422
-    service.create.assert_not_awaited()
+    module.create.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -238,35 +243,35 @@ def test_creation_rejects_invalid_tag_selection(canvas_api, tags):
 def test_creation_and_metadata_patch_accept_tag_ids_and_return_tag_summaries(
     canvas_api, method, path, operation, body
 ):
-    client, service = canvas_api
+    client, module = canvas_api
     data = deepcopy(DATA)
     data["canvas"]["tags"] = [{"id": CANVAS, "name": "한글"}]
-    getattr(service, operation).return_value = CanvasResponse(**data)
+    getattr(module, operation).return_value = CanvasResponse(**data)
     response = client.request(method, path, json={**body, "tag_ids": [CANVAS]})
     assert response.status_code in {200, 201}, response.text
     assert response.json()["canvas"]["tags"] == data["canvas"]["tags"]
-    assert [str(tag_id) for tag_id in getattr(service, operation).call_args.args[-1].tag_ids] == [
+    assert [str(tag_id) for tag_id in getattr(module, operation).call_args.args[-1].tag_ids] == [
         CANVAS
     ]
 
 
 @pytest.mark.parametrize("suffix,operation", [("", "get"), ("/document", "document")])
 def test_unknown_view_is_not_exposed(canvas_api, suffix, operation):
-    client, service = canvas_api
+    client, module = canvas_api
     assert client.get(PATH + suffix, params={"view": "invalid"}).status_code == 422
-    getattr(service, operation).assert_not_awaited()
+    getattr(module, operation).assert_not_awaited()
 
 
 @pytest.mark.parametrize("suffix,operation", [("", "get"), ("/document", "document")])
 @pytest.mark.parametrize("view", [None, "draft", "publication"])
 def test_optional_reads_forward_identity_and_explicit_view(canvas_api, suffix, operation, view):
-    client, service = canvas_api
+    client, module = canvas_api
     client.app.dependency_overrides.pop(get_current_token_user)
-    getattr(service, operation).side_effect = CanvasException(CanvasErrorCode.NOT_FOUND)
+    getattr(module, operation).side_effect = CanvasException(CanvasErrorCode.NOT_FOUND)
     response = client.get(PATH + suffix, params={"view": view} if view else {})
     assert response.status_code == 404
-    assert getattr(service, operation).await_args.args[0] is None
-    assert getattr(service, operation).await_args.kwargs == {"view": view}
+    assert getattr(module, operation).await_args.args[0] is None
+    assert getattr(module, operation).await_args.kwargs == {"view": view}
 
 
 @pytest.mark.parametrize("revision", [-1, 2**63, True, 1.5, "1", None])
@@ -275,7 +280,7 @@ def test_optional_reads_forward_identity_and_explicit_view(canvas_api, suffix, o
     ["expected_metadata_revision", "expected_document_revision", "expected_publication_revision"],
 )
 def test_publish_revision_clocks_are_strict_and_independent(canvas_api, revision, field):
-    client, service = canvas_api
+    client, module = canvas_api
     fields = dict.fromkeys(
         [
             "expected_metadata_revision",
@@ -286,7 +291,7 @@ def test_publish_revision_clocks_are_strict_and_independent(canvas_api, revision
     )
     fields[field] = revision
     assert client.post(PATH + "/publish", json=fields).status_code == 422
-    service.publish.assert_not_awaited()
+    module.publish.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -301,17 +306,17 @@ def test_publish_revision_clocks_are_strict_and_independent(canvas_api, revision
     ],
 )
 def test_publication_actions_reject_missing_wrong_and_extra_fields(canvas_api, suffix, fields):
-    client, service = canvas_api
+    client, module = canvas_api
     assert client.post(PATH + "/" + suffix, json=fields).status_code == 422
-    getattr(service, suffix).assert_not_awaited()
+    getattr(module, suffix).assert_not_awaited()
 
 
 @pytest.mark.parametrize("revision", [-1, 2**63, True, 1.5, "1", None])
 def test_document_revision_requires_strict_database_integer(canvas_api, revision):
-    client, service = canvas_api
+    client, module = canvas_api
     response = client.put(PATH + "/document", json={"expected_revision": revision, "document": {}})
     assert response.status_code == 422
-    service.save_document.assert_not_awaited()
+    module.save_document.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -326,16 +331,16 @@ def test_document_revision_requires_strict_database_integer(canvas_api, revision
     ],
 )
 def test_document_save_validates_schema_and_rejects_extra_fields(canvas_api, fields):
-    client, service = canvas_api
+    client, module = canvas_api
     response = client.put(
         PATH + "/document", json={"expected_revision": 0, "document": {}, **fields}
     )
     assert response.status_code == 422
-    service.save_document.assert_not_awaited()
+    module.save_document.assert_not_awaited()
 
 
 def test_normalized_document_byte_limit_is_validation_error_below_transport_limit(canvas_api):
-    client, service = canvas_api
+    client, module = canvas_api
     document = canvas_document()
     template = document["nodes"][0]
     document["nodes"], document["edges"] = [], []
@@ -351,25 +356,25 @@ def test_normalized_document_byte_limit_is_validation_error_below_transport_limi
         PATH + "/document", content=body, headers={"Content-Type": "application/json"}
     )
     assert response.status_code == 422
-    service.save_document.assert_not_awaited()
+    module.save_document.assert_not_awaited()
 
 
 def test_raw_request_limit_accepts_exact_boundary_and_replays_normal_body_dto(canvas_api):
-    client, service = canvas_api
-    service.save_document.return_value = CanvasDocumentSaveResponse(revision=1)
+    client, module = canvas_api
+    module.save_document.return_value = CanvasDocumentSaveResponse(revision=1)
     body = b'{"expected_revision":0,"document":{}}'
     body += b" " * (MAX_CANVAS_DOCUMENT_REQUEST_BYTES - len(body))
     response = client.put(
         PATH + "/document", content=body, headers={"Content-Type": "application/json"}
     )
     assert response.status_code == 200
-    form = service.save_document.await_args.args[2]
+    form = module.save_document.await_args.args[2]
     assert form.expected_revision == 0 and form.document == CanvasContent()
 
 
 @pytest.mark.parametrize("declared_length", [None, "1"])
 def test_chunked_and_false_length_are_counted_before_json_decode(canvas_api, declared_length):
-    client, service = canvas_api
+    client, module = canvas_api
     consumed, sent = [], []
     chunks = [b"x" * (64 * 1024)] * 33 + [b"x", b"must not be read"]
 
@@ -402,7 +407,7 @@ def test_chunked_and_false_length_are_counted_before_json_decode(canvas_api, dec
     assert sent[0]["status"] == 413
     assert json.loads(sent[1]["body"])["detail"]["error"] == "CANVAS_DOCUMENT_TOO_LARGE"
     assert len(consumed) == 34
-    service.save_document.assert_not_awaited()
+    module.save_document.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -417,17 +422,18 @@ def test_chunked_and_false_length_are_counted_before_json_decode(canvas_api, dec
     ],
 )
 def test_document_save_propagates_declared_domain_errors(canvas_api, error, status):
-    client, service = canvas_api
-    service.save_document.side_effect = error
+    client, module = canvas_api
+    module.save_document.side_effect = error
     response = client.put(PATH + "/document", json={"expected_revision": 0, "document": {}})
     assert response.status_code == status
-    assert response.json()["detail"]["error"] == error.code.error
-    if error.code == CanvasErrorCode.DOCUMENT_CONFLICT.code:
+    assert response.json()["detail"]["error"] == error.code.value
+    if error.code == CanvasErrorCode.DOCUMENT_CONFLICT:
         assert response.json()["detail"]["details"] == {"current_revision": 9}
 
 
 def test_document_save_openapi_preserves_asset_and_request_validation_422(canvas_api):
     client, _ = canvas_api
+    register_openapi_contracts(client.app, RealtimeStreamEvent)
     operation = client.app.openapi()["paths"]["/api/v1/canvases/{canvas_id}/document"]["put"]
     assert operation["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith(
         "/CanvasDocumentSaveForm"

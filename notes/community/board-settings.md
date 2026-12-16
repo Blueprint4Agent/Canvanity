@@ -20,7 +20,7 @@ Owner는 status:archived로 보관하고 status:active로 명시적으로 복원
 
 공식 활성 Interest만 새로 선택하고 프로필 관심사·자유 태그는 바꾸지 않는다. 생략한 기존 비활성 Interest 연결은 DB에 보존하되 일반 응답은 기존 GET처럼 활성 ID만 표시한다. 명시 목록은 전체 연결을 대체하며 다른 Board의 연결은 유지한다. 감사는 실제 저장된 이전/이후 연결을 남긴다.
 
-서비스는 정책/흐름, 기존 models/board.py는 SQL·세션·ORM 쓰기·오류 정규화를 소유한다. Board 잠금 안에서 현재 권한/revision을 확인하고 설정·연결·revision 1회 증가·board_updated 감사를 같은 트랜잭션에 저장한다. 실패하면 함께 롤백한다. 새 테이블/migration·Repository 파일은 없다.
+`BoardModule`이 정책을 적용하고 `BoardRepository`가 SQL·세션·ORM 쓰기·오류 정규화를 담당한다. Board 잠금 안에서 현재 권한/revision을 확인하고 설정·연결·revision 1회 증가·board_updated 감사를 같은 트랜잭션에 저장한다. 실패하면 함께 롤백한다. 새 테이블/migration·Repository 파일은 없다.
 
 Owner/Admin의 member-audit는 board_change DTO로 이전/이후 이름·소개·규칙·관심사·공개/가입 정책·상태만 반환한다. 이 이벤트의 회원 before/after는 null이며 기존 회원/등급 감사는 유지한다. 원본 changes JSON·계정 이메일/인증 정보는 노출하지 않는다. stale revision은 BOARD_REVISION_CONFLICT 409, 잘못된 공개/가입 조합은 BOARD_INVALID_SETTINGS 422, 비활성/없는 관심사는 BOARD_INVALID_INTEREST 422다. 예외 기본 문구는 영어, UI는 코드 기반 번역이다.
 

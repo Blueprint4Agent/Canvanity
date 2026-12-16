@@ -5,6 +5,7 @@ from app.common.usecase import BaseInput, BaseOutput, BaseUseCase
 from app.injection import transactional
 from app.modules.auth.authorization.interface import AccessSettings
 from app.modules.auth.verification.interface import VerificationModule
+from app.modules.community.account.interface import CommunityAccountModule
 from app.modules.notification.mail.interface import MailModule
 from app.modules.user.account.interface import AccountModule
 
@@ -27,16 +28,20 @@ class Output(BaseOutput):
     keyboard_shortcuts: dict[str, list[str]] | None
     bio: str | None
     location: str | None
+    handle: str | None
+    interests: tuple[str, ...]
 
 
 class VerifyEmail(BaseUseCase[Input, Output]):
     def __init__(
         self,
+        community: CommunityAccountModule,
         user: AccountModule,
         verification: VerificationModule,
         mail: MailModule,
         access: AccessSettings,
     ):
+        self._community = community
         self._user = user
         self._verification = verification
         self._mail = mail
@@ -60,6 +65,8 @@ class VerifyEmail(BaseUseCase[Input, Output]):
             keyboard_shortcuts=user.keyboard_shortcuts,
             bio=user.bio,
             location=user.location,
+            handle=user.handle,
+            interests=await self._community.interests(user.id),
         )
 
     async def after_commit(self, data: Input, result: Output) -> None:

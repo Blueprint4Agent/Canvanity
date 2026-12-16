@@ -1,5 +1,4 @@
 from copy import deepcopy
-from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -7,12 +6,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.deps import get_current_session_user
-from app.main import register_exception_handlers
-from app.models.board_layout import BoardLayoutDocument
+from app.common.community.board_layout import BoardLayoutDocument
+from app.common.community.board_layout_limits import MAX_BOARD_LAYOUT_REQUEST_BYTES
+from app.http.dependencies.authentication import get_current_session_user
+from app.http.exception_handlers import register_exception_handlers
+from app.modules.community.board.interface import BoardLayoutModule
 from app.routers.v1.board import router
-from app.services.board_layout import BoardLayoutService
-from app.utils.board_layout_limits import MAX_BOARD_LAYOUT_REQUEST_BYTES
 
 pytestmark = pytest.mark.api_test
 BOARD = str(UUID(int=1))
@@ -26,19 +25,18 @@ WIDGET = {
 
 
 @pytest.fixture
-def layout_api(sample_user):
+def layout_api(sample_user, mock_module):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router, prefix="/api/v1/boards")
     app.dependency_overrides[get_current_session_user] = lambda: sample_user
-    service = AsyncMock(spec=BoardLayoutService)
-    service.save.return_value = service.get.return_value = {
+    module = mock_module(BoardLayoutModule)
+    module.save.return_value = module.get.return_value = {
         "board_id": BOARD,
         "document": {"schema_version": 1, "widgets": [WIDGET]},
         "layout_revision": 0,
     }
-    app.dependency_overrides[BoardLayoutService] = lambda: service
-    return TestClient(app), service
+    return TestClient(app), module
 
 
 @pytest.mark.parametrize(
@@ -99,9 +97,11 @@ def test_all_four_types_and_semantic_bytes(monkeypatch):
     ]
     doc = {"schema_version": 1, "widgets": widgets}
     canonical = BoardLayoutDocument.model_validate(doc).canonical_bytes()
-    monkeypatch.setattr("app.models.board_layout.MAX_BOARD_LAYOUT_BYTES", len(canonical))
+    monkeypatch.setattr("app.common.community.board_layout.MAX_BOARD_LAYOUT_BYTES", len(canonical))
     BoardLayoutDocument.model_validate(doc)
-    monkeypatch.setattr("app.models.board_layout.MAX_BOARD_LAYOUT_BYTES", len(canonical) - 1)
+    monkeypatch.setattr(
+        "app.common.community.board_layout.MAX_BOARD_LAYOUT_BYTES", len(canonical) - 1
+    )
     with pytest.raises(ValidationError):
         BoardLayoutDocument.model_validate(doc)
     for kind in ("board_intro", "shelf_navigation", "board_cover"):
@@ -115,8 +115,8 @@ def test_all_four_types_and_semantic_bytes(monkeypatch):
 
 
 @pytest.mark.parametrize("revision", [True, "0", 0.0, -1, 2**31])
-def test_strict_revision_rejected_before_service(layout_api, revision):
-    client, service = layout_api
+def test_strict_revision_rejected_before_module(layout_api, revision):
+    client, module = layout_api
     response = client.put(
         f"/api/v1/boards/{BOARD}/layout",
         json={
@@ -129,11 +129,11 @@ def test_strict_revision_rejected_before_service(layout_api, revision):
         },
     )
     assert response.status_code == 422
-    service.save.assert_not_called()
+    module.save.assert_not_called()
 
 
 def test_management_roundtrip_and_raw_preparse_limit(layout_api):
-    client, service = layout_api
+    client, module = layout_api
     path = f"/api/v1/boards/{BOARD}/layout"
     got = client.get(path)
     assert got.status_code == 200 and got.headers["cache-control"] == "private, no-store"
@@ -146,8 +146,8 @@ def test_management_roundtrip_and_raw_preparse_limit(layout_api):
         },
     )
     assert saved.status_code == 200 and saved.json() == got.json()
-    service.save.reset_mock()
+    module.save.reset_mock()
     oversized = client.put(path, content=b"{" + b" " * MAX_BOARD_LAYOUT_REQUEST_BYTES)
     assert oversized.status_code == 413
     assert oversized.json()["detail"]["error"] == "BOARD_LAYOUT_TOO_LARGE"
-    service.save.assert_not_called()
+    module.save.assert_not_called()

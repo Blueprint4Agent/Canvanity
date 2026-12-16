@@ -136,6 +136,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Csrf Token
+         * @description Returns the current refresh session's CSRF token. Requires valid refresh cookies and X-CSRF-Bootstrap: 1. Does not renew the session. Never cache this response.
+         */
+        get: operations["csrf_token_api_v1_auth_csrf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/forgot-password": {
         parameters: {
             query?: never;
@@ -378,7 +398,7 @@ export interface paths {
         put?: never;
         /**
          * Refresh Token
-         * @description Refreshes the access token and extends the existing refresh session TTL. The refresh token value is retained. Non-empty JSON fields take precedence over cookies; user_id can be resolved from the session. Browser clients may send an empty JSON object.
+         * @description Refreshes the access token and extends the existing refresh session TTL. The refresh token value is retained. Non-empty JSON fields take precedence over cookies; user_id can be resolved from the session. Cookie-based requests require X-CSRF-Token from GET /auth/csrf. Explicit refresh_token and session_id bypass cookie authentication.
          */
         post: operations["refresh_token_api_v1_auth_refresh_post"];
         delete?: never;
@@ -2201,6 +2221,12 @@ export interface components {
              * @enum {string}
              */
             error:
+                | "BOARD_OWNERSHIP_REQUIRED"
+                | "INTEREST_ALREADY_EXISTS"
+                | "INTEREST_NOT_FOUND"
+                | "INTEREST_NOT_AVAILABLE"
+                | "HANDLE_ALREADY_EXISTS"
+                | "CSRF_INVALID"
                 | "PASSWORD_CHANGE_CODE_INVALID"
                 | "PASSWORD_CHANGE_CODE_THROTTLED"
                 | "PASSWORD_CHANGE_CODE_SEND_FAILED"
@@ -2211,7 +2237,6 @@ export interface components {
                 | "ACCOUNT_DELETE_CODE_SEND_FAILED"
                 | "ACCOUNT_DELETE_FAILED"
                 | "ACCOUNT_DELETE_CONFIRMATION_REQUIRED"
-                | "BOARD_OWNERSHIP_REQUIRED"
                 | "LAST_ADMIN_REQUIRED"
                 | "ADMIN_USERS_FAILED"
                 | "SIGNUP_FAILED"
@@ -2229,10 +2254,6 @@ export interface components {
                 | "PROFILE_PHOTO_UNAVAILABLE"
                 | "PROFILE_PHOTO_NOT_FOUND"
                 | "PROFILE_PHOTO_CONFLICT"
-                | "INTEREST_ALREADY_EXISTS"
-                | "INTEREST_NOT_FOUND"
-                | "INTEREST_NOT_AVAILABLE"
-                | "HANDLE_ALREADY_EXISTS"
                 | "PROFILE_UPDATE_FAILED"
                 | "OAUTH_PROVIDER_NOT_ENABLED"
                 | "OAUTH_PROVIDER_CONFIG_INVALID"
@@ -2626,6 +2647,11 @@ export interface components {
              * @enum {string}
              */
             plan: "free" | "monthly" | "annual" | "pro_monthly" | "pro_annual" | "unknown";
+            /** Status */
+            status: string;
+        };
+        /** BillingWebhookResponse */
+        BillingWebhookResponse: {
             /** Status */
             status: string;
         };
@@ -3480,15 +3506,6 @@ export interface components {
             scope: string;
             /** Username */
             username: string;
-        };
-        /** Body_refresh_token_api_v1_auth_refresh_post */
-        Body_refresh_token_api_v1_auth_refresh_post: {
-            /** Refresh Token */
-            refresh_token?: string | null;
-            /** Session Id */
-            session_id?: string | null;
-            /** User Id */
-            user_id?: number | null;
         };
         /** Body_upload_asset_api_v1_canvases__canvas_id__assets_post */
         Body_upload_asset_api_v1_canvases__canvas_id__assets_post: {
@@ -4928,12 +4945,10 @@ export interface components {
             /** User Id */
             user_id: number;
         };
-        /** DeleteAccountCodeResponse */
-        DeleteAccountCodeResponse: {
-            /** Expires In */
-            expires_in: number;
-            /** Retry After */
-            retry_after: number;
+        /** CsrfTokenResponse */
+        CsrfTokenResponse: {
+            /** Csrf Token */
+            csrf_token: string;
         };
         /** DeleteAccountForm */
         DeleteAccountForm: {
@@ -4946,11 +4961,6 @@ export interface components {
         ForgotPasswordForm: {
             /** Email */
             email: string;
-        };
-        /** ForgotPasswordResponse */
-        ForgotPasswordResponse: {
-            /** Message */
-            message: string;
         };
         /** GradeSummary */
         GradeSummary: {
@@ -5334,6 +5344,11 @@ export interface components {
              */
             status: "active" | "pending" | "suspended" | "banned";
         };
+        /** MessageResponse */
+        MessageResponse: {
+            /** Message */
+            message: string;
+        };
         /**
          * OAuthProvider
          * @enum {string}
@@ -5430,6 +5445,15 @@ export interface components {
             | components["schemas"]["PingEvent"]
             | components["schemas"]["APIKeyEvent"]
             | components["schemas"]["InboxChangedEvent"];
+        /** RefreshForm */
+        RefreshForm: {
+            /** Refresh Token */
+            refresh_token?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** User Id */
+            user_id?: number | null;
+        };
         /** RefreshResponse */
         RefreshResponse: {
             /** Access Token */
@@ -5447,22 +5471,12 @@ export interface components {
             /** Email */
             email: string;
         };
-        /** ResendVerificationResponse */
-        ResendVerificationResponse: {
-            /** Message */
-            message: string;
-        };
         /** ResetPasswordForm */
         ResetPasswordForm: {
             /** Password */
             password: string;
             /** Token */
             token: string;
-        };
-        /** ResetPasswordResponse */
-        ResetPasswordResponse: {
-            /** Message */
-            message: string;
         };
         /** ShelfAuditChange */
         ShelfAuditChange: {
@@ -5852,7 +5866,7 @@ export interface components {
              */
             handle?: string | null;
             /** Interests */
-            interests?: string[] | null;
+            interests?: string[];
             keyboard_shortcuts?: components["schemas"]["KeyboardShortcuts"] | null;
             /**
              * Location
@@ -5860,13 +5874,7 @@ export interface components {
              */
             location?: string | null;
             /** Name */
-            name?: string | null;
-            /**
-             * Profile Image Url
-             * @deprecated
-             * @description Use PUT/DELETE /auth/me/photo; legacy PATCH photo writes are rejected.
-             */
-            profile_image_url?: string | null;
+            name?: string;
         };
         /** UserResponse */
         UserResponse: {
@@ -5935,6 +5943,13 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VerificationCodeResponse */
+        VerificationCodeResponse: {
+            /** Expires In */
+            expires_in: number;
+            /** Retry After */
+            retry_after: number;
+        };
         /** VerifyAccountCodeForm */
         VerifyAccountCodeForm: {
             /** Code */
@@ -5984,14 +5999,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ADMIN_DEMO_DISABLED",
-                     *         "message": "Demo is not available."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AdminErrorResponse"];
                 };
             };
@@ -6010,14 +6017,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ADMIN_DEMO_FAILED",
-                     *         "message": "Unable to load demo data."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AdminErrorResponse"];
                 };
             };
@@ -6053,14 +6052,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ADMIN_DEMO_DISABLED",
-                     *         "message": "Demo is not available."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AdminErrorResponse"];
                 };
             };
@@ -6088,14 +6079,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ADMIN_DEMO_FAILED",
-                     *         "message": "Unable to load demo data."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AdminErrorResponse"];
                 };
             };
@@ -6147,14 +6130,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6173,14 +6148,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ADMIN_STATUS_FAILED",
-                     *         "message": "Unable to inspect server status."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AdminErrorResponse"];
                 };
             };
@@ -6232,14 +6199,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6304,14 +6263,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6321,14 +6272,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "API_KEY_NAME_ALREADY_EXISTS",
-                     *         "message": "API key name already exists."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["APIKeyErrorResponse"];
                 };
             };
@@ -6347,14 +6290,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "API_KEY_CREATE_FAILED",
-                     *         "message": "Failed to create API key."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -6507,14 +6442,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "API_KEY_UPDATE_FAILED",
-                     *         "message": "Failed to update API key state."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -6568,14 +6495,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6642,14 +6561,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6668,17 +6579,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ADMIN_USERS_FAILED",
-                     *         "message": "Failed to load the user directory."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
+                };
+            };
+        };
+    };
+    csrf_token_api_v1_auth_csrf_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Bootstrap": "1";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsrfTokenResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalErrorResponse"];
                 };
             };
         };
@@ -6702,7 +6654,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ForgotPasswordResponse"];
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Forbidden */
@@ -6711,14 +6663,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6772,14 +6716,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INVALID_CREDENTIALS",
-                     *         "message": "Incorrect email or password."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6789,14 +6725,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6815,17 +6743,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "details": {
-                     *           "remaining_seconds": 120
-                     *         },
-                     *         "error": "ACCOUNT_LOCKED",
-                     *         "message": "Account is temporarily locked."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6857,9 +6774,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -6890,14 +6805,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -6958,14 +6865,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7006,14 +6905,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ACCOUNT_DELETE_CODE_INVALID",
-                     *         "message": "The deletion code is invalid, expired or locked. Request a new code after the cooldown."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7023,14 +6914,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INVALID_TOKEN",
-                     *         "message": "Invalid refresh token."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7040,14 +6923,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INSUFFICIENT_ROLE",
-                     *         "message": "User does not have enough permissions."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7057,14 +6932,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7074,14 +6941,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ACCOUNT_BILLING_REVIEW_REQUIRED",
-                     *         "message": "Contact the operator to reconcile subscriptions before deleting this account."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7100,14 +6959,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ACCOUNT_DELETE_FAILED",
-                     *         "message": "Failed to delete account."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -7165,14 +7016,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7182,14 +7025,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "HANDLE_ALREADY_EXISTS",
-                     *         "message": "This profile handle is already in use."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7199,14 +7034,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INTEREST_NOT_AVAILABLE",
-                     *         "message": "Select an active official interest."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7216,14 +7043,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_UPDATE_FAILED",
-                     *         "message": "Failed to update profile."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -7246,7 +7065,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeleteAccountCodeResponse"];
+                    "application/json": components["schemas"]["VerificationCodeResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -7255,14 +7074,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INVALID_TOKEN",
-                     *         "message": "Invalid refresh token."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7272,14 +7083,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INSUFFICIENT_ROLE",
-                     *         "message": "User does not have enough permissions."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7289,14 +7092,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7306,14 +7101,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ACCOUNT_DELETE_CODE_THROTTLED",
-                     *         "message": "Wait before requesting another deletion code."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7332,14 +7119,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ACCOUNT_DELETE_CODE_SEND_FAILED",
-                     *         "message": "Unable to queue the deletion code. Try again later."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7364,7 +7143,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResetPasswordResponse"];
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Bad Request */
@@ -7373,14 +7152,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ACCOUNT_DELETE_CODE_INVALID",
-                     *         "message": "The deletion code is invalid, expired or locked. Request a new code after the cooldown."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7390,9 +7161,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -7401,9 +7170,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -7412,14 +7179,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7438,14 +7197,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ACCOUNT_DELETE_FAILED",
-                     *         "message": "Failed to delete account."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -7472,7 +7223,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResetPasswordResponse"];
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Bad Request */
@@ -7481,14 +7232,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_INVALID",
-                     *         "message": "The password change code is invalid, expired or locked."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7498,9 +7241,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -7509,9 +7250,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -7520,14 +7259,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7538,23 +7269,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_THROTTLED",
-                     *         "message": "Wait before requesting another password change code."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -7572,14 +7286,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_SEND_FAILED",
-                     *         "message": "Unable to queue the password change code."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7600,24 +7306,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeleteAccountCodeResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_INVALID",
-                     *         "message": "The password change code is invalid, expired or locked."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
+                    "application/json": components["schemas"]["VerificationCodeResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -7626,9 +7315,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -7637,9 +7324,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -7648,14 +7333,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7665,14 +7342,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_THROTTLED",
-                     *         "message": "Wait before requesting another password change code."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7691,14 +7360,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_SEND_FAILED",
-                     *         "message": "Unable to queue the password change code."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7723,7 +7384,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResetPasswordResponse"];
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Bad Request */
@@ -7732,14 +7393,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_INVALID",
-                     *         "message": "The password change code is invalid, expired or locked."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7749,9 +7402,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -7760,9 +7411,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -7771,14 +7420,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7789,23 +7430,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_THROTTLED",
-                     *         "message": "Wait before requesting another password change code."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -7823,14 +7447,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PASSWORD_CHANGE_CODE_SEND_FAILED",
-                     *         "message": "Unable to queue the password change code."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -7887,74 +7503,22 @@ export interface operations {
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_CONFLICT",
-                     *         "message": "Profile image changed; refresh and try again."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
-                };
-            };
-            /** @description Content Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_TOO_LARGE",
-                     *         "message": "Profile image exceeds the upload limit."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_INVALID",
-                     *         "message": "Invalid profile image."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Internal Server Error */
+            /** @description Unexpected server error */
             500: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_UPDATE_FAILED",
-                     *         "message": "Failed to update profile."
-                     *       }
-                     *     }
-                     */
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["InternalErrorResponse"];
+                    "application/json": components["schemas"]["InternalErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -7963,14 +7527,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_UNAVAILABLE",
-                     *         "message": "Profile image storage is unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8035,14 +7591,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_CONFLICT",
-                     *         "message": "Profile image changed; refresh and try again."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8052,14 +7600,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_TOO_LARGE",
-                     *         "message": "Profile image exceeds the upload limit."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8069,14 +7609,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_INVALID",
-                     *         "message": "Invalid profile image."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8086,14 +7618,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_UPDATE_FAILED",
-                     *         "message": "Failed to update profile."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -8105,14 +7629,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_UNAVAILABLE",
-                     *         "message": "Profile image storage is unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8173,48 +7689,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_CONFLICT",
-                     *         "message": "Profile image changed; refresh and try again."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
-                };
-            };
-            /** @description Content Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_TOO_LARGE",
-                     *         "message": "Profile image exceeds the upload limit."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_INVALID",
-                     *         "message": "Invalid profile image."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8224,34 +7698,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_UPDATE_FAILED",
-                     *         "message": "Failed to update profile."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "PROFILE_PHOTO_UNAVAILABLE",
-                     *         "message": "Profile image storage is unavailable."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
         };
@@ -8274,37 +7723,12 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthProvidersResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "OAUTH_PROVIDER_NOT_ENABLED",
-                     *         "message": "The requested OAuth provider is not enabled."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["AuthErrorResponse"];
-                };
-            };
             /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8314,14 +7738,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "OAUTH_PROVIDER_CONFIG_INVALID",
-                     *         "message": "OAuth provider configuration is invalid."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -8401,14 +7817,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "OAUTH_PROVIDER_NOT_ENABLED",
-                     *         "message": "The requested OAuth provider is not enabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8418,14 +7826,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8444,14 +7844,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "OAUTH_PROVIDER_CONFIG_INVALID",
-                     *         "message": "OAuth provider configuration is invalid."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -8462,7 +7854,9 @@ export interface operations {
     refresh_token_api_v1_auth_refresh_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-csrf-token"?: string | null;
+            };
             path?: never;
             cookie?: {
                 template_refresh_token?: string;
@@ -8471,7 +7865,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["Body_refresh_token_api_v1_auth_refresh_post"];
+                "application/json": components["schemas"]["RefreshForm"] | null;
             };
         };
         responses: {
@@ -8492,14 +7886,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INVALID_TOKEN",
-                     *         "message": "Invalid refresh token."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8509,14 +7895,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8526,14 +7904,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8576,7 +7946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResendVerificationResponse"];
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Forbidden */
@@ -8585,14 +7955,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8635,7 +7997,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResetPasswordResponse"];
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -8644,14 +8006,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INVALID_TOKEN",
-                     *         "message": "Invalid refresh token."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8661,14 +8015,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8678,14 +8024,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8737,14 +8075,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8754,14 +8084,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "EMAIL_ALREADY_EXISTS",
-                     *         "message": "User with this email already exists."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8780,14 +8102,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "SIGNUP_FAILED",
-                     *         "message": "Failed to create the user account."
-                     *       }
-                     *     }
-                     */
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InternalErrorResponse"];
@@ -8823,14 +8137,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INVALID_CREDENTIALS",
-                     *         "message": "Incorrect email or password."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8840,14 +8146,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8866,17 +8164,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "details": {
-                     *           "remaining_seconds": 120
-                     *         },
-                     *         "error": "ACCOUNT_LOCKED",
-                     *         "message": "Account is temporarily locked."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8919,14 +8206,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INVALID_TOKEN",
-                     *         "message": "Invalid refresh token."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8936,14 +8215,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "LOGIN_DISABLED",
-                     *         "message": "Login is currently disabled."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -8953,14 +8224,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -9006,23 +8269,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingCardSetupResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -9051,9 +8297,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Conflict */
@@ -9062,14 +8306,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9097,14 +8333,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9114,14 +8342,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9147,23 +8367,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingCardSetupStatus"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -9197,23 +8400,6 @@ export interface operations {
                         | components["schemas"]["BillingErrorResponse"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9238,14 +8424,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9255,14 +8433,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9290,23 +8460,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingSetupResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -9335,9 +8488,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Conflict */
@@ -9346,14 +8497,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9381,14 +8524,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9398,14 +8533,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9431,23 +8558,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingCheckoutStatusResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -9487,14 +8597,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9522,14 +8624,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9539,14 +8633,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9568,23 +8654,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingConfigResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -9615,26 +8684,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -9644,40 +8694,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InternalErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
         };
@@ -9703,23 +8719,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingInvoicesResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -9753,23 +8752,6 @@ export interface operations {
                         | components["schemas"]["BillingErrorResponse"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9794,14 +8776,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9811,14 +8785,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9844,23 +8810,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingInvoiceDetail"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -9894,23 +8843,6 @@ export interface operations {
                         | components["schemas"]["BillingErrorResponse"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9935,14 +8867,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9952,14 +8876,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -9987,23 +8903,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingPaymentMethodsResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -10032,26 +8931,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10078,14 +8958,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10095,14 +8967,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10132,23 +8996,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingProfileResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -10188,14 +9035,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10223,14 +9062,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10240,14 +9071,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10269,23 +9092,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingPlansResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -10316,26 +9122,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Unexpected server error */
@@ -10353,14 +9140,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10370,14 +9149,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10405,23 +9176,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingSetupResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -10450,9 +9204,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Conflict */
@@ -10461,14 +9213,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10496,14 +9240,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10513,14 +9249,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10542,23 +9270,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingProfileResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -10589,9 +9300,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Conflict */
@@ -10600,14 +9309,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10626,14 +9327,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10643,14 +9336,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10678,23 +9363,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingProfileResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -10734,14 +9402,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10769,14 +9429,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10786,14 +9438,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10821,23 +9465,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingSetupResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -10866,9 +9493,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["BillingErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Conflict */
@@ -10877,14 +9502,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10912,14 +9529,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10929,14 +9538,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -10962,23 +9563,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingSetupStatusResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -11010,23 +9594,6 @@ export interface operations {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["BillingErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -11053,14 +9620,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11070,14 +9629,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11099,23 +9650,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingSubscriptionResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -11157,14 +9691,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11183,14 +9709,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11200,14 +9718,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11235,23 +9745,6 @@ export interface operations {
                     "application/json": components["schemas"]["BillingSubscriptionResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["BillingErrorResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -11291,14 +9784,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11326,14 +9811,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11343,14 +9820,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11359,11 +9828,20 @@ export interface operations {
     billing_webhook_api_v1_billing_webhook_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "stripe-signature": string;
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Original signed JSON event, up to 262144 bytes. Preserve the exact bytes for verification. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -11371,9 +9849,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["BillingWebhookResponse"];
                 };
             };
             /** @description Bad Request */
@@ -11382,14 +9858,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_INVALID",
-                     *         "message": "Invalid billing webhook."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11399,14 +9867,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_NOT_FOUND",
-                     *         "message": "Billing resource not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11416,14 +9876,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_CHECKOUT_CONFLICT",
-                     *         "message": "An existing subscription or another checkout requires attention."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11442,14 +9894,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_UNAVAILABLE",
-                     *         "message": "Payment provider is temporarily unavailable."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11459,14 +9903,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BILLING_WEBHOOK_UNAVAILABLE",
-                     *         "message": "Billing webhook is not configured."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BillingErrorResponse"];
                 };
             };
@@ -11502,9 +9938,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -11513,9 +9947,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -11524,14 +9956,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -11541,14 +9965,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_CURSOR",
-                     *         "message": "Invalid board cursor. Reload the list."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11591,9 +10007,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -11602,9 +10016,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -11613,14 +10025,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -11630,14 +10034,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_SLUG_TAKEN",
-                     *         "message": "Board slug already exists."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11647,14 +10043,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_INTEREST",
-                     *         "message": "Select active official interests."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11673,14 +10061,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11712,9 +10092,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -11723,9 +10101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -11763,14 +10139,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11802,9 +10170,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -11813,9 +10179,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -11853,14 +10217,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11894,9 +10250,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -11907,7 +10261,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11928,14 +10281,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11945,14 +10290,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_DELETE_CONFIRMATION",
-                     *         "message": "Enter the exact board slug to confirm deletion."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -11971,14 +10308,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12014,9 +10343,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12027,7 +10354,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12048,14 +10374,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12065,14 +10383,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_INTEREST",
-                     *         "message": "Select active official interests."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12091,14 +10401,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12136,9 +10438,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12147,9 +10447,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -12189,14 +10487,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -12232,9 +10522,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12245,7 +10533,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -12286,14 +10573,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -12325,9 +10604,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12336,9 +10613,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -12376,14 +10651,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12419,9 +10686,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12432,7 +10697,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12453,14 +10717,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12488,14 +10744,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12531,9 +10779,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12544,7 +10790,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12565,14 +10810,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12582,14 +10819,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_GRADE_ORDER",
-                     *         "message": "Provide every grade in this board exactly once."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12608,14 +10837,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12652,9 +10873,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12665,7 +10884,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12686,14 +10904,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12703,14 +10913,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_GRADE",
-                     *         "message": "Select a member grade from the same board."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12729,14 +10931,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12773,9 +10967,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12786,7 +10978,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12807,14 +10998,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12842,14 +11025,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12881,9 +11056,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12892,9 +11065,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -12932,14 +11103,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -12971,9 +11134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -12984,7 +11145,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13023,14 +11183,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13062,9 +11214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13075,7 +11225,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13114,14 +11263,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13157,9 +11298,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13170,7 +11309,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13191,14 +11329,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_LAYOUT_REVISION_CONFLICT",
-                     *         "message": "Reload the latest official layout."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13208,14 +11338,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_LAYOUT_TOO_LARGE",
-                     *         "message": "The layout request exceeds the byte limit."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13225,14 +11347,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_LAYOUT_SOURCE",
-                     *         "message": "Use this Board and its existing Shelves only."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13251,14 +11365,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13304,9 +11410,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13317,7 +11421,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13338,14 +11441,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13355,14 +11450,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ASSET_TOO_LARGE",
-                     *         "message": "Image upload or normalized output exceeds 8 MiB."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AssetErrorResponse"];
                 };
             };
@@ -13372,14 +11459,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ASSET_INVALID_IMAGE",
-                     *         "message": "Upload a supported image within the pixel and frame limits."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AssetErrorResponse"];
                 };
             };
@@ -13436,9 +11515,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13449,7 +11526,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13470,14 +11546,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13487,14 +11555,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ASSET_TOO_LARGE",
-                     *         "message": "Image upload or normalized output exceeds 8 MiB."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AssetErrorResponse"];
                 };
             };
@@ -13504,14 +11564,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ASSET_INVALID_IMAGE",
-                     *         "message": "Upload a supported image within the pixel and frame limits."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AssetErrorResponse"];
                 };
             };
@@ -13565,9 +11617,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13576,9 +11626,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -13655,9 +11703,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13668,7 +11714,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13689,14 +11734,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_CURSOR",
-                     *         "message": "Invalid board cursor. Reload the list."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13715,14 +11752,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13760,9 +11789,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13773,7 +11800,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13794,14 +11820,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_CURSOR",
-                     *         "message": "Invalid board cursor. Reload the list."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13820,14 +11838,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13863,9 +11873,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13876,7 +11884,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13897,14 +11904,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13932,14 +11931,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -13976,9 +11967,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -13989,7 +11978,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14010,14 +11998,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14027,14 +12007,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_GRADE",
-                     *         "message": "Select a member grade from the same board."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14053,14 +12025,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14090,9 +12054,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14103,7 +12065,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14124,14 +12085,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_OWNER_CANNOT_LEAVE",
-                     *         "message": "Transfer ownership or delete the board before leaving."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14159,14 +12112,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14202,9 +12147,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14215,7 +12158,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14236,14 +12178,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14253,14 +12187,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_OWNERSHIP_TARGET",
-                     *         "message": "Select another active member of this board with an active account."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14279,14 +12205,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14318,9 +12236,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14331,7 +12247,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14371,14 +12286,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14414,9 +12321,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14427,7 +12332,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14449,14 +12353,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14466,14 +12362,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_GRADE",
-                     *         "message": "Select a member grade from the same board."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14492,14 +12380,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14533,9 +12413,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14546,7 +12424,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14586,14 +12463,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14629,9 +12498,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14642,7 +12509,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14675,14 +12541,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_GRADE",
-                     *         "message": "Select a member grade from the same board."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14701,14 +12559,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14744,9 +12594,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14757,7 +12605,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14779,14 +12626,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14816,14 +12655,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14855,9 +12686,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14866,9 +12695,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -14906,14 +12733,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14945,9 +12764,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -14958,7 +12775,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -14997,14 +12813,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -15036,9 +12844,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15047,9 +12853,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -15087,14 +12891,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -15132,9 +12928,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15143,9 +12937,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -15185,14 +12977,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15228,9 +13012,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15239,9 +13021,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -15279,14 +13059,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15320,9 +13092,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15333,7 +13103,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15354,14 +13123,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_REVISION_CONFLICT",
-                     *         "message": "Canvas metadata revision conflict. Reload the latest canvas."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15389,14 +13150,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15432,9 +13185,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15445,7 +13196,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15466,14 +13216,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_REVISION_CONFLICT",
-                     *         "message": "Canvas metadata revision conflict. Reload the latest canvas."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15503,14 +13245,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15546,9 +13280,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15559,7 +13291,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15591,14 +13322,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ASSET_TOO_LARGE",
-                     *         "message": "Image upload or normalized output exceeds 8 MiB."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AssetErrorResponse"];
                 };
             };
@@ -15608,14 +13331,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "ASSET_INVALID_IMAGE",
-                     *         "message": "Upload a supported image within the pixel and frame limits."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AssetErrorResponse"];
                 };
             };
@@ -15670,9 +13385,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15683,7 +13396,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15705,14 +13417,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_INVALID_STATE",
-                     *         "message": "Restore the canvas before editing it."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15772,9 +13476,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15785,7 +13487,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15873,9 +13574,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -15886,7 +13585,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15907,14 +13605,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_COMMENT_REVISION_CONFLICT",
-                     *         "message": "Comment revision conflict. Reload the latest comment."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15944,14 +13634,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -15987,9 +13669,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16000,7 +13680,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16021,14 +13700,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_COMMENT_REVISION_CONFLICT",
-                     *         "message": "Comment revision conflict. Reload the latest comment."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16058,14 +13729,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16098,9 +13761,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16111,7 +13772,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16132,14 +13792,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_COMMENT_REVISION_CONFLICT",
-                     *         "message": "Comment revision conflict. Reload the latest comment."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16169,14 +13821,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16213,9 +13857,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16226,7 +13868,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16247,14 +13888,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_COMMENT_REVISION_CONFLICT",
-                     *         "message": "Comment revision conflict. Reload the latest comment."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16284,14 +13917,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16328,9 +13953,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16341,7 +13964,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16362,14 +13984,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_COMMENT_REVISION_CONFLICT",
-                     *         "message": "Comment revision conflict. Reload the latest comment."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16399,14 +14013,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16442,9 +14048,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16453,9 +14057,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -16493,14 +14095,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16536,9 +14130,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16549,7 +14141,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16570,14 +14161,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_INVALID_STATE",
-                     *         "message": "Restore the canvas before editing it."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16587,14 +14170,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_DOCUMENT_TOO_LARGE",
-                     *         "message": "Canvas document request exceeds the byte limit."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16624,14 +14199,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16663,9 +14230,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16674,9 +14239,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -16714,14 +14277,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16753,9 +14308,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16766,7 +14319,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16805,14 +14357,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16844,9 +14388,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16857,7 +14399,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16896,14 +14437,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16939,9 +14472,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -16952,7 +14483,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -16973,14 +14503,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_REVISION_CONFLICT",
-                     *         "message": "Canvas metadata revision conflict. Reload the latest canvas."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17010,14 +14532,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17053,9 +14567,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -17066,7 +14578,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17087,14 +14598,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_REVISION_CONFLICT",
-                     *         "message": "Canvas metadata revision conflict. Reload the latest canvas."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17122,14 +14625,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17161,9 +14656,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -17172,9 +14665,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -17212,14 +14703,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17255,9 +14738,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -17268,7 +14749,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17289,14 +14769,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_PUBLICATION_REVISION_CONFLICT",
-                     *         "message": "Canvas publication state revision conflict. Reload the latest canvas."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17324,14 +14796,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17363,9 +14827,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -17374,9 +14836,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -17414,14 +14874,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -17476,14 +14928,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -17557,14 +15001,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -17638,14 +15074,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -17719,14 +15147,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -17800,14 +15220,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -17877,14 +15289,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -18022,14 +15426,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -18103,26 +15499,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["InquiryErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INQUIRY_CLOSED",
-                     *         "message": "This inquiry is closed."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["InquiryErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -18195,14 +15572,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -18277,23 +15646,6 @@ export interface operations {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InquiryErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INQUIRY_CLOSED",
-                     *         "message": "This inquiry is closed."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["InquiryErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -18379,14 +15731,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INQUIRY_CLOSED",
-                     *         "message": "This inquiry is closed."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["InquiryErrorResponse"];
                 };
             };
@@ -18465,23 +15809,6 @@ export interface operations {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
                         | components["schemas"]["InquiryErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INQUIRY_CLOSED",
-                     *         "message": "This inquiry is closed."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["InquiryErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -18579,14 +15906,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -18651,14 +15970,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -18668,14 +15979,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INTEREST_ALREADY_EXISTS",
-                     *         "message": "An interest identifier or alias is already in use."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -18760,14 +16063,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "INTEREST_ALREADY_EXISTS",
-                     *         "message": "An interest identifier or alias is already in use."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -18823,9 +16118,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -18834,9 +16127,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -18876,14 +16167,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -18919,9 +16202,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -18930,9 +16211,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -18972,14 +16251,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -19011,9 +16282,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -19024,7 +16293,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19064,14 +16332,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19105,9 +16365,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -19118,7 +16376,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19151,14 +16408,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_GRADE",
-                     *         "message": "Select a member grade from the same board."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19177,14 +16426,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19220,9 +16461,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -19233,7 +16472,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19266,14 +16504,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_INVALID_GRADE",
-                     *         "message": "Select a member grade from the same board."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19292,14 +16522,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19337,9 +16559,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -19348,9 +16568,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -19390,14 +16608,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "CANVAS_UNAVAILABLE",
-                     *         "message": "Unable to complete the canvas operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["CanvasErrorResponse"];
                 };
             };
@@ -19429,9 +16639,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -19442,7 +16650,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19482,14 +16689,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19525,9 +16724,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -19538,7 +16735,6 @@ export interface operations {
                 content: {
                     "application/json":
                         | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"]
                         | components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19560,14 +16756,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_REVISION_CONFLICT",
-                     *         "message": "Board revision conflict. Reload the latest board information."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19597,14 +16785,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "BOARD_UNAVAILABLE",
-                     *         "message": "Unable to complete the board operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["BoardErrorResponse"];
                 };
             };
@@ -19655,14 +16835,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "TAG_UNAVAILABLE",
-                     *         "message": "Unable to complete the tag operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["TagErrorResponse"];
                 };
             };
@@ -19705,9 +16877,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -19716,9 +16886,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json":
-                        | components["schemas"]["AuthErrorResponse"]
-                        | components["schemas"]["APIKeyErrorResponse"];
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -19727,14 +16895,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "USER_NOT_FOUND",
-                     *         "message": "User not found."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
@@ -19762,14 +16922,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "detail": {
-                     *         "error": "TAG_UNAVAILABLE",
-                     *         "message": "Unable to complete the tag operation."
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["TagErrorResponse"];
                 };
             };

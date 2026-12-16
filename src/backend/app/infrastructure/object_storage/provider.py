@@ -1,5 +1,3 @@
-import hashlib
-import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
@@ -12,27 +10,10 @@ from app.config.runtime import storage_config
 from app.infrastructure.object_storage.base import ActiveStorage, ObjectStorage, StorageError
 from app.infrastructure.object_storage.client import create_object_storage
 from app.infrastructure.object_storage.config import StorageConfig
+from app.infrastructure.object_storage.identity import StorageLocation, object_storage_location
 from app.infrastructure.observability.startup_display import shutdown_step, startup_step
 
 logger = get_logger(__name__)
-
-
-def storage_identity() -> str:
-    """Nonsecret fingerprint prevents reading/deleting a key in a different location."""
-    source = [storage_config.OBJECT_STORAGE_PROVIDER]
-    if storage_config.OBJECT_STORAGE_PROVIDER == "local":
-        source.append(str(storage_config.OBJECT_STORAGE_LOCAL_ROOT.resolve()))
-    else:
-        source.extend(
-            [
-                storage_config.OBJECT_STORAGE_S3_ENDPOINT_URL.rstrip("/"),
-                storage_config.OBJECT_STORAGE_S3_BUCKET,
-                storage_config.OBJECT_STORAGE_S3_REGION
-                if storage_config.OBJECT_STORAGE_PROVIDER != "r2"
-                else "auto",
-            ]
-        )
-    return hashlib.sha256(json.dumps(source).encode()).hexdigest()
 
 
 def storage_connection() -> tuple[str, str | None, int | None]:
@@ -54,6 +35,9 @@ def storage_connection() -> tuple[str, str | None, int | None]:
 
 
 # Each ASGI app owns its storage client. Concurrent apps must not share a global client.
+request_storage_location: ContextVar[StorageLocation | None] = ContextVar(
+    "request_storage_location", default=None
+)
 request_storage: ContextVar[ObjectStorage | None] = ContextVar("request_storage", default=None)
 
 
@@ -74,6 +58,7 @@ async def object_storage_lifespan(app: FastAPI, settings: StorageConfig) -> Asyn
             )
             raise
         logger.info("Object storage startup check succeeded (provider=%s).", provider)
+        app.state.object_storage_location = object_storage_location(settings)
         app.state.object_storage = storage
         yield
     finally:
@@ -84,10 +69,39 @@ async def object_storage_lifespan(app: FastAPI, settings: StorageConfig) -> Asyn
             finally:
                 if getattr(app.state, "object_storage", None) is storage:
                     del app.state.object_storage
+                    del app.state.object_storage_location
 
 
-def provide_active_storage() -> ActiveStorage:
+def provide_object_storage() -> ObjectStorage:
     storage = request_storage.get()
     if storage is None:
         raise RuntimeError("Object storage is unavailable outside the application lifespan")
-    return ActiveStorage(storage, storage_identity())
+    return storage
+
+
+def provide_storage_location() -> StorageLocation:
+    location = request_storage_location.get()
+    if location is None:
+        raise RuntimeError("Storage location is unavailable outside the application lifespan")
+    return location
+
+
+def provide_active_storage() -> ActiveStorage:
+    client = provide_object_storage()
+    location = request_storage_location.get() or object_storage_location(storage_config)
+    return ActiveStorage(client, location.fingerprint)
+
+
+@asynccontextmanager
+async def worker_storage() -> AsyncIterator[None]:
+    """Bind the worker's private storage client and its matching cleanup location."""
+    location = object_storage_location(storage_config)
+    storage = await create_object_storage(storage_config)
+    client_token = request_storage.set(storage)
+    location_token = request_storage_location.set(location)
+    try:
+        yield
+    finally:
+        request_storage_location.reset(location_token)
+        request_storage.reset(client_token)
+        await storage.close()

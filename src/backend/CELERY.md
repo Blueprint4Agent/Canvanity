@@ -1,13 +1,12 @@
 # Celery 백그라운드 실행
 
-Canvas 이미지 정리 task `canvanity.assets.cleanup`는 Beat가 60초마다 발행한다. API/worker는 같은 DB·스토리지 설정과 local 볼륨을 사용한다. 원래 위치 확인·lease·재시도/수동 CLI는 [Canvas 이미지 에셋](../../notes/community/canvas-assets.md)을 따른다.
+`app.workers.assets`의 Canvas 이미지 정리 task `canvanity.assets.cleanup`는 Beat가 60초마다 발행한다. API/worker는 같은 DB·스토리지 설정과 local 볼륨을 사용한다. 원래 위치 확인·lease·재시도/수동 CLI는 [Canvas 이미지 에셋](../../notes/community/canvas-assets.md)을 따른다.
 
-Canvas 일 조회 정리 task `canvanity.canvas_stats.cleanup`는 Beat가 매시간 발행해 만료 원본을 최대1000개씩 삭제한다. 같은 릴리스/DB 설정의 worker와 Beat 하나를 실행해야 물리 삭제가 수행된다. 메일 비활성 배포도 조회 원본 정리를 사용하려면 두 프로세스를 명시적으로 운영한다. API 통계는 만료 자료를 즉시 제외하고, backlog는 후속 배치로 정리한다. 최소 수집·UTC30일 기간·중복/삭제와 실제 검증 범위는 [Canvas 조회·활동 통계](../../notes/community/canvas-activity-stats.md)를 따른다. 이번 구현에서 운영 프로세스를 구동하지 않았다.
+`app.workers.canvas_stats`의 Canvas 일 조회 정리 task `canvanity.canvas_stats.cleanup`는 Beat가 매시간 발행해 만료 원본을 최대1000개씩 삭제한다. 같은 릴리스/DB 설정의 worker와 Beat 하나를 실행해야 물리 삭제가 수행된다. 메일 비활성 배포도 조회 원본 정리를 사용하려면 두 프로세스를 명시적으로 운영한다. API 통계는 만료 자료를 즉시 제외하고, backlog는 후속 배치로 정리한다. 최소 수집·UTC30일 기간·중복/삭제와 실제 검증 범위는 [Canvas 조회·활동 통계](../../notes/community/canvas-activity-stats.md)를 따른다. 두 정리 작업은 [정리 유스케이스](app/usecases/community/cleanup.py)를 거친다.
 
 Celery 5.6 worker와 Beat를 API와 별도 프로세스로 실행합니다.
 가입 인증·비밀번호 재설정 메일은 이제 Celery worker에서 실행합니다.
-메일 기능을 켜면 별도 worker가 필요합니다. API 계약·DB 스키마는 유지하며
-결제 작업은 추가하지 않습니다.
+메일 기능을 켜면 별도 worker가 필요합니다. 주기 작업은 Beat가 발행하고 워커가 실행합니다.
 
 ## 로컬 실행
 
@@ -54,7 +53,7 @@ Beat는 계속 선택 사항이며 일정 변경 시 docker-celery-up으로 갱�
 API와 worker의 task 계약 호환성을 유지합니다.
 컨테이너 간 Redis 주소에 localhost를 쓰지 않습니다. 시작 재시도는 있지만
 Compose 시작 성공이 worker 준비 완료를 뜻하지는 않습니다. worker 컨테이너에서
-`./.venv/bin/celery -A app.core.celery.app:celery_app inspect ping` 및
+`./.venv/bin/celery -A app.workers.app:celery_app inspect ping` 및
 `call b4fastapi.probe`로 확인합니다. API readiness는 Celery 상태를 검사하지 않습니다.
 
 ## 실행 규칙
@@ -69,7 +68,7 @@ Compose 시작 성공이 worker 준비 완료를 뜻하지는 않습니다. work
   구성합니다. 메일 작업의 제한된 재시도와 실패 보관은 아래 규칙을 따릅니다.
 - async publish_task는 스레드에서 발행하고 task/trace ID를 전달합니다.
   인자 로그 표시를 숨겨도 broker에는 실제 payload가 저장됩니다. 발행 오류는
-  호출 서비스로 전달하며 타임아웃은 결과 불명일 수 있습니다. task ID만으로
+  호출자에게 전달하며 타임아웃은 결과 불명일 수 있습니다. task ID만으로
   중복 실행이 방지되지는 않습니다.
 - 로그 상관관계만 연결하며 OTel span은 전달하지 않습니다. 별도 프로세스에서
   기존 API의 OTel exporter 초기화는 실행되지 않습니다.
@@ -81,8 +80,8 @@ Compose 시작 성공이 worker 준비 완료를 뜻하지는 않습니다. work
 
 ## 인증 메일 처리
 
-AuthService는 core/mail/queue.py의 async 메서드를 호출하고 실제 SMTP 전송은
-b4fastapi.mail.send task가 담당합니다. API의 BRPOP worker는 제거했습니다.
+인증 유스케이스가 `MailModule`에 메일을 요청하면 `app/workers/mail.py`의
+`b4fastapi.mail.send` 작업이 모듈을 통해 발송합니다. API의 BRPOP worker는 제거했습니다.
 EMAIL_ENABLED=false이면 발행과 소비 모두 건너뜁니다. 기존
 EMAIL_QUEUE_MAX_RETRIES=3, EMAIL_QUEUE_RETRY_DELAY_SECONDS=2를 유지하며
 최초 시도 + 최대 3회 재시도입니다. countdown 대기 중 worker를 점유하지 않습니다.
@@ -132,15 +131,16 @@ HLEN으로 건수, 필요할 때만 개별 기록을 확인합니다. 실패한 
 
 | 대상 | 담당 | 결과 |
 | --- | --- | --- |
-| 가입 인증·비밀번호 재설정 메일 | Celery → MailService | 이전 완료 |
+| 가입 인증·비밀번호 재설정 메일 | Celery → MailModule | 이전 완료 |
 | 재시도·실패 보관 | Celery countdown·Redis hash | BRPOP·sleep·기존 list DLQ 대체 |
 | worker 시작·종료 | 별도 프로세스 / Docker | API lifespan에서 제거 |
-| SMTP asyncio.to_thread | Celery가 호출하는 MailService | 실행 보조로 유지 |
+| SMTP asyncio.to_thread | Celery가 호출하는 MailModule | 실행 보조로 유지 |
 | SSE heartbeat·Redis 구독 | FastAPI HTTP 연결 | 유지 |
 | DB migration·API SMTP 검증·readiness | API/배포 수명주기 | 유지 |
 
 구독·계정 생명주기 메일에는 1분 간격 outbox 스캔을 사용하며 기존 인증 메일 큐는 별도로 유지합니다.
-[영문 가이드](CELERY.md)에 공식 Celery 참고 링크가 있습니다.
+
+## 정합성 복구
 
 
 구독 시작·플랜 변경·계정 삭제 완료 메일은 migration 0011의 암호화 outbox를 사용합니다. 삭제 완료 메일은 사용자 삭제와 같은 트랜잭션에 기록하며 단일 Celery Beat가 1분마다 복구 작업을 발행합니다. 기존 인증·환영 메일의 큐 정책은 그대로 유지합니다. 운영 설정·보존 기간·중복 전달 한계는 [결제 문서](../../notes/billing.md)를 참조하세요.

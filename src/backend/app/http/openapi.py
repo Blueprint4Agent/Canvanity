@@ -10,7 +10,11 @@ from fastapi.utils import create_model_field
 from pydantic import BaseModel, Field, create_model
 
 from app.common.events import RealtimeEvent
-from app.http.dependencies.authentication import get_current_session_user, get_current_user
+from app.http.dependencies.authentication import (
+    get_current_session_user,
+    get_current_token_user,
+    get_current_user,
+)
 from app.http.exception_handlers import HTTP_ERRORS, INTERNAL_ERROR
 from app.http.responses.cookies import refresh_cookie_names
 
@@ -49,6 +53,11 @@ _MODELS = {
         "BILLING_DISABLED",
         "INBOX_NOT_FOUND",
         "INQUIRY_NOT_FOUND",
+        "BOARD_NOT_FOUND",
+        "SHELF_NOT_FOUND",
+        "CANVAS_NOT_FOUND",
+        "ASSET_NOT_FOUND",
+        "TAG_UNAVAILABLE",
     )
 }
 
@@ -64,7 +73,9 @@ _BEARER_ERRORS = ("INVALID_TOKEN", "USER_NOT_FOUND", "INSUFFICIENT_ROLE")
 _API_KEY_ERRORS = ("API_KEY_INVALID", "API_KEY_USER_MISMATCH")
 
 
-def error_responses(*codes: str) -> dict[int, dict[str, Any]]:
+def error_responses(
+    *codes: str, extra: dict[int, dict[str, Any]] | None = None
+) -> dict[int, dict[str, Any]]:
     """Group declared failures by status and keep one example for each code."""
     result: dict[int, dict[str, Any]] = {}
     for code in codes:
@@ -86,6 +97,12 @@ def error_responses(*codes: str) -> dict[int, dict[str, Any]]:
             "summary": code,
             "value": _example(code),
         }
+    # Request validation may share a status with a domain failure.
+    for number, response in (extra or {}).items():
+        if number in result:
+            result[number]["model"] |= response["model"]
+        else:
+            result[number] = response
     return result
 
 
@@ -95,7 +112,7 @@ def _add_auth_responses(route: APIRoute) -> None:
     calls = [dep.call for dep in dependencies]
     if get_current_user in calls:
         auth = error_responses(*_BEARER_ERRORS, *_API_KEY_ERRORS)
-    elif get_current_session_user in calls:
+    elif get_current_session_user in calls or get_current_token_user in calls:
         auth = error_responses(*_BEARER_ERRORS)
     else:
         return

@@ -1,33 +1,34 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Query, Response, status
 
-from app.core.error.response_contracts import current_user_error_responses
-from app.core.error.tag_exception import TagErrorCode, tag_error_responses
-from app.deps import get_current_session_user
-from app.models.tag import TagCatalogResponse, TagCreateForm, TagResponse, TagSearchQuery
-from app.models.user import UserResponse
-from app.services.tag import TagService
+from app.common.community.errors import TagErrorCode
+from app.common.community.tag import TagCatalogResponse, TagCreateForm, TagResponse, TagSearchQuery
+from app.http.dependencies.authentication import SessionUser
+from app.http.openapi import error_responses
+from app.injection import inject
+from app.usecases.community.tag import CreateTag, CreateTagInput, SearchTags, SearchTagsInput
 
 router = APIRouter()
 
 
 @router.get(
-    "", response_model=TagCatalogResponse, responses=tag_error_responses(TagErrorCode.UNAVAILABLE)
+    "", response_model=TagCatalogResponse, responses=error_responses(TagErrorCode.UNAVAILABLE)
 )
+@inject
 async def search_tags(
-    query: Annotated[TagSearchQuery, Query()], service: TagService = Depends()
+    query: Annotated[TagSearchQuery, Query()], *, operation: SearchTags
 ) -> TagCatalogResponse:
-    return await service.search(query)
+    return (await operation.execute(SearchTagsInput(query))).value
 
 
 @router.post(
     "",
     response_model=TagResponse,
     status_code=status.HTTP_201_CREATED,
-    responses=current_user_error_responses(
-        tag_error_responses(TagErrorCode.UNAVAILABLE),
-        {
+    responses=error_responses(
+        TagErrorCode.UNAVAILABLE,
+        extra={
             status.HTTP_200_OK: {
                 "model": TagResponse,
                 "description": "Existing normalized tag reused.",
@@ -35,13 +36,15 @@ async def search_tags(
         },
     ),
 )
+@inject
 async def create_tag(
     form: TagCreateForm,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: TagService = Depends(),
+    *,
+    user: SessionUser,
+    operation: CreateTag,
 ) -> TagResponse:
-    result = await service.create(user.id, form)
+    result = (await operation.execute(CreateTagInput(user.id, form))).value
     response.status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
     response.headers["Cache-Control"] = "private, no-store"
     return result.tag

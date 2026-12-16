@@ -7,33 +7,37 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-from app.core.config.settings import SETTINGS
-from app.core.db.session import Base
+from app.config.runtime import database_config
+from app.infrastructure.database.base import Base
 
 # Ensure models are imported so Base.metadata includes every mapped table.
-from app.models import (
-    api_key,  # noqa: F401
-    asset,  # noqa: F401
-    billing,  # noqa: F401
-    board,  # noqa: F401
-    board_media,  # noqa: F401
-    canvas,  # noqa: F401
-    canvas_comment,  # noqa: F401
-    canvas_stats,  # noqa: F401
-    inbox,  # noqa: F401
-    inquiry,  # noqa: F401
-    interest,  # noqa: F401
-    notification,  # noqa: F401
-    tag,  # noqa: F401
-    user,  # noqa: F401
+from app.modules.api_key.infrastructure.schema import APIKey  # noqa: F401
+from app.modules.auth.credential.infrastructure.schema import Credential  # noqa: F401
+from app.modules.auth.identity.infrastructure.schema import AuthIdentity  # noqa: F401
+from app.modules.billing.checkout.infrastructure.schema import BillingCheckout  # noqa: F401
+from app.modules.billing.common.infrastructure.schema import BillingCustomer  # noqa: F401
+from app.modules.community.common.infrastructure import (  # noqa: F401
+    asset,
+    board,
+    board_media,
+    canvas,
+    canvas_comment,
+    canvas_stats,
+    interest,
+    tag,
 )
+from app.modules.inquiry.infrastructure.schema import InquiryMessageRow, InquiryRow  # noqa: F401
+from app.modules.notification.inbox.infrastructure.schema import InboxRow  # noqa: F401
+from app.modules.notification.outbox.infrastructure.schema import NotificationRow  # noqa: F401
+from app.modules.user.common.infrastructure.schema import User  # noqa: F401
+from app.modules.user.directory.infrastructure.schema import RoleChangeAudit  # noqa: F401
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-database_url = SETTINGS.DATABASE_URL
+database_url = database_config.DATABASE_URL
 if not database_url:
     raise RuntimeError("DATABASE_URL is not configured.")
 

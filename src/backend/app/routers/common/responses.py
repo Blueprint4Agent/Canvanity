@@ -20,6 +20,8 @@ class PageResponse(ResponseModel, Generic[Item]):
 
 
 class UserResponse(ResponseModel):
+    handle: str | None = None
+    interests: list[str] = Field(default_factory=list)
     bio: str | None = None
     location: str | None = None
     has_password: bool = False

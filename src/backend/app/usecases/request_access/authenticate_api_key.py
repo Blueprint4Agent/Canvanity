@@ -5,6 +5,7 @@ from app.injection import inject, transactional
 from app.modules.api_key.interface import APIKeyModule
 from app.modules.auth.credential.interface import CredentialModule
 from app.modules.auth.identity.interface import IdentityModule
+from app.modules.community.account.interface import CommunityAccountModule
 from app.modules.user.account.interface import AccountModule
 from app.usecases.request_access.principal import Principal as Output
 
@@ -18,11 +19,13 @@ class AuthenticateAPIKey(BaseUseCase[Input, Output]):
     def __init__(
         self,
         keys: APIKeyModule,
+        community: CommunityAccountModule,
         user: AccountModule,
         credential: CredentialModule,
         identity: IdentityModule,
     ):
         self._keys = keys
+        self._community = community
         self._user = user
         self._credential = credential
         self._identity = identity
@@ -33,6 +36,7 @@ class AuthenticateAPIKey(BaseUseCase[Input, Output]):
         user = await self._user.active_account(owner)
         return Output.from_user(
             user,
+            interests=await self._community.interests(user.id),
             has_password=await self._credential.has_password(user.id),
             oauth_providers=await self._identity.connected_providers(user.id),
         )

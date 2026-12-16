@@ -10,9 +10,9 @@ export type User = components["schemas"]["UserResponse"];
 export type LoginPayload = components["schemas"]["LoginResponse"];
 export type RefreshPayload = components["schemas"]["RefreshResponse"];
 export type VerifyEmailPayload = components["schemas"]["VerifyEmailResponse"];
-export type ResendVerificationPayload = components["schemas"]["ResendVerificationResponse"];
-export type ForgotPasswordPayload = components["schemas"]["ForgotPasswordResponse"];
-export type ResetPasswordPayload = components["schemas"]["ResetPasswordResponse"];
+export type ResendVerificationPayload = components["schemas"]["MessageResponse"];
+export type ForgotPasswordPayload = components["schemas"]["MessageResponse"];
+export type ResetPasswordPayload = components["schemas"]["MessageResponse"];
 export type OAuthProvider = components["schemas"]["OAuthProvider"];
 export type OAuthProvidersPayload = components["schemas"]["OAuthProvidersResponse"];
 
@@ -70,7 +70,16 @@ export async function updateMe(input: UpdateProfileInput): Promise<User> {
 }
 
 export async function refresh(): Promise<RefreshPayload> {
+    // Keep the proof request-local: reloads, OAuth returns and account switches
+    // must resolve it from the current HttpOnly refresh cookies.
+    const csrf = await apiClient.GET("/api/v1/auth/csrf", {
+        params: { header: { "X-CSRF-Bootstrap": "1" } },
+        cache: "no-store",
+    });
+    if (csrf.error || !csrf.data) throw csrf.error;
+
     const { data, error } = await apiClient.POST("/api/v1/auth/refresh", {
+        headers: { "X-CSRF-Token": csrf.data.csrf_token },
         body: {},
     });
     if (error || !data) {
@@ -161,7 +170,7 @@ export async function deleteMe(input: components["schemas"]["DeleteAccountForm"]
 }
 
 export async function requestDeletionCode(): Promise<
-    components["schemas"]["DeleteAccountCodeResponse"]
+    components["schemas"]["VerificationCodeResponse"]
 > {
     const { data, error } = await apiClient.POST("/api/v1/auth/me/deletion-code", {
         headers: { ...getAuthHeader(), ...getAppLanguageHeader() },
@@ -212,7 +221,7 @@ export async function changePassword(
 }
 
 export async function requestPasswordChangeCode(): Promise<
-    components["schemas"]["DeleteAccountCodeResponse"]
+    components["schemas"]["VerificationCodeResponse"]
 > {
     const { data, error } = await apiClient.POST("/api/v1/auth/me/password/code", {
         headers: { ...getAuthHeader(), ...getAppLanguageHeader() },

@@ -37,7 +37,7 @@ R2 S3 접근 키/비밀키를 지정합니다. 엔드포인트에는 버킷 경�
 
 Supabase는 `supabase`를 선택하고 Storage 설정에서 S3 엔드포인트·리전·S3 키를
 복사합니다. 엔드포인트 예시는 `https://PROJECT_REF.storage.supabase.co/storage/v1/s3`입니다.
-**anon/service-role API 키는 S3 키가 아닙니다.** 사용자별 권한은 도메인 서비스에서
+**anon/service-role API 키는 S3 키가 아닙니다.** 사용자별 권한은 모듈에서
 확인하며 서버용 S3 키를 브라우저에 전달하지 않습니다.
 
 설정 예제 전체와 제공자별 복사 가능한 dotenv 블록은 [영문 가이드](object-storage.md)를
@@ -46,10 +46,10 @@ Supabase는 `supabase`를 선택하고 Storage 설정에서 S3 엔드포인트·
 
 ## 아키텍처와 계약
 
-`core/object_storage/`에서 공통 `ObjectStorage`, `ObjectMetadata`, `StoredObject`,
+`app/infrastructure/object_storage/`에서 공통 `ObjectStorage`, `ObjectMetadata`, `StoredObject`,
 `StorageError`를 제공합니다. 앱 lifespan이 인스턴스를 생성/종료하며 후속 시작 단계
-실패 시에도 정리합니다. `app/deps.py`의 `get_object_storage`로 도메인 서비스에 주입합니다.
-워커는 `create_object_storage(SETTINGS)`와 `finally: close()`로 수명주기를 관리합니다.
+실패 시에도 정리합니다. `provider.py`의 `provide_object_storage`와 `provide_storage_location`이 요청별 클라이언트와 저장 위치를 제공합니다.
+워커는 `create_object_storage(storage_config)`와 `finally: close()`로 수명주기를 관리합니다.
 라우터/모델에서 SDK를 직접 호출하지 않습니다.
 
 - put: 바이트와 MIME type을 저장하고 키·크기·콘텐츠 타입을 반환합니다. 동일 키는 교체합니다.

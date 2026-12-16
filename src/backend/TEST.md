@@ -19,8 +19,8 @@
 
 권장 피라미드:
 1. Smoke: 앱 부팅 및 핵심 라우트 가용성
-2. API Contract: dependency override 기반 router 요청/응답/인증 계약
-3. Unit: 모킹된 의존성 기반 service/util 로직
+2. API Contract: 유스케이스와 HTTP 인증을 대체해 요청·응답 검증
+3. Unit: 모듈 계약을 대체해 업무 순서와 도메인 규칙 검증
 4. Integration: 격리된 테스트 데이터 기반 DB/Redis/외부 연동
 5. E2E: 실행 환경에서 전체 시스템 검증
 
@@ -54,20 +54,21 @@ src/backend/tests/
       test_full_system_scenario.py
 ```
 
-확장 예정 레이아웃:
+단위 테스트의 주요 위치는 다음과 같습니다. `services/`는 기존 테스트 경로로 유지합니다.
 
 ```text
 src/backend/tests/
   unit/
+    modules/
     services/
     utils/
 ```
 
 ## 3) 핵심 원칙
 
-1. 테스트에서 `Router -> Service` 경계를 명확히 유지
+1. 라우터와 유스케이스, 모듈과 저장소를 구분해 검증
 2. 빠르고 결정적인 테스트를 우선 (smoke + API contract)
-3. router 테스트에서는 `dependency_overrides`로 서비스/인증 의존성을 대체
+3. 라우터 테스트는 FastAPI의 `dependency_overrides`로 HTTP 인증을 대체하고, `@inject`로 공급되는 유스케이스의 `execute`나 해당 모듈 계약을 테스트용 구현으로 대체
 4. smoke/API contract 테스트에서 실제 외부 I/O 사용 금지
 5. 동작이 DB/Redis 트랜잭션 의미론에 의존하면 integration 테스트 추가
 
@@ -83,7 +84,7 @@ src/backend/tests/
 각 API 도메인에 대해:
 1. `tests/api/v1/<domain>/test_<domain>_api.py` 생성
 2. 작은 테스트 앱을 구성하고 대상 router만 include
-3. 의존성 override 적용 (`AuthService`, `APIKeyService`, `get_current_user` 등)
+3. 인증의 `get_current_user` 등은 `dependency_overrides`에 등록하고, 호출 결과는 [가입 API 테스트](tests/api/v1/auth/test_auth_api.py)처럼 `RegisterUser.execute` 등에 `AsyncMock`을 적용
 4. status code + 핵심 응답 계약 검증
 
 도메인별 필수 최소 커버리지:
@@ -92,7 +93,7 @@ src/backend/tests/
 3. 제약이 있는 입력을 받는 API의 요청 검증 실패(422); 입력 없는 GET에 인위적인 입력을 만들지 않음
 
 이 코드베이스 참고:
-1. router 테스트는 실제 repository가 아닌 fake service 사용
+1. 라우터 테스트에서는 경로·유스케이스 입력·응답 직렬화와 헤더를 검증
 2. DB/Redis 런타임 상태와 독립적으로 테스트 유지 가능
 3. API contract 테스트는 운영형 시드 데이터가 아닌 최소 계약 payload를 사용
 
@@ -135,7 +136,7 @@ src/backend/tests/
 ## 7) Unit / Integration / E2E 정책
 
 Unit 테스트:
-1. service 또는 utility의 의사결정 로직 대상
+1. 유스케이스의 모듈 조합 순서와 정책·값 객체의 판단 기준을 검증
 2. repository/외부 호출은 모킹
 3. 실제 DB/네트워크 없음
 
@@ -300,7 +301,7 @@ Given/When/Then 설명을 추가합니다. 단순 테스트에 형식적인 주�
 - 실제 HTTP 성공 계약을 확인합니다. 보호/비공개 자원은 인증·역할·소유권 실패를,
   제약이 있는 입력은 해당 검증 실패를 확인합니다.
 - 상태 없는 입력 없는 GET은 API 계층 검증으로 충분할 수 있습니다. 형식적인 빈 DB·seeded·
-  422 또는 같은 내용을 반복하는 서비스 테스트를 만들지 않습니다.
+  422 또는 같은 내용을 반복하는 유스케이스 테스트를 만들지 않습니다.
 - 실제 저장·조회·트랜잭션이 중요한 경우 integration을 작성합니다. 대표 저장 상태·rollback·
   계정 격리 불변식은 유지하되 schema rejection마다 DB·가입·로그인을 준비하지 않습니다.
 - 기존 레코드에 의존하는 동작만 필요한 최소 SeedProfileSchema를 사용합니다.
@@ -315,6 +316,12 @@ Given/When/Then 설명을 추가합니다. 단순 테스트에 형식적인 주�
 - 진입점의 좁은 검증은 기존 from app.routers.v1 import 형식으로 새 모듈을 가져오고,
   상수 prefix/tags의 include_router를 기존 등록 뒤에 추가한 경우만 인정합니다.
   다른 startup/lifecycle/라우터 등록 변경은 넓게 검사합니다.
+
+## 커뮤니티 회귀 검사
+
+- [좋아요와 댓글 권한 검사](tests/integration/api/v1/canvas/test_canvas_likes.py)에서 게시본에 대한 한 요청이 등급·보드 정책·선반 정책을 각각 한 번씩 조회하는지 확인합니다. 다음 요청에서 바뀐 정책과 계정 상태를 다시 적용해야 합니다.
+- 문서 저장·게시·휴지통·복구는 버전 충돌 시 보존할 메타데이터와 파일 참조를 함께 확인합니다. 파일 저장 뒤 완료 여부가 불확실한 경우의 보상과 재시도도 검증합니다.
+- 사용자 핸들과 관심사 변경의 원자성, 보드 소유자의 계정 삭제 제한, 운영 역할과 회원 등급 분리를 확인합니다. SQLite 검증과 실제 PostgreSQL의 행 잠금·동시 요청 검증 결과는 구분합니다.
 
 ## 공통 계약 회귀 검사
 

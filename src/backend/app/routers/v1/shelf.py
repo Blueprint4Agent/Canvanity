@@ -1,12 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Response, status
 
-from app.core.error.board_exception import BoardErrorCode, board_error_responses
-from app.core.error.response_contracts import current_user_error_responses
-from app.core.error.shelf_exception import ShelfErrorCode, shelf_error_responses
-from app.deps import get_current_session_user, get_current_token_user
-from app.models.board import (
+from app.common.community.board import (
     BoardPoliciesForm,
     BoardPoliciesResponse,
     PolicyChangeForm,
@@ -18,8 +14,32 @@ from app.models.board import (
     ShelfResponse,
     ShelvesResponse,
 )
-from app.models.user import UserResponse
-from app.services.shelf import ShelfService
+from app.common.community.errors import BoardErrorCode, ShelfErrorCode
+from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.openapi import error_responses
+from app.injection import inject
+from app.usecases.community.shelf import (
+    BoardPolicies,
+    BoardPoliciesInput,
+    ChangeShelf,
+    ChangeShelfInput,
+    CreateShelf,
+    CreateShelfInput,
+    DeleteShelf,
+    DeleteShelfInput,
+    GetShelf,
+    GetShelfInput,
+    ListShelves,
+    ListShelvesInput,
+    ReorderShelves,
+    ReorderShelvesInput,
+    SetBoardPolicies,
+    SetBoardPoliciesInput,
+    SetShelfPolicies,
+    SetShelfPoliciesInput,
+    ShelfPolicies,
+    ShelfPoliciesInput,
+)
 
 router = APIRouter()
 
@@ -28,9 +48,7 @@ def _responses(*codes: ShelfErrorCode, write: bool = False) -> dict:
     board_codes = [BoardErrorCode.NOT_FOUND, BoardErrorCode.FORBIDDEN, BoardErrorCode.UNAVAILABLE]
     if write:
         board_codes.extend([BoardErrorCode.CONFLICT, BoardErrorCode.INVALID_GRADE])
-    return current_user_error_responses(
-        board_error_responses(*board_codes), shelf_error_responses(ShelfErrorCode.NOT_FOUND, *codes)
-    )
+    return error_responses(*board_codes, ShelfErrorCode.NOT_FOUND, *codes)
 
 
 @router.get(
@@ -39,15 +57,21 @@ def _responses(*codes: ShelfErrorCode, write: bool = False) -> dict:
     openapi_extra={"security": [{}]},
     responses=_responses(),
 )
+@inject
 async def list_shelves(
     board_id: UUID,
     response: Response,
     manage: bool = False,
-    user: UserResponse | None = Depends(get_current_token_user),
-    service: ShelfService = Depends(),
+    *,
+    user: OptionalTokenUser,
+    operation: ListShelves,
 ) -> ShelvesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.list(user.id if user else None, board_id, manage=manage)
+    return (
+        await operation.execute(
+            ListShelvesInput(user.id if user else None, board_id, manage=manage)
+        )
+    ).value
 
 
 @router.get(
@@ -56,14 +80,16 @@ async def list_shelves(
     openapi_extra={"security": [{}]},
     responses=_responses(),
 )
+@inject
 async def get_shelf(
     shelf_id: UUID,
     response: Response,
-    user: UserResponse | None = Depends(get_current_token_user),
-    service: ShelfService = Depends(),
+    *,
+    user: OptionalTokenUser,
+    operation: GetShelf,
 ) -> ShelfResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.get(user.id if user else None, shelf_id)
+    return (await operation.execute(GetShelfInput(user.id if user else None, shelf_id))).value
 
 
 @router.post(
@@ -72,14 +98,16 @@ async def get_shelf(
     status_code=status.HTTP_201_CREATED,
     responses=_responses(ShelfErrorCode.SLUG_TAKEN, ShelfErrorCode.LIMIT_REACHED, write=True),
 )
+@inject
 async def create_shelf(
     board_id: UUID,
     form: ShelfCreateForm,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: CreateShelf,
 ) -> ShelfResponse:
-    result = await service.create(user.id, board_id, form)
+    result = (await operation.execute(CreateShelfInput(user.id, board_id, form))).value
     response.headers["Location"] = f"/api/v1/shelves/{result.shelf.id}"
     response.headers["Cache-Control"] = "private, no-store"
     return result
@@ -90,15 +118,17 @@ async def create_shelf(
     response_model=ShelfResponse,
     responses=_responses(ShelfErrorCode.SLUG_TAKEN, write=True),
 )
+@inject
 async def change_shelf(
     shelf_id: UUID,
     form: ShelfPatchForm,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: ChangeShelf,
 ) -> ShelfResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.change(user.id, shelf_id, form)
+    return (await operation.execute(ChangeShelfInput(user.id, shelf_id, form))).value
 
 
 @router.delete(
@@ -106,14 +136,16 @@ async def change_shelf(
     status_code=status.HTTP_204_NO_CONTENT,
     responses=_responses(ShelfErrorCode.PROTECTED, ShelfErrorCode.NOT_EMPTY, write=True),
 )
+@inject
 async def delete_shelf(
     shelf_id: UUID,
     form: PolicyChangeForm,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: DeleteShelf,
 ) -> None:
-    revision = await service.delete(user.id, shelf_id, form)
+    revision = (await operation.execute(DeleteShelfInput(user.id, shelf_id, form))).value
     response.headers["X-Board-Revision"] = str(revision)
     response.headers["Cache-Control"] = "private, no-store"
 
@@ -123,28 +155,32 @@ async def delete_shelf(
     response_model=ShelvesResponse,
     responses=_responses(ShelfErrorCode.INVALID_ORDER, write=True),
 )
+@inject
 async def reorder_shelves(
     board_id: UUID,
     form: ShelfOrderForm,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: ReorderShelves,
 ) -> ShelvesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.reorder(user.id, board_id, form)
+    return (await operation.execute(ReorderShelvesInput(user.id, board_id, form))).value
 
 
 @router.get(
     "/boards/{board_id}/policies", response_model=BoardPoliciesResponse, responses=_responses()
 )
+@inject
 async def board_policies(
     board_id: UUID,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: BoardPolicies,
 ) -> BoardPoliciesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.board_policies(user.id, board_id)
+    return (await operation.execute(BoardPoliciesInput(user.id, board_id))).value
 
 
 @router.put(
@@ -152,28 +188,32 @@ async def board_policies(
     response_model=BoardPoliciesResponse,
     responses=_responses(write=True),
 )
+@inject
 async def set_board_policies(
     board_id: UUID,
     form: BoardPoliciesForm,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: SetBoardPolicies,
 ) -> BoardPoliciesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.set_board_policies(user.id, board_id, form)
+    return (await operation.execute(SetBoardPoliciesInput(user.id, board_id, form))).value
 
 
 @router.get(
     "/shelves/{shelf_id}/policies", response_model=ShelfPoliciesResponse, responses=_responses()
 )
+@inject
 async def shelf_policies(
     shelf_id: UUID,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: ShelfPolicies,
 ) -> ShelfPoliciesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.shelf_policies(user.id, shelf_id)
+    return (await operation.execute(ShelfPoliciesInput(user.id, shelf_id))).value
 
 
 @router.put(
@@ -181,12 +221,14 @@ async def shelf_policies(
     response_model=ShelfPoliciesResponse,
     responses=_responses(ShelfErrorCode.INVALID_POLICY, write=True),
 )
+@inject
 async def set_shelf_policies(
     shelf_id: UUID,
     form: ShelfPoliciesForm,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: ShelfService = Depends(),
+    *,
+    user: SessionUser,
+    operation: SetShelfPolicies,
 ) -> ShelfPoliciesResponse:
     response.headers["Cache-Control"] = "private, no-store"
-    return await service.set_shelf_policies(user.id, shelf_id, form)
+    return (await operation.execute(SetShelfPoliciesInput(user.id, shelf_id, form))).value

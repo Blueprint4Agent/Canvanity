@@ -1,15 +1,22 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile, status
+from fastapi import APIRouter, File, Response, UploadFile, status
 
-from app.core.error.asset_exception import AssetErrorCode, asset_error_responses
-from app.core.error.canvas_exception import CanvasErrorCode, canvas_error_responses
-from app.core.error.response_contracts import current_user_error_responses
-from app.deps import get_current_session_user, get_current_token_user
-from app.models.asset import AssetResponse
-from app.models.user import UserResponse
-from app.services.asset import AssetService
+from app.common.community.asset import AssetResponse
+from app.common.community.errors import AssetErrorCode, CanvasErrorCode
+from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.uploads import upload_chunks
+from app.http.openapi import error_responses
+from app.injection import inject
+from app.usecases.community.asset import (
+    DeleteAsset,
+    DeleteAssetInput,
+    ReadAsset,
+    ReadAssetInput,
+    UploadAsset,
+    UploadAssetInput,
+)
 
 router = APIRouter()
 COMMON = (
@@ -24,32 +31,26 @@ COMMON = (
     "/canvases/{canvas_id}/assets",
     response_model=AssetResponse,
     status_code=status.HTTP_201_CREATED,
-    responses=current_user_error_responses(
-        canvas_error_responses(*COMMON),
-        asset_error_responses(
-            AssetErrorCode.INVALID_IMAGE,
-            AssetErrorCode.TOO_LARGE,
-            AssetErrorCode.CONFLICT,
-            AssetErrorCode.UNAVAILABLE,
-            AssetErrorCode.LIMIT_REACHED,
-        ),
+    responses=error_responses(
+        *COMMON,
+        AssetErrorCode.INVALID_IMAGE,
+        AssetErrorCode.TOO_LARGE,
+        AssetErrorCode.CONFLICT,
+        AssetErrorCode.UNAVAILABLE,
+        AssetErrorCode.LIMIT_REACHED,
     ),
 )
+@inject
 async def upload_asset(
     canvas_id: UUID,
     response: Response,
     file: UploadFile = File(...),
-    user: UserResponse = Depends(get_current_session_user),
-    service: AssetService = Depends(),
+    *,
+    user: SessionUser,
+    operation: UploadAsset,
 ) -> AssetResponse:
-    async def chunks():
-        while chunk := await file.read(64 * 1024):
-            yield chunk
-
-    try:
-        asset = await service.upload(user.id, canvas_id, chunks())
-    finally:
-        await file.close()
+    async with upload_chunks(file) as chunks:
+        asset = (await operation.execute(UploadAssetInput(user.id, canvas_id, chunks))).value
     response.headers["Location"] = asset.url
     response.headers["Cache-Control"] = "private, no-store"
     return asset
@@ -63,21 +64,24 @@ async def upload_asset(
             "description": "Private normalized image.",
             "content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}},
         },
-        **current_user_error_responses(
-            canvas_error_responses(*COMMON),
-            asset_error_responses(AssetErrorCode.NOT_FOUND, AssetErrorCode.UNAVAILABLE),
-        ),
+        **error_responses(*COMMON, AssetErrorCode.NOT_FOUND, AssetErrorCode.UNAVAILABLE),
     },
     response_class=Response,
 )
+@inject
 async def read_asset(
     canvas_id: UUID,
     asset_id: UUID,
     view: Literal["draft", "publication"] | None = None,
-    user: UserResponse | None = Depends(get_current_token_user),
-    service: AssetService = Depends(),
+    *,
+    user: OptionalTokenUser,
+    operation: ReadAsset,
 ) -> Response:
-    data = await service.read(user.id if user else None, canvas_id, asset_id, view=view)
+    data = (
+        await operation.execute(
+            ReadAssetInput(user.id if user else None, canvas_id, asset_id, view=view)
+        )
+    ).value
     return Response(
         data,
         media_type="image/webp",
@@ -92,19 +96,18 @@ async def read_asset(
 @router.delete(
     "/canvases/{canvas_id}/assets/{asset_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=current_user_error_responses(
-        canvas_error_responses(*COMMON),
-        asset_error_responses(
-            AssetErrorCode.NOT_FOUND, AssetErrorCode.REFERENCED, AssetErrorCode.UNAVAILABLE
-        ),
+    responses=error_responses(
+        *COMMON, AssetErrorCode.NOT_FOUND, AssetErrorCode.REFERENCED, AssetErrorCode.UNAVAILABLE
     ),
 )
+@inject
 async def delete_asset(
     canvas_id: UUID,
     asset_id: UUID,
     response: Response,
-    user: UserResponse = Depends(get_current_session_user),
-    service: AssetService = Depends(),
+    *,
+    user: SessionUser,
+    operation: DeleteAsset,
 ) -> None:
-    await service.delete(user.id, canvas_id, asset_id)
+    await operation.execute(DeleteAssetInput(user.id, canvas_id, asset_id))
     response.headers["Cache-Control"] = "private, no-store"

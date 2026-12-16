@@ -8,9 +8,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.session import get_db
-from app.models.canvas_comment import CanvasComment
-from app.models.user import User
+from app.infrastructure.database.provider import get_db
+from app.modules.community.common.infrastructure.canvas_comment import CanvasComment
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import board_write, draft as draft, snapshot
 from tests.integration.api.v1.canvas.test_canvas_publication import publish, unpublish

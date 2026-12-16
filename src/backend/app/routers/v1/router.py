@@ -2,7 +2,19 @@
 
 from fastapi import APIRouter
 
-from app.routers.v1 import api_keys, events, inbox, inquiries
+from app.routers.v1 import (
+    api_keys,
+    asset,
+    board,
+    board_media,
+    canvas,
+    events,
+    inbox,
+    inquiries,
+    interest,
+    shelf,
+    tag,
+)
 from app.routers.v1.admin import demo, status
 from app.routers.v1.auth import admin, login, me, oauth, recovery, session, signup
 from app.routers.v1.billing import account, catalog, invoices, portal, subscription, webhook
@@ -36,3 +48,12 @@ router.include_router(auth_router)
 router.include_router(api_keys.router, prefix="/api-keys", tags=["API Keys"])
 router.include_router(billing_router)
 router.include_router(events.router, prefix="/events", tags=["Events"])
+
+
+router.include_router(board.router, prefix="/boards", tags=["Boards"])
+router.include_router(interest.router, prefix="/interests", tags=["Interests"])
+router.include_router(shelf.router, tags=["Shelves"])
+router.include_router(canvas.router, tags=["Canvases"])
+router.include_router(asset.router, tags=["Assets"])
+router.include_router(board_media.router, tags=["Boards"])
+router.include_router(tag.router, prefix="/tags", tags=["Tags"])

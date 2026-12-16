@@ -305,7 +305,6 @@ def test_shutdown_closes_resources_before_farewell(
     monkeypatch.setattr(lifecycle.mail_transport, "initialize", AsyncMock())
     monkeypatch.setattr(lifecycle, "initialize_billing", AsyncMock(return_value=False))
     monkeypatch.setattr(lifecycle, "run_startup_schema_migrations", AsyncMock())
-    monkeypatch.setattr(lifecycle, "init_db", AsyncMock())
     monkeypatch.setattr(lifecycle, "dispose_db", close_database)
     monkeypatch.setattr(lifecycle.redis_manager, "close", close_redis)
     monkeypatch.setattr(lifecycle.redis_manager, "_client", None)

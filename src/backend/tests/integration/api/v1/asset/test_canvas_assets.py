@@ -13,17 +13,23 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.session import get_db
-from app.core.error.asset_exception import AssetErrorCode, AssetException
-from app.core.object_storage import StorageError, StorageErrorCode
-from app.core.object_storage.identity import StorageLocation
-from app.models.asset import Asset, AssetDeletionOutbox, AssetRepository, CanvasAssetRef
-from app.models.board import BoardMember
-from app.models.user import User
-from app.services.asset import AssetService
-from app.services.asset_cleanup import AssetCleanupService
-from app.services.board_permission import BoardPermissionService
-from app.services.canvas_access import CanvasAccessService
+from app.common.community.errors import AssetErrorCode, AssetException
+from app.infrastructure.database.provider import get_db
+from app.infrastructure.object_storage.base import StorageError, StorageErrorCode
+from app.infrastructure.object_storage.identity import StorageLocation
+from app.modules.community.asset.infrastructure.asset import AssetModuleImpl
+from app.modules.community.cleanup.infrastructure.storage import CleanupStorage
+from app.modules.community.cleanup.module import AssetCleanupModuleImpl
+from app.modules.community.common.infrastructure.asset import (
+    Asset,
+    AssetDeletionOutbox,
+    AssetRepository,
+    CanvasAssetRef,
+)
+from app.modules.community.common.infrastructure.board import BoardMember
+from app.modules.community.common.infrastructure.board_permission import BoardPermissions
+from app.modules.community.common.infrastructure.canvas_access import CanvasAccess
+from app.modules.user.common.infrastructure.schema import User
 from tests.integration.api.v1.board.test_board_member_administration import roster as roster
 from tests.integration.api.v1.canvas.test_canvas_drafts import (
     board_write,
@@ -44,9 +50,9 @@ def images(draft):
     r.canvas_id = UUID(r.canvas["canvas"]["id"])
     r.storage = r.client.app.state.object_storage
     r.location = r.client.app.state.object_storage_location
-    r.repository = AssetRepository()
-    r.access = CanvasAccessService(BoardPermissionService())
-    r.cleanup = AssetCleanupService(r.repository, r.storage, r.location)
+    r.repository = AssetRepository(get_db)
+    r.access = CanvasAccess(BoardPermissions())
+    r.cleanup = AssetCleanupModuleImpl(r.repository, CleanupStorage(r.storage, r.location))
     return r
 
 
@@ -312,7 +318,7 @@ def test_reservation_failure_never_calls_storage_and_cancelled_put_remains_recov
             yield encoded_image()
 
         with pytest.raises(asyncio.CancelledError):
-            await AssetService(r.access, r.repository, r.storage, r.location).upload(
+            await AssetModuleImpl(r.access, r.repository, r.storage, r.location).upload(
                 r.ids["member"], r.canvas_id, chunks()
             )
 
@@ -327,7 +333,9 @@ def test_cleanup_retry_backoff_limit_lease_fencing_and_storage_binding(images, m
     result = upload(r).json()
     assert r.client.delete(result["url"], headers=r.headers["member"]).status_code == 204
     job = stored(r)[1][0]
-    wrong = AssetCleanupService(r.repository, r.storage, StorageLocation("different", {}))
+    wrong = AssetCleanupModuleImpl(
+        r.repository, CleanupStorage(r.storage, StorageLocation("different", {}))
+    )
     assert drain(r, wrong)["skipped"] == 1 and stored(r)[1][0].last_error == "storage_mismatch"
     assert r.client.portal.call(r.repository.retry, job.id)
     first = r.client.portal.call(r.repository.claim, job.id, r.location.fingerprint)
@@ -400,9 +408,9 @@ def test_read_uses_frozen_storage_location_and_rejects_tampered_objects(
 ):
     r = images
     result = upload(r).json()
-    from app.core.config.settings import SETTINGS
+    from app.config.runtime import storage_config
 
-    monkeypatch.setattr(SETTINGS, "OBJECT_STORAGE_LOCAL_ROOT", tmp_path / "other-config")
+    monkeypatch.setattr(storage_config, "OBJECT_STORAGE_LOCAL_ROOT", tmp_path / "other-config")
     assert r.client.get(result["url"], headers=r.headers["member"]).status_code == 200
     asset = stored(r)[0][0]
     r.client.portal.call(r.storage.put, asset.object_key, b"x" * asset.byte_size, "image/webp")
@@ -438,7 +446,9 @@ def test_board_delete_rolls_back_intent_or_commits_durable_parent_independent_cl
 
 def test_quota_and_ready_reference_foreign_key(images, monkeypatch):
     r = images
-    monkeypatch.setattr("app.models.asset.MAX_ASSETS_PER_CANVAS", 1)
+    monkeypatch.setattr(
+        "app.modules.community.common.infrastructure.asset.MAX_ASSETS_PER_CANVAS", 1
+    )
     result = upload(r).json()
     assert upload(r).status_code == 409
     references(r, [UUID(result["id"])])
@@ -479,14 +489,14 @@ def test_populated_sqlite_migration_preserves_document_and_refuses_losing_cleanu
     from sqlalchemy.engine import make_url
 
     from alembic import command
-    from app.core.config.settings import SETTINGS
-    from app.core.db.migrations import _build_alembic_config
+    from app.config.runtime import database_config
+    from app.infrastructure.database.migrations import _build_alembic_config
 
     r = images
     assert upload(r).status_code == 201
     clone = tmp_path / "migration-copy.db"
     with (
-        sqlite3.connect(make_url(SETTINGS.DATABASE_URL).database) as source,
+        sqlite3.connect(make_url(database_config.DATABASE_URL).database) as source,
         sqlite3.connect(clone) as target,
     ):
         source.backup(target)
@@ -494,7 +504,7 @@ def test_populated_sqlite_migration_preserves_document_and_refuses_losing_cleanu
             "SELECT canvas_id,document,revision FROM canvas_documents"
         ).fetchall()
     url = f"sqlite+aiosqlite:///{clone}"
-    monkeypatch.setattr(SETTINGS, "DATABASE_URL", url)
+    monkeypatch.setattr(database_config, "DATABASE_URL", url)
     config = _build_alembic_config(url)
     with pytest.raises(RuntimeError, match="Drain asset cleanup"):
         command.downgrade(config, "0026_canvas_drafts")
@@ -523,19 +533,19 @@ def test_standalone_cleanup_cli_uses_same_isolated_database_and_storage(images):
 
     from sqlalchemy.engine import make_url
 
-    from app.core.config.settings import SETTINGS
+    from app.config.runtime import database_config, storage_config
 
     r = images
     result = upload(r).json()
     assert r.client.delete(result["url"], headers=r.headers["member"]).status_code == 204
     completed = subprocess.run(
-        [sys.executable, "-m", "app.manage_asset_cleanup", "--limit", "5"],
+        [sys.executable, "-m", "app.cli.manage_asset_cleanup", "--limit", "5"],
         env={
             **os.environ,
             "DB_DRIVER": "sqlite+aiosqlite",
-            "DB_NAME": make_url(SETTINGS.DATABASE_URL).database,
+            "DB_NAME": make_url(database_config.DATABASE_URL).database,
             "OBJECT_STORAGE_PROVIDER": "local",
-            "OBJECT_STORAGE_LOCAL_ROOT": str(SETTINGS.OBJECT_STORAGE_LOCAL_ROOT),
+            "OBJECT_STORAGE_LOCAL_ROOT": str(storage_config.OBJECT_STORAGE_LOCAL_ROOT),
             "TRACING_ENABLED": "false",
         },
         capture_output=True,
