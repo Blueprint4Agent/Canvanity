@@ -1,8 +1,8 @@
 # 백엔드 빠른 가이드
 
-Canvanity 커뮤니티 구현은 [도메인 문서](../../notes/community/README.md), 이미지 API·삭제 outbox·정리 CLI는 [Canvas 이미지 에셋](../../notes/community/canvas-assets.md), PUT/CAS·본문과 이미지 참조의 원자 갱신은 [Canvas 본문 저장](../../notes/community/canvas-document-save.md)을 따른다. [게시·단건 공개본](../../notes/community/canvas-publication.md)과 [공개 목록·커서·필터](../../notes/community/canvas-feed.md)는 별도 구현 계약을 따른다. 자동 저장/복구·목록 UI는 후속이다.
+[커뮤니티 설계](../../notes/community.md)에서 기능 범위를 확인합니다. [보드와 선반](../../notes/boards.md)은 회원 권한과 공개 범위를, [캔버스](../../notes/canvases.md)는 본문 저장과 이미지 참조, 게시·목록 조회와 삭제 처리 규칙을 설명합니다.
 
-> Canvanity 적용: 개발 문서·커밋·PR은 한국어이며, src/frontend는 같은 저장소의 일반 디렉터리입니다. 아래 기반 템플릿의 별도 저장소·서브모듈 절차는 적용하지 않습니다. 루트 AGENTS.md와 PROJECT_BRIEF.md를 우선합니다.
+> Canvanity 적용: 개발 문서·커밋·PR은 한국어이며, src/frontend는 같은 저장소의 일반 디렉터리입니다. 아래 기반 템플릿의 별도 저장소·서브모듈 절차는 적용하지 않습니다. 루트 AGENTS.md와 notes/project-setup.md를 우선합니다.
 
 이 문서는 `src/backend` 작업자를 위한 최소 참조 가이드입니다.
 전체 엔지니어링 규칙은 `src/backend/BACKEND.md`를 따르세요.
@@ -18,7 +18,7 @@ Canvanity 커뮤니티 구현은 [도메인 문서](../../notes/community/README
 - 시작 시 백엔드는 현재 `DATABASE_URL`에 대해 Alembic `upgrade head`만 수행(다운그레이드 경로 없음)
 - API 키는 누적 사용량(`request_count`)과 선택적 만료(`expires_at`)를 추적
 - 실시간 SSE 스트림은 `/api/v1/events/stream`에서 제공되며 heartbeat 및 Redis Pub/Sub fan-out을 사용
-- 인증·비밀번호 재설정 메일은 별도 Celery worker가 처리합니다. [실행·이전 가이드](CELERY.md)를 참고하세요.
+- 인증·비밀번호 재설정 메일은 별도 Celery worker가 처리합니다. [실행·이전 가이드](../../notes/infrastructure.md)를 참고하세요.
 - 인증 메일 템플릿은 요청 `Accept-Language`(`en`/`ko`)를 기준으로 로컬라이즈되며 메일 큐 payload까지 전달됨
 - 인증 메일 언어 결정 시 `X-App-Language` 헤더를 `Accept-Language`보다 우선 적용
 - 모든 HTTP 응답은 요청 상관관계 헤더(`X-Request-ID`, `X-Trace-ID`)를 포함하고 백엔드 로그도 같은 컨텍스트 값을 포함
@@ -157,7 +157,7 @@ uv run ruff format .
 
 ## 7) 마이그레이션 및 데이터 운영
 
-- 마이그레이션 실패 대응: `src/backend/MIGRATION_ROLLFORWARD.md`
+- 마이그레이션 실패 대응: `src/backend/DB_BACKUP_RESTORE.md`
 - DB 백업/복구 런북: `src/backend/DB_BACKUP_RESTORE.md`
 - Alembic revision 규칙:
 1. `revision` 형식: `NNNN_snake_case`

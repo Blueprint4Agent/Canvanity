@@ -31,17 +31,11 @@ HARNESS = {
     "verification_contract.py",
     "test_verification_backend.py",
     "test_verification_contract.py",
-    "git_hooks.py",
-    "validate_git_governance.py",
-    "validate-git-governance.sh",
     "test_verification.py",
     "test_verification_scope.py",
     "test_verification_areas.py",
     "test_verification_runner.py",
     "test_verification_cache.py",
-    "test_git_hooks.py",
-    "test_performance_governance.py",
-    "test_page_family_governance.py",
 }
 
 
@@ -54,7 +48,7 @@ def owned_areas(path, parent):
         return (
             set()
         )  # Documentation anywhere; executable/config files are never matched.
-    if path.startswith((".githooks/", ".github/WORKLOG_TEMPLATE")):
+    if path.startswith(".githooks/"):
         return {"governance"}
     if path.startswith("scripts/") and name in HARNESS:
         return {"harness"}

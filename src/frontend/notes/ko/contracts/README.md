@@ -1,12 +1,12 @@
 # Canvanity API 계약
 
 타입 생성 입력은 프런트엔드의 `contracts/openapi.json`이고 출처는 `contracts/source.json`입니다.
-루트 `contracts/openapi.json`과 소비자 계약·생성 타입을 Canvanity의 같은 커밋/PR에서 갱신합니다.
+루트 `src/contracts/openapi.json`과 소비자 계약·생성 타입을 Canvanity의 같은 커밋/PR에서 갱신합니다.
 출처의 `ref: same-commit`은 현재 통합 변경을 뜻합니다.
 루트 `make frontend-api-generate`로 타입을 만들고 `make verify-plan` → `make verify`를 실행합니다.
 설치·빌드는 고정된 로컬 입력을 사용하며 실행 중인 서버에서 계약을 가져오지 않습니다.
 
-현재 동작 기준은 같은 커밋의 루트 `contracts/README.md`와 도메인 구현 계약입니다.
+현재 동작 기준은 같은 커밋의 루트 `notes/contracts.md`와 도메인 구현 계약입니다.
 경로·operation ID·에러 코드·쿠키/bearer 인증·OAuth 리다이렉트·readiness·SSE 동작이 같아야 합니다.
 OpenAPI 일치만으로 런타임 호환성이 입증되지는 않습니다. 기존 refresh-token·realtime 제한은 유지합니다.
 Spring Boot 구현 시 제공자 중립 계약 저장소로 승격할 수 있습니다.

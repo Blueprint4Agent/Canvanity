@@ -48,8 +48,17 @@ flowchart LR
 - 각 모듈의 `interface.py`가 공개 연산을 정의한다. 예를 들어 [보드 개설 라우터](../src/backend/app/routers/v1/board.py)는 `CreateBoardInput`을 [CreateBoard](../src/backend/app/usecases/community/board.py)에 전달한다. 유스케이스는 [BoardModule](../src/backend/app/modules/community/board/interface.py)의 `create`를 호출하고, [구현체](../src/backend/app/modules/community/board/infrastructure/board.py)는 [저장소 계약](../src/backend/app/modules/community/common/repository.py)을 통해 같은 트랜잭션에서 초기 데이터를 저장한다. 라우터는 결과의 `value`를 사용해 응답과 `Location` 헤더를 설정한다.
 - 형제 모듈 사이에는 공개 인터페이스를 포함한 직접 의존을 두지 않는다. `common/`은 개별 모듈을 가져오지 않는다.
 - `app/common/community/`에 공유 DTO와 값, 입력 제한, 오류를 둔다. [저장소와 트랜잭션](../src/backend/app/modules/community/common/infrastructure/)은 보드·캔버스·에셋 등 여러 테이블을 함께 잠그는 동작을 소유한다. 이 경로의 `BoardPermissions`와 `CanvasAccess`는 현재 정책과 접근 조건을 평가한다.
-- [본문 저장](community/canvas-document-save.md)은 문서 버전과 이미지 참조를 같은 트랜잭션에서 갱신한다. [게시](community/canvas-publication.md)는 메타데이터·문서·게시 버전을 확인한 뒤 공개본에 태그와 이미지 참조를 고정한다. 초안만 변경한 경우 기존 공개본을 유지한다.
-- [좋아요](community/canvas-likes.md)와 [댓글](community/canvas-comments.md)은 게시본 접근을 검사할 때 계산한 동작별 권한을 같은 트랜잭션 안에서만 재사용한다. 다음 요청에서는 현재 회원 상태, 등급, 보드 기본 정책과 선반별 정책을 다시 읽는다.
-- [이미지 업로드](community/canvas-assets.md)는 저장 의도를 먼저 커밋하고 DB 잠금 밖에서 파일을 저장한 뒤, 권한을 다시 확인해 사용 가능 상태로 바꾼다. 실패한 파일의 정리는 삭제 outbox와 워커가 맡는다. [정리 유스케이스](../src/backend/app/usecases/community/cleanup.py)가 `cleanup` 모듈의 에셋 정리와 활동 기록 만료 작업을 각각 호출한다.
+- [본문 저장](canvases.md#본문-저장)은 문서 버전과 이미지 참조를 같은 트랜잭션에서 갱신한다. [게시](canvases.md#게시와-열람)는 메타데이터·문서·게시 버전을 확인한 뒤 공개본에 태그와 이미지 참조를 고정한다. 초안만 변경한 경우 기존 공개본을 유지한다.
+- [좋아요와 댓글](canvases.md#좋아요와-댓글)은 게시본 접근을 검사할 때 계산한 동작별 권한을 같은 트랜잭션 안에서만 재사용한다. 다음 요청에서는 현재 회원 상태, 등급, 보드 기본 정책과 선반별 정책을 다시 읽는다.
+- [이미지 업로드](canvases.md#이미지와-삭제-복구)는 저장 의도를 먼저 커밋하고 DB 잠금 밖에서 파일을 저장한 뒤, 권한을 다시 확인해 사용 가능 상태로 바꾼다. 실패한 파일의 정리는 삭제 outbox와 워커가 맡는다. [정리 유스케이스](../src/backend/app/usecases/community/cleanup.py)가 `cleanup` 모듈의 에셋 정리와 활동 기록 만료 작업을 각각 호출한다.
 
-세부 규칙은 [백엔드 개발 가이드](../src/backend/BACKEND.md), [커뮤니티 기능별 문서](community/README.md), [테스트 가이드](../src/backend/TEST.md)를 따른다.
+세부 규칙은 [백엔드 개발 가이드](../src/backend/BACKEND.md), [커뮤니티 기능별 문서](community.md), [테스트 가이드](../src/backend/TEST.md)를 따른다.
+
+## 검색과 페이지네이션
+
+관리자 사용자 목록처럼 전체 건수를 제공하는 경로는 [공용 쿼리](../src/backend/app/http/dependencies/query.py)의 `PageQuery`, `PageSizeQuery`, `SearchQuery`를 사용한다. `page`는 1부터, `page_size`는 1~100까지이며 기본값은 20이다. 검색어가 200자를 넘으면 422로 거부한다. `DirectoryModule`이 양끝 공백을 제거한 뒤 빈 검색어를 필터에서 제외한다.
+
+- [사용자 목록 저장소](../src/backend/app/modules/user/directory/infrastructure/repository.py)는 `icontains(search, autoescape=True)`로 퍼센트 기호와 밑줄을 문자 그대로 검색한다. 대소문자 비교는 DB와 정렬 규칙에 의존한다.
+- 개수와 목록에 같은 권한·필터를 적용하고 고유 키로 동률을 해소한 뒤 `(page - 1) * page_size`와 한도를 SQL에 적용한다. 관리자 목록은 ID 내림차순이다. `PageResponse`의 `items`, `total`, `page`, `page_size`를 유지하고 전체 통계와 검색 건수를 구분한다. 범위 밖 페이지도 200과 빈 목록, 실제 건수와 요청 페이지를 반환한다.
+- [캔버스 피드](canvases.md#목록과-커서)처럼 계속 증가하는 목록은 조회 조건에 묶인 커서를 사용한다. 페이지 사이의 고정 스냅샷을 보장하지 않는다. 기존 API 키 목록은 전체 반환 계약을 유지한다.
+- [프런트 목록 훅](../src/frontend/notes/collections.md)은 서버 검색 시 제출한 값, 로컬 검색 시 입력값을 사용한다. 검색·필터·페이지 크기가 바뀌면 첫 페이지로 돌아간다. 응답 전에는 총건수를 추정해 페이지를 보정하지 않는다. 계정 전환 시 이전 요청을 취소하고 늦게 도착한 결과를 버린다. 검증에는 문자 검색, 권한별 건수, 빈 결과, 페이지 보정과 이전 계정 응답 차단을 포함한다.

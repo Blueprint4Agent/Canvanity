@@ -4,7 +4,7 @@
 
 ## 0) 범위와 우선순위
 
-- 범위: B4React 저장소 하위 전체
+- 범위: `src/frontend` 하위 전체
 - 프론트엔드 작업 전 읽기 순서:
 
 1. 루트 `AGENTS.md`
@@ -122,7 +122,7 @@ flowchart LR
 ## 1) 포맷팅과 린팅
 
 - 프론트 코드 포맷의 기준은 Prettier입니다.
-- 커밋 전 필수 (B4React 저장소에서 실행):
+- 커밋 전 필수 (`src/frontend`에서 실행):
 
 1. `npm run format`
 2. `npm run format:check`
@@ -289,7 +289,7 @@ flowchart LR
 3. `npm run build:strict` (로컬 계약 사용)
 4. `npm run build:desktop`은 FastAPI 복사 없이 공용 asset만 빌드
 
-- 빌드는 자체 `dist/`만 생성하며 백엔드 패키징은 부모 저장소가 담당합니다.
+- 빌드는 자체 `dist/`만 생성하며 백엔드 패키징은 저장소 루트의 빌드 도구가 담당합니다.
 
 ## 8) 국제화(i18n) 규칙 (필수)
 
@@ -312,7 +312,7 @@ flowchart LR
 
 ## 독립 빌드 규칙
 
-`npm run build`, `build:web`, `build:desktop`은 모두 자체 `dist/`만 생성합니다. 부모 저장소로 파일을 복사하지 않습니다. API 타입 생성과 `build:sync`, `build:strict`는 로컬 계약을 사용합니다. 백엔드 패키징은 소비 저장소의 책임입니다.
+`npm run build`, `build:web`, `build:desktop`은 모두 자체 `dist/`만 생성합니다. 저장소 루트로 파일을 복사하지 않습니다. API 타입 생성과 `build:sync`, `build:strict`는 로컬 계약을 사용합니다. 백엔드 패키징은 소비 저장소의 책임입니다.
 
 ## 컴포넌트 크기와 툴팁 배치
 
@@ -486,7 +486,7 @@ AppConfigProvider가 앱 인스턴스별 메모리 설정과 진행 중인 /conf
 
 ## 상태 소유권·메모화 루프 (기본 절차)
 
-런타임 변경마다 상태 소유자·소비자·빈도 확인 → 로컬 상태 분리 → 같은 props의 비용 있는 자식에 React.memo 적용 또는 미적용 이유 기록 → 필요한 props·계산 참조 안정화 → 생략한 작업과 필요한 갱신 검증 → 근거 기록 순서로 진행합니다. 현재는 Provider와 도메인 훅을 유지하며 향후 빈번한 화면 간 클라이언트 상태는 Zustand, 복잡한 이벤트 기반 도메인 상태는 Redux Toolkit을 검토합니다. [상태 목록·도입 기준·하네스](react-performance.md)를 참고하세요. `make check`에서 보호된 경계를 검사하고 Git 하네스는 런타임 작업 기록에 State Ownership/Memoization/Performance Evidence를 요구합니다. AdminUserTable은 기존 items 참조와 언어별 날짜 포맷터를 사용해 memo화하며 API 훅은 계속 페이지가 소유합니다.
+런타임 변경마다 상태 소유자·소비자·빈도 확인 → 로컬 상태 분리 → 같은 props의 비용 있는 자식에 React.memo 적용 또는 미적용 이유 기록 → 필요한 props·계산 참조 안정화 → 생략한 작업과 필요한 갱신 검증 → 근거 기록 순서로 진행합니다. 현재는 Provider와 도메인 훅을 유지하며 향후 빈번한 화면 간 클라이언트 상태는 Zustand, 복잡한 이벤트 기반 도메인 상태는 Redux Toolkit을 검토합니다. [상태 목록·도입 기준·하네스](react-performance.md)를 참고하세요. `make check`에서 보호된 경계를 검사하고 런타임 변경의 상태 소유권, 메모화 판단, 성능 검증 결과는 PR 설명이나 커밋 본문에 남깁니다. AdminUserTable은 기존 items 참조와 언어별 날짜 포맷터를 사용해 memo화하며 API 훅은 계속 페이지가 소유합니다.
 
 AvatarUploadField의 파일 선택 label과 제거 Button은 동일한 공통 control-height 토큰을 사용합니다. 설정 화면에서도 높이를 다르게 덮어쓰지 않습니다. 터치 환경의 프로필 버튼은 최소 44px를 유지합니다.
 
@@ -503,7 +503,7 @@ Tauri 실행기는 dev/build/bundle과 모바일 dev/build에 productName·ident
 병합하고 기존 창 크기를 유지합니다. 명시적인 CLI config가 우선합니다. npm/Make
 실행기를 사용해야 적용되며 원시 tauri 바이너리 직접 호출은 이 처리를 거치지 않습니다.
 패키지·crate·소스 모듈명과 네이티브 설치 아이콘은 유지합니다. 변경 후 Vite를 재시작하고
-다시 빌드하세요. 부모 저장소는 project.local.json과 public/project-brand/를 생성할 수
+다시 빌드하세요. 루트의 브랜딩 도구는 project.local.json과 public/project-brand/를 생성할 수
 있지만 B4React는 부모 파일을 직접 읽지 않습니다. 원본 공개 설정을 부모에 보관하고
 CI/배포 전에 생성하세요. `make project-config-check`가 검증·HTML·실행기 병합을,
 `make test-routes`가 기본/커스텀 브랜드의 한·영 프로덕션 화면을 확인합니다.
@@ -512,7 +512,7 @@ CI/배포 전에 생성하세요. `make project-config-check`가 검증·HTML·�
 
 `make style-studio`는 `B4F_STYLE_STUDIO=1`로 Vite를 로컬 루프백 주소에 실행합니다.
 오른쪽 고정 패널에서 기존 쇼케이스 컴포넌트의 스타일을 편집합니다. 색상·모양·글꼴·간격은 접어서 볼 수 있고 적용/초기화 버튼은 항상 보입니다. 좁은 화면에서는 스타일 버튼으로 엽니다. 경로는 표시하지 않으며 상단의 파일 다시 읽기 버튼으로 초안을 버리고 `src/styles/app.css`를 다시 불러옵니다.
-Vite 자체 프로젝트 루트만 사용하고 부모 저장소는 읽지 않습니다. 일반 개발 실행,
+Vite 자체 프로젝트 루트만 사용하고 저장소 루트의 설정을 직접 읽지 않습니다. 일반 개발 실행,
 프로덕션과 Tauri 빌드에는 편집 UI/파일 API가 없습니다. 외부 공개나 프록시로 공유하지 않는 로컬 개발 도구입니다.
 
 `src/dev/styleTokens.json`이 라이트/다크의 배경·패널·입력·글자·버튼·호버 색상과
@@ -634,7 +634,7 @@ AccountDeletionDialog는 설정과 검색 가능한 `AccountDeletionDialog + Inp
 
 [결제 UI 소유권·예시 가격·반환 검증](billing.md)을 따릅니다. 플랜 화면은 지연 로딩하며 서버에서 조회한 가격과 기간 종료 시 변경 예약을 표시합니다. 카드·Link 등록은 기존 인증 API로 처리합니다. 선택한 플랜이나 반환 쿼리를 결제 성공·권한으로 간주하지 않습니다.
 
-UI 변경 전 [페이지 유형별 일관성](page-families.md)을 따릅니다. 기준 화면을 고르고 셸·제목/본문 간격·표면·글꼴·버튼·반응형 규칙을 재사용합니다. 필수 Page Family 작업 기록과 브라우저 비교 결과, 범위가 명확한 예외를 남깁니다. 참고 이미지는 기존 유형 규칙을 대체하지 않습니다.
+UI 변경 전 [페이지 유형별 일관성](page-families.md)을 따릅니다. 기준 화면을 고르고 셸·제목/본문 간격·표면·글꼴·버튼·반응형 규칙을 재사용합니다. 기준 화면, 공통 규칙, 예외의 범위와 이유, 브라우저 비교 결과를 PR 설명이나 커밋 본문에 남깁니다. 참고 이미지는 기존 유형 규칙을 대체하지 않습니다.
 
 계정 이름 변경 성공은 프로필 사진 저장과 동일하게 기존 성공 토스트만 표시합니다. 성공 InlineMessage와 빈 피드백 영역을 표시하지 않으며, 이름 저장 실패 안내는 해당 입력란 옆에 유지합니다.
 

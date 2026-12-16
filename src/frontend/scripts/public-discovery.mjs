@@ -52,6 +52,7 @@ export function discoveryAssets(options, stylesheets) {
         const prompt = home.promptBuilder;
         const url = publicRoot + pathname;
         const other = locale === "en" ? "ko" : "en";
+        const notesRoot = `${repository}/blob/main/notes/`;
         const docRoot = `${repository}/blob/main/${locale === "ko" ? "notes/ko/" : ""}`;
         const link = (href, text) => `<a href="${escape(href)}">${escape(text)}</a>`;
         const section = (id, title, body) =>
@@ -74,7 +75,7 @@ make frontend-dev</code></pre><p class="public-discovery__copy">${escape(copy.op
 )}
 ${section("workflow", copy.workflow, `<p class="public-discovery__copy">${escape(copy.workflowBody)}</p>`)}
 ${section("configuration", copy.boundaries, `<p class="public-discovery__copy">${escape(copy.boundariesBody)}</p>`)}
-${section("documentation", copy.links, `<ul class="public-discovery__links"><li>${link(docRoot + "DEPLOY.md", copy.deployment)}</li><li>${link(docRoot + (locale === "ko" ? "" : "notes/") + "account-profile.md", copy.auth)}</li><li>${link(docRoot + "contracts/README.md", copy.contracts)}</li></ul>`)}
+${section("documentation", copy.links, `<ul class="public-discovery__links"><li>${link(notesRoot + "deploy.md", copy.deployment)}</li><li>${link(notesRoot + "authentication.md", copy.auth)}</li><li>${link(notesRoot + "contracts.md", copy.contracts)}</li></ul>`)}
 </main><footer class="home-overview__footer"><span>Blueprint4Agent</span><p>${escape(copy.license)}</p></footer></div>`;
         const html = `<!doctype html><html lang="${locale}"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escape(copy.title)}</title><meta name="description" content="${escape(copy.description)}" /><meta name="robots" content="index, follow" /><link rel="canonical" href="${escape(url)}" />${alternates}<meta property="og:type" content="website" /><meta property="og:title" content="${escape(copy.title)}" /><meta property="og:description" content="${escape(copy.description)}" /><meta property="og:url" content="${escape(url)}" /><meta property="og:image" content="${escape(publicRoot)}/icons/b4a-banner.png" /><meta name="twitter:card" content="summary_large_image" /><link rel="icon" href="/icons/b4a-favicon.svg" />${stylesheets.map((file) => `<link rel="stylesheet" href="/${escape(file)}" />`).join("\n")}</head><body class="public-discovery"><script>const theme = matchMedia('(prefers-color-scheme: dark)'); const applyTheme = () => { document.documentElement.dataset.theme = theme.matches ? 'dark' : 'light'; }; applyTheme(); theme.addEventListener('change', applyTheme);</script>${body}</body></html>`;
         assets[pathname.slice(1) + "index.html"] = html.replace(

@@ -31,14 +31,14 @@ desktop-dev: ## Run Tauri development shell
 	$(NPM) run tauri:dev
 desktop-build: ## Build Tauri packages (requires Rust and platform dependencies)
 	$(NPM) run tauri -- build
-git-governance-check: ## Validate branch, commit, worklog, and PR metadata
+git-governance-check: ## Validate branch, commit, and PR metadata
 	$(MAKE) -C ../.. git-governance-check
 
 export COMMIT_TITLE COMMIT_BODY_FILE PR_TITLE PR_BODY_FILE MERGE_METHOD ALLOW_NON_MERGE_METHOD
 
 .PHONY: git-governance-pr-check
 git-governance-pr-check: ## Validate actual PR metadata locally (PR_NUMBER) or a supplied event
-	@if [ -n "$(PR_NUMBER)" ]; then python3 scripts/git_hooks.py pr-check "$(PR_NUMBER)"; elif [ -n "$(GITHUB_EVENT_PATH)" ]; then $(MAKE) -C ../.. git-governance-check --event-file "$(GITHUB_EVENT_PATH)"; else echo 'Set PR_NUMBER or GITHUB_EVENT_PATH' >&2; exit 1; fi
+	$(MAKE) -C ../.. git-governance-pr-check
 
 .PHONY: architecture-check
 architecture-check: ui-composition-check react-performance-check ## Check pages/components runtime dependency boundaries
@@ -60,11 +60,9 @@ test-production: build ## Verify production lazy-route loading and recovery in C
 	$(NPM) run test:e2e -- --config playwright.production.config.ts
 
 .PHONY: react-performance-check
-react-performance-check: ## Guard config ownership, route splitting, memo boundaries and review policy
+react-performance-check: ## Guard config ownership, route splitting, and memo boundaries
 	node scripts/check-react-performance.mjs
 	node --test scripts/check-react-performance.test.mjs
-	python3 -m unittest discover -s scripts -p 'test_performance_governance.py'
-	python3 -m unittest discover -s scripts -p 'test_page_family_governance.py'
 
 .PHONY: project-config-check
 project-config-check: ## Validate optional public app branding and Tauri identity
@@ -94,7 +92,7 @@ verification-test: ## Test change classification and verification selection
 hooks-install: ## Install commit-msg and pre-push hooks in this clone
 	$(MAKE) -C ../.. hooks-install
 hooks-test: ## Test Git hooks and verification receipt invalidation
-	python3 -m unittest discover -s scripts -p 'test_git_hooks.py'
+	$(MAKE) -C ../.. hooks-test
 	python3 -m unittest discover -s scripts -p 'test_verification_cache.py'
 
 .PHONY: test-selected test-ui-selected
@@ -127,7 +125,7 @@ check-app: api-check ## Validate application code without unrelated tooling self
 	$(NPM) run typecheck
 app-tooling-test: ## Test architecture/UI/performance checker fixtures
 	node --test scripts/check-ui-composition.test.mjs scripts/check-react-performance.test.mjs
-verification-harness-test: ## Verify independent classifier, scheduler, receipts and governance fixtures
+verification-harness-test: ## Verify frontend classifier, scheduler and receipts
 	python3 -m unittest discover -s scripts -p 'test_*.py'
 discovery-check: ## Validate discovery and public identity fixtures
 	node --test scripts/public-discovery.test.mjs

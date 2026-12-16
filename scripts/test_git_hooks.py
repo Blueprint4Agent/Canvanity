@@ -8,74 +8,9 @@ import subprocess
 import tempfile
 import unittest
 
-import validate_git_governance as governance
-
 SOURCE = Path(__file__).resolve().parent.parent
 TITLE = "docs: update fixture guide"
 BODY = "\n\nChanges:\n- Update guide.\n\nAffected Files:\n- README.md\n\nVerification:\n- Fixture.\n"
-
-
-class UpstreamHistoryTests(unittest.TestCase):
-    """Exercise the real Git graph without trusting any mutable upstream ref."""
-
-    def setUp(self):
-        root = tempfile.TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(root.name)
-        governance.git("init", "-q", "-b", "main")
-        governance.git("config", "user.name", "Fixture")
-        governance.git("config", "user.email", "fixture@example.com")
-        Path(".github").mkdir()
-        Path(".github/WORKLOG_TEMPLATE.md").write_text("# Commit Title\n")
-        self.archive = Path("worklog/0001-archive.md")
-        self.archive.parent.mkdir()
-        self.archive.write_text("Earlier worklog format.\n")
-        self.before = self.snapshot()
-        self.archive.unlink()
-        retired = self.snapshot()
-        self.invalid = self.snapshot("invalid")
-        release = self.snapshot()
-        pins = patch.multiple(governance, WORKLOG_RETIREMENT=retired, UPSTREAM_RELEASE=release)
-        pins.start()
-        self.addCleanup(pins.stop)
-
-    def snapshot(self, message=TITLE + BODY):
-        governance.git("add", "-A")
-        governance.git("commit", "-q", "--allow-empty", "-m", message)
-        return governance.git("rev-parse", "HEAD")
-
-    def test_only_pinned_history_uses_message_only_checks(self):
-        governance.check_commit(governance.WORKLOG_RETIREMENT)
-        governance.check_commit(governance.UPSTREAM_RELEASE)
-        with self.assertRaisesRegex(ValueError, "Conventional"):
-            governance.check_commit(self.invalid)
-        with self.assertRaisesRegex(ValueError, "Commit Title"):
-            governance.check_commit(self.before)
-        downstream = self.snapshot()
-        governance.git("update-ref", "refs/remotes/upstream/main", downstream)
-        with self.assertRaisesRegex(ValueError, "worklog"):
-            governance.check_commit(downstream)
-
-    def test_restoration_needs_its_own_log_and_exact_archive(self):
-        governance.git("checkout", self.before, "--", str(self.archive))
-        self.assertEqual(governance.authored_logs([str(self.archive)]), [])
-        with self.assertRaisesRegex(ValueError, "add or modify a worklog"):
-            governance.check_commit(self.snapshot())
-        governance.git("switch", "-q", "--detach", governance.UPSTREAM_RELEASE)
-        governance.git("checkout", self.before, "--", str(self.archive))
-        log = self.archive.with_name("0002-current.md")
-        log.write_text("\n".join(
-            f"# {key}\n\n{TITLE if key == 'Commit Title' else 'Fixture evidence.'}\n"
-            for key in governance.WORKLOG_SECTIONS
-        ))
-        restored = self.snapshot()
-        self.archive.write_text("Changed archive.\n")
-        governance.check_commit(restored)
-        governance.git("add", str(self.archive))
-        self.assertEqual(governance.authored_logs([str(self.archive)]), [str(self.archive)])
-        with self.assertRaisesRegex(ValueError, "Commit Title"):
-            governance.check_commit(self.snapshot())
 
 
 class GitHookTests(unittest.TestCase):
@@ -111,33 +46,23 @@ class GitHookTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
-    def prepare(self, stage_log=True):
+    def prepare(self):
         (self.root / "README.md").write_text("Updated guide\n")
-        log = self.root / "worklog/0001-fixture-guide.md"
-        log.parent.mkdir(exist_ok=True)
-        sections = ["Commit Title", "Changed File Scope", "Reason", "Design", "Verification Plan", "Impact", "Loop Alignment", "Verification"]
-        log.write_text("\n".join(f"# {s}\n\n{TITLE if s == 'Commit Title' else 'Fixture evidence.'}\n" for s in sections))
         self.command("git", "add", "README.md")
-        if stage_log:
-            self.command("git", "add", "worklog")
 
     def commit(self):
         self.prepare()
         self.command("git", "commit", "-qm", TITLE + BODY)
 
-    def test_commit_message_and_staged_worklog_are_required(self):
-        self.prepare(stage_log=False)
-        self.assertIn("worklog", self.command("git", "commit", "-qm", TITLE + BODY, ok=False))
-        self.command("git", "add", "worklog")
+    def test_commit_requires_valid_metadata_with_only_the_changed_file(self):
+        self.prepare()
+        self.assertIn("missing/empty Changes", self.command("git", "commit", "-qm", TITLE, ok=False))
         self.assertIn("invalid Conventional", self.command("git", "commit", "-qm", "invalid" + BODY, ok=False))
         self.command("git", "commit", "-qm", TITLE + BODY)
 
     def test_korean_commit_and_pr_titles(self):
         self.prepare()
         title = "docs: 한국어 개발 문서를 갱신한다"
-        log = self.root / "worklog/0001-fixture-guide.md"
-        log.write_text(log.read_text().replace(TITLE, title))
-        self.command("git", "add", "worklog")
         self.command("git", "commit", "-qm", title + BODY)
         body = self.root / ".git/pr.md"
         body.write_text("\n".join(f"## {h}\n\n검증한 변경 내용.\n" for h in ("Summary", "Scope", "Reason", "Verification", "Documentation", "Risk / Impact")))

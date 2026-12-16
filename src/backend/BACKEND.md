@@ -1,6 +1,6 @@
 # 백엔드 엔지니어링 가이드
 
-> Canvanity 적용: 개발 문서·커밋·PR은 한국어이며, src/frontend는 같은 저장소의 일반 디렉터리입니다. 루트 AGENTS.md와 PROJECT_BRIEF.md를 우선합니다.
+> Canvanity 적용: 개발 문서·커밋·PR은 한국어이며, src/frontend는 같은 저장소의 일반 디렉터리입니다. 루트 AGENTS.md와 notes/project-setup.md를 우선합니다.
 
 이 프로젝트는 에이전트 중심 코딩 패턴에 맞춰 최적화되어 있으며, 사람과 에이전트 모두 일관되고 높은 품질의 결과를 유지하기 위해 동일한 규칙을 따라야 합니다.
 
@@ -47,7 +47,7 @@ flowchart LR
 - `app/routers/v1/router.py`를 `/api/v1`에 등록합니다. FastAPI 의존성은 `app/http/dependencies/`에 둡니다. 세션 전용, API 키 허용, 관리자 및 사용자 목록 권한은 각 경로의 인증 계약을 따릅니다. 요청 크기 제한, 쿠키, 헤더, 리다이렉트와 SSE 프레임은 전송 계층에 둡니다.
 - 요청·응답 Pydantic 모델은 경로 가까이에 두고 공용 모델은 `app/routers/common/`에서 가져옵니다. 새 JSON 입력은 `RequestModel`로 알 수 없는 필드를 거부합니다. 커뮤니티에서 공유하는 데이터 타입과 제한은 `app/common/community/`에 둡니다.
 - 라우터 데코레이터 아래에 `@inject`를 붙이고 키워드 전용 인자로 유스케이스를 선언합니다. 요청을 유스케이스 입력으로 변환한 뒤 `await operation.execute(data)`를 호출합니다. `main.py`의 직접 등록 경로도 업무를 위임합니다.
-- 모놀리식 빌드는 `app/static/dist`에 배치합니다. SPA fallback은 비 API HTML 탐색에 한정하며 API 오류와 누락된 정적 파일의 404를 유지합니다. [배포 가이드](../../notes/monolithic-deployment.md)를 따릅니다.
+- 모놀리식 빌드는 `app/static/dist`에 배치합니다. SPA fallback은 비 API HTML 탐색에 한정하며 API 오류와 누락된 정적 파일의 404를 유지합니다. [배포 가이드](../../notes/deployment.md)를 따릅니다.
 
 ### 유스케이스와 모듈
 
@@ -67,7 +67,7 @@ flowchart LR
 ### 실시간 이벤트와 백그라운드 작업
 
 - 문의 변경과 알림함 기록은 같은 트랜잭션으로 처리하고 커밋한 뒤에만 갱신 이벤트를 발행합니다. 알림 삭제 후에도 중복 방지 키를 보존합니다. SSE 연결은 현재 사용자 ID에 바인딩하며 [이벤트 유스케이스](app/usecases/events/stream_events.py)와 `app/infrastructure/realtime/`에서 구독·heartbeat·전송을 처리합니다. 연결이 끊긴 동안의 변경은 API 재조회로 복구합니다.
-- 메일 요청은 `MailModule`을 통합니다. 워커는 큐 입력 검증과 Celery 재시도를 담당합니다. 모듈은 만료·재시도 한도·배송·실패 보관을 담당합니다. DB와 브로커 사이의 유실을 복구해야 하는 작업은 outbox와 재처리 경로를 둡니다. [백그라운드 작업](CELERY.md)에서 실행 조건을 확인합니다.
+- 메일 요청은 `MailModule`을 통합니다. 워커는 큐 입력 검증과 Celery 재시도를 담당합니다. 모듈은 만료·재시도 한도·배송·실패 보관을 담당합니다. DB와 브로커 사이의 유실을 복구해야 하는 작업은 outbox와 재처리 경로를 둡니다. [백그라운드 작업](../../notes/infrastructure.md)에서 실행 조건을 확인합니다.
 
 ## 1) 포맷팅 및 린팅 (Ruff 우선)
 
@@ -78,7 +78,7 @@ flowchart LR
 - 자동 수정·포맷팅이 필요하면 `make backend-format`을 사용하고 diff를 확인해 무관한
   변경을 보존합니다. 이미 통과하는 코드에 수정 명령을 반드시 실행할 필요는 없습니다.
 - 커밋 전 루트 `make verify-plan` / `make verify`가 필요한 린트·포맷 검사·아키텍처·
-  테스트·계약을 선택합니다. `notes/verification.md`를 따르며 개별 명령으로 계획을 축소하지 않습니다.
+  테스트·계약을 선택합니다. `notes/development.md`를 따르며 개별 명령으로 계획을 축소하지 않습니다.
 
 - 라인 길이 및 포맷팅 동작은 `src/backend/pyproject.toml`의 Ruff 설정을 따릅니다.
 - `black`/`isort` 섹션이 있더라도 Ruff 명령을 기본 워크플로로 사용합니다.
@@ -104,9 +104,9 @@ flowchart LR
 
 ## 4) 계약과 검증
 
-1. 라우터·스키마를 변경하면 루트 `make contract-export`로 `contracts/openapi.json`을 갱신합니다. [계약 가이드](../../contracts/README.md)에 따라 `src/frontend/contracts/openapi.json`과 출처 정보를 함께 동기화하고 `make frontend-api-generate`로 타입을 생성합니다.
+1. 라우터·스키마를 변경하면 루트 `make contract-export`로 `src/contracts/openapi.json`을 갱신합니다. [계약 가이드](../../notes/contracts.md)에 따라 `src/frontend/contracts/openapi.json`과 출처 정보를 함께 동기화하고 `make frontend-api-generate`로 타입을 생성합니다.
 2. `make contract-check`와 `make frontend-api-check`의 계약·생성 타입 일치 여부를 확인합니다. 보호 경로의 인증 오류, SSE의 스트림 스키마, 리다이렉트와 JSON 응답을 구분합니다.
-3. [테스트 규칙](TEST.md)과 [검증 정책](../../notes/verification.md)에 따라 루트에서 `make verify-plan` 후 `make verify`를 실행합니다. 브랜치 전체는 두 명령에 같은 `VERIFY_BASE`를 지정합니다. 시작·완료 시 진입점과 공개 계약, SQL 및 권한 경계, 오류와 커밋 후 처리도 수동으로 확인합니다.
+3. [테스트 규칙](TEST.md)과 [검증 정책](../../notes/development.md)에 따라 루트에서 `make verify-plan` 후 `make verify`를 실행합니다. 브랜치 전체는 두 명령에 같은 `VERIFY_BASE`를 지정합니다. 시작·완료 시 진입점과 공개 계약, SQL 및 권한 경계, 오류와 커밋 후 처리도 수동으로 확인합니다.
 
 ## 5) DB 마이그레이션 규칙 (Alembic)
 
@@ -144,7 +144,7 @@ flowchart LR
 4. Revision id는 `NNNN_snake_case` 형식
 5. Revision id 길이는 32자 이하
 6. 공유/운영 환경에서는 마이그레이션 실패 시 rollforward-first 원칙 적용 (기본: no downgrade)
-7. 마이그레이션 사고 대응은 `src/backend/MIGRATION_ROLLFORWARD.md`를 따름
+7. 마이그레이션 사고 대응은 `src/backend/DB_BACKUP_RESTORE.md`를 따름
 8. 백업/복구 작업은 `src/backend/DB_BACKUP_RESTORE.md`를 따름
 
 ## Trace ID 연결
@@ -163,7 +163,7 @@ X-Trace-ID, 새로 생성한 ID를 사용합니다. 이 대체 ID는 Tempo에 tr
 Celery ContextTask는 task_log_context로 task ID와 trace ID를 설정하고 작업 종료 시
 복원합니다. 이전 작업의 컨텍스트나 HTTP request ID를 가져오지 않습니다.
 메일 재시도에도 동일한 Celery ID와 전달된 trace header가 유지됩니다. 이는 로그
-상관관계이며 OTel span 전파는 아닙니다. 자세한 실행·실패 정책은 [Celery](CELERY.md)를
+상관관계이며 OTel span 전파는 아닙니다. 자세한 실행·실패 정책은 [Celery](../../notes/infrastructure.md)를
 따릅니다. 기존 RedisTaskQueueWorker는 제거했습니다.
 
 ## 인증 이메일 표시
@@ -216,11 +216,11 @@ docker compose exec app .venv/bin/python -m app.cli.manage_user_role --email per
 
 ## 공용 목록 규칙
 
-새 offset 목록 API는 공용 쿼리 타입과 `PageResponse`를 사용합니다. 검증·문자 검색·정렬·건수·프론트엔드 연결은 [검색과 페이지네이션](../../notes/collections.md)을 따릅니다. 기존 API 키 전체 목록은 별도 계약 전환 전까지 명시적인 호환성 예외입니다.
+새 offset 목록 API는 공용 쿼리 타입과 `PageResponse`를 사용합니다. 검증·문자 검색·정렬·건수·프론트엔드 연결은 [검색과 페이지네이션](../../notes/architecture.md)을 따릅니다. 기존 API 키 전체 목록은 별도 계약 전환 전까지 명시적인 호환성 예외입니다.
 
 ## 별도 프로세스 Celery
 
-[Celery 구성과 메일 큐 전환](CELERY.md)을 따릅니다. 메일 worker는 API 밖에서
+[Celery 구성과 메일 큐 전환](../../notes/infrastructure.md)을 따릅니다. 메일 worker는 API 밖에서
 실행하며 메일 사용 배포에 필수입니다. 생명주기 메일 복구에는 Beat가 필요하며 migration 0011로 암호화 outbox를 추가합니다.
 
 ## 계정 활성화 및 삭제
@@ -229,7 +229,7 @@ docker compose exec app .venv/bin/python -m app.cli.manage_user_role --email per
 발행합니다(유효기간 24시간). 반복 로그인·OAuth 연결·인증 토큰 재사용은 환영 메일을
 추가 발송하지 않습니다. 메일 비활성화 시 발송하지 않습니다. 큐 발행 실패는 계정
 활성화를 되돌리지 않고 로그에 남깁니다. 트랜잭셔널 아웃박스나 발행 자동 복구는
-없으며 SMTP 재시도와 불확실한 전송의 중복 가능성은 CELERY.md 규칙을 따릅니다.
+없으며 SMTP 재시도와 불확실한 전송의 중복 가능성은 notes/infrastructure.md 규칙을 따릅니다.
 
 `DELETE /auth/me`는 Bearer 세션과 현재 이메일 확인을 요구합니다. 사용자·비밀번호·
 OAuth 연결·API 키를 단일 DB 트랜잭션으로 삭제하고 마지막 활성 관리자 삭제를
@@ -258,9 +258,9 @@ EMAIL_ENABLED=false인 경우에도 우회하지 않습니다. 가입·비밀번
 
 결제 설정을 활성화하면 앱 시작 시 [초기화 유스케이스](app/usecases/startup/initialize_billing.py)가 제공자 연결, 가격과 포털 설정을 검증합니다. 비활성 상태에서는 외부 호출을 하지 않습니다. 결제 수단·플랜·구독·청구서·포털과 웹훅은 `app/modules/billing/`의 각 기능에 분리합니다.
 
-Stripe 상태를 기준으로 서명 검증한 웹훅과 주기적 정합성 작업이 로컬 구독 정보를 갱신합니다. 고객과 실행 모드를 확인한 뒤 하나의 고객 잠금 아래 최신 버전을 비교하고 변경합니다. 중복 Checkout 방지를 위해 예약을 외부 호출보다 먼저 확정합니다. [결제 가이드](../../notes/billing.md)와 [생명주기 메일 복구](../../notes/lifecycle-mail.md)를 따릅니다.
+Stripe 상태를 기준으로 서명 검증한 웹훅과 주기적 정합성 작업이 로컬 구독 정보를 갱신합니다. 고객과 실행 모드를 확인한 뒤 하나의 고객 잠금 아래 최신 버전을 비교하고 변경합니다. 중복 Checkout 방지를 위해 예약을 외부 호출보다 먼저 확정합니다. [결제 가이드](../../notes/billing.md)와 [생명주기 메일 복구](../../notes/infrastructure.md)를 따릅니다.
 
-운영 계정과 전용 개발 부트스트랩의 권한은 [실행 모드와 역할](../../notes/runtime-modes-rbac.md)을 확인합니다. 개발 모드에서 로그인을 끈 경우 `/config`는 만료 시간이 갱신된 부트스트랩 토큰을 발급하고 `Cache-Control: no-store`를 사용합니다. 쿠키 기반 갱신은 [CSRF 가이드](../../notes/csrf.md)를 따릅니다.
+운영 계정과 전용 개발 부트스트랩의 권한은 [실행 모드와 역할](../../notes/authentication.md)을 확인합니다. 개발 모드에서 로그인을 끈 경우 `/config`는 만료 시간이 갱신된 부트스트랩 토큰을 발급하고 `Cache-Control: no-store`를 사용합니다. 쿠키 기반 갱신은 [CSRF 가이드](../../notes/authentication.md)를 따릅니다.
 
 저장소 루트에서 `make db-current`로 현재 DB 버전을 확인하고 `make db-migrate`로 최신 마이그레이션을 적용합니다. 두 명령은 `src/backend`의 현재 환경 설정을 사용합니다.
 
@@ -290,18 +290,18 @@ null을 보내면 두 기능 모두 기본값으로 복원됩니다. 사용자 �
 
 ## 오브젝트 스토리지
 
-`app/infrastructure/object_storage/`의 공급자가 요청에 연결된 클라이언트와 저장 위치 정보를 제공합니다. `OBJECT_STORAGE_PROVIDER=local|s3|r2|supabase`로 선택한 클라이언트의 생성과 종료는 앱 수명주기에서 관리합니다. [설정·저장·접근 정책](../../notes/object-storage.md)을 따릅니다.
+`app/infrastructure/object_storage/`의 공급자가 요청에 연결된 클라이언트와 저장 위치 정보를 제공합니다. `OBJECT_STORAGE_PROVIDER=local|s3|r2|supabase`로 선택한 클라이언트의 생성과 종료는 앱 수명주기에서 관리합니다. [설정·저장·접근 정책](../../notes/infrastructure.md)을 따릅니다.
 
 프로필 사진은 migration 0015와 인증된 PUT/GET/DELETE /auth/me/photo를 사용합니다.
 도메인에서 이미지 검증·변환, 고유 키 저장, DB 버전 비교, 보상 삭제를 처리합니다.
 기존 PATCH 사진 쓰기는 거부하며 기존 저장 사진의 표시는 유지합니다.
-로컬 자동 fallback은 없으며 [수명주기·실패 정책](../../notes/object-storage.md)을 따릅니다.
+로컬 자동 fallback은 없으며 [수명주기·실패 정책](../../notes/infrastructure.md)을 따릅니다.
 
 ## 커뮤니티 기능
 
-[커뮤니티 문서](../../notes/community/README.md)에서 각 기능의 API·권한·데이터 제약을 확인합니다. 마이그레이션 `0021`부터 `0034`까지 기존 순서와 테이블을 유지합니다.
+[커뮤니티 문서](../../notes/community.md)에서 각 기능의 API·권한·데이터 제약을 확인합니다. 마이그레이션 `0021`부터 `0034`까지 기존 순서와 테이블을 유지합니다.
 
-- [보드 개설](../../notes/community/board-creation.md)은 소유자·기본 등급과 정책·기본 선반·홈을 한 트랜잭션에 저장합니다. [회원 운영](../../notes/community/member-administration.md)과 [선반 관리](../../notes/community/shelf-management.md)는 보드 행을 잠근 뒤 현재 권한을 다시 확인합니다. [소유권](../../notes/community/board-lifecycle.md)이 남은 사용자의 계정 삭제에는 `BOARD_OWNERSHIP_REQUIRED`를 반환합니다.
-- [초안](../../notes/community/canvas-drafts.md), [본문](../../notes/community/canvas-document-save.md), [게시본](../../notes/community/canvas-publication.md)의 버전을 구분합니다. [공개 피드](../../notes/community/canvas-feed.md)와 [본인 목록](../../notes/community/canvas-list.md)은 각각의 권한·정렬·커서 범위에 따라 조회합니다. [공식 홈](../../notes/community/board-home-layout.md)은 같은 읽기 스냅샷에서 표시할 수 있는 위젯만 반환합니다.
-- [캔버스 이미지](../../notes/community/canvas-assets.md)와 [보드 미디어](../../notes/community/board-media.md)는 참조와 삭제 예약을 DB에 기록합니다. 저장 위치와 키의 소속, 현재 참조를 확인하고 정리합니다.
-- [좋아요](../../notes/community/canvas-likes.md)·[댓글](../../notes/community/canvas-comments.md)은 현재 게시본에 대한 동작별 권한을 확인합니다. [보드 구독](../../notes/community/board-subscriptions.md)은 회원 권한을 추가하지 않습니다. [활동 통계](../../notes/community/canvas-activity-stats.md)는 일별 조회 집계와 만료 정리를 구분합니다.
+- [보드 개설](../../notes/boards.md)은 소유자·기본 등급과 정책·기본 선반·홈을 한 트랜잭션에 저장합니다. [회원 운영](../../notes/boards.md)과 [선반 관리](../../notes/boards.md)는 보드 행을 잠근 뒤 현재 권한을 다시 확인합니다. [소유권](../../notes/boards.md)이 남은 사용자의 계정 삭제에는 `BOARD_OWNERSHIP_REQUIRED`를 반환합니다.
+- [초안](../../notes/canvases.md), [본문](../../notes/canvases.md), [게시본](../../notes/canvases.md)의 버전을 구분합니다. [공개 피드](../../notes/canvases.md)와 [본인 목록](../../notes/canvases.md)은 각각의 권한·정렬·커서 범위에 따라 조회합니다. [공식 홈](../../notes/boards.md)은 같은 읽기 스냅샷에서 표시할 수 있는 위젯만 반환합니다.
+- [캔버스 이미지](../../notes/canvases.md)와 [보드 미디어](../../notes/boards.md)는 참조와 삭제 예약을 DB에 기록합니다. 저장 위치와 키의 소속, 현재 참조를 확인하고 정리합니다.
+- [좋아요](../../notes/canvases.md)·[댓글](../../notes/canvases.md)은 현재 게시본에 대한 동작별 권한을 확인합니다. [보드 구독](../../notes/boards.md)은 회원 권한을 추가하지 않습니다. [활동 통계](../../notes/canvases.md)는 일별 조회 집계와 만료 정리를 구분합니다.

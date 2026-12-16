@@ -16,6 +16,7 @@ FRONTEND_AREAS = {
 PARENT_AREAS = FRONTEND_AREAS | {"backend", "deployment", "publication"}
 GUIDES = {
     "AGENTS.md",
+    "AGENTS.ko.md",
     "FRONTEND.md",
     "TEST.md",
     "src/backend/BACKEND.md",
@@ -40,8 +41,6 @@ HARNESS = {
     "test_verification_runner.py",
     "test_verification_cache.py",
     "test_git_hooks.py",
-    "test_performance_governance.py",
-    "test_page_family_governance.py",
 }
 
 
@@ -58,11 +57,11 @@ def owned_areas(path, parent):
         return (
             set()
         )  # Documentation anywhere; executable/config files are never matched.
-    if path.startswith((".githooks/", ".github/WORKLOG_TEMPLATE")):
+    if path.startswith(".githooks/"):
         return {"governance"}
     if path.startswith("scripts/") and name in HARNESS:
         return {"harness"}
-    if path.startswith("contracts/"):
+    if path.startswith("src/contracts/" if parent else "contracts/"):
         return {"contracts"}
     if parent:
         if path.startswith(
@@ -97,7 +96,7 @@ def owned_areas(path, parent):
             "scripts/test_project_build.py",
             "project.json",
             "project.example.json",
-        } or path.startswith("branding/"):
+        } or path.startswith("assets/branding/"):
             return {"branding", "deployment"}
         return None
     if (

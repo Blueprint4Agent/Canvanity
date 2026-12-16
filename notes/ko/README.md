@@ -1,4 +1,5 @@
-# Canvanity 한국어 개발 문서
+# Canvanity 한국어 안내
 
-활성 소개와 실행·문서 진입점은 [루트 README](../../README.md)를 따른다.
-운영 절차는 [에이전트 가이드](../../AGENTS.md)의 커밋·PR·이슈 스킬에 연결한다.
+[시작과 개발 문서 목록](../../README.md) · [프로젝트 설정](../project-setup.md) · [개발과 검증](../development.md)
+
+이 저장소는 한국어 문서를 기본으로 사용한다. [요청 흐름](../architecture.md)과 [커뮤니티 설계](../community.md)에서 코드와 기능별 안내로 이동할 수 있다.

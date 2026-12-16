@@ -27,7 +27,7 @@
 
 ## Documentation
 
-갱신한 한국어 문서·양쪽 계약·워크로그 또는 해당 없음 사유를 적는다.
+갱신한 한국어 문서·양쪽 계약 또는 해당 없음 사유를 적는다.
 
 ## Risk / Impact
 
@@ -39,7 +39,6 @@
 
 ## Workflow evidence
 
-- 워크로그 경로:
 - 설계와 영향 루프 또는 해당 없음 사유:
 - 실제 GitHub 라벨·base/head·draft·이슈 연결 확인:
 - 게시/병합 상태 (기본 merge commit):
