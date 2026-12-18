@@ -1,13 +1,8 @@
+import { useCommunityApi } from "../useCommunityApi";
 import { useCommunityQuery } from "../useCommunityQuery";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     BoardRequestError,
-    createBoard,
-    deleteEmptyBoard,
-    getBoardHome,
-    joinBoard,
-    leaveBoard,
-    listBoards,
     type BoardCreateInput,
     type BoardHome,
     type BoardSummary,
@@ -20,17 +15,23 @@ function errorCode(error: unknown): string {
     return error instanceof BoardRequestError ? error.code : "BOARD_UNAVAILABLE";
 }
 export function useBoards(q: string, mine: boolean, cursor: string | undefined) {
+    const { listBoards } = useCommunityApi().boards;
     const load = useCallback(
         (signal: AbortSignal) => listBoards(q, mine, cursor, signal),
-        [q, mine, cursor],
+        [q, mine, cursor, listBoards],
     );
     return useCommunityQuery(JSON.stringify([q, mine, cursor]), load, errorCode);
 }
 export function useBoardHome(slug: string) {
-    const load = useCallback((signal: AbortSignal) => getBoardHome(slug, signal), [slug]);
+    const { getBoardHome } = useCommunityApi().boards;
+    const load = useCallback(
+        (signal: AbortSignal) => getBoardHome(slug, signal),
+        [slug, getBoardHome],
+    );
     return useCommunityQuery(slug, load, errorCode);
 }
 export function useBoardActions() {
+    const { createBoard, deleteEmptyBoard, joinBoard, leaveBoard } = useCommunityApi().boards;
     const { user } = useAuthContext();
     const { isDesktop, status } = useServerConnectivity();
     const available = !!user && (!isDesktop || status === "online");

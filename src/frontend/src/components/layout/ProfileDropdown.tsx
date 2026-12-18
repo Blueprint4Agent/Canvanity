@@ -70,7 +70,7 @@ export function ProfileDropdown({
     const location = useLocation();
     const [menuOpen, setMenuOpen] = useState(false);
     const [accountsOpen, setAccountsOpen] = useState(false);
-    const accounts = useRecentAccounts();
+    const accounts = useRecentAccounts(allowAccountSwitching);
     useEffect(() => {
         if (!menuOpen || !allowAccountSwitching) setAccountsOpen(false);
     }, [menuOpen, allowAccountSwitching]);

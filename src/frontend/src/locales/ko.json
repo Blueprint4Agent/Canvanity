@@ -1,4 +1,18 @@
 {
+    "previewPages": {
+        "outside": "이 메뉴는 목업에서 제공되지 않습니다.",
+        "badge": "목업",
+        "title": "화면 미리보기",
+        "note": "예시 데이터로 구성된 화면입니다. 변경 사항은 이 탭에서만 보이며 새로고침하면 초기화됩니다.",
+        "exit": "실제 서비스로 이동",
+        "home": "Plaza",
+        "my-canvas": "My Canvas",
+        "board": "보드 목록",
+        "board-home": "보드 홈",
+        "posts": "보드 전체 글",
+        "shelf": "쉘프",
+        "profile": "프로필"
+    },
     "inbox": {
         "title": "알림함",
         "description": "계정과 문의에 관한 소식을 확인합니다.",

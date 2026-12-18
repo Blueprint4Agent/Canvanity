@@ -10867,3 +10867,82 @@ html[data-theme="dark"] .ui-toast-card {
         justify-content: flex-start;
     }
 }
+
+/* Keep the preview switcher opposite the minimap, outside the moving world. */
+.brand-controls {
+    position: fixed;
+    z-index: 26;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    left: 24px;
+}
+.brand-controls__icon {
+    position: absolute;
+    z-index: 1;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--accent);
+}
+.brand-controls .ui-dropdown__trigger {
+    color: var(--text);
+    border-radius: var(--radius-pill);
+    background: var(--panel);
+    box-shadow: 0 3px 16px color-mix(in srgb, var(--text) 8%, transparent);
+    padding: 11px 14px 11px 38px;
+    font-weight: 600;
+    width: auto;
+}
+.brand-controls .ui-dropdown__trigger:not(:disabled):hover,
+.brand-controls .ui-dropdown__trigger[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+    color: var(--text);
+}
+.brand-controls .ui-dropdown__trigger-icon {
+    color: var(--accent);
+    transform: rotate(180deg);
+}
+.brand-controls .ui-dropdown__trigger-icon--open {
+    transform: none;
+}
+.brand-controls .ui-dropdown__menu {
+    top: auto;
+    bottom: calc(100% + 8px);
+    width: 204px;
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+    border-radius: var(--radius-card);
+    background: var(--panel);
+}
+.brand-controls .ui-dropdown__item {
+    min-height: 38px;
+    padding-inline: 12px;
+    justify-content: space-between;
+    flex-direction: row-reverse;
+}
+.brand-controls .ui-dropdown__item > span:last-child {
+    margin-right: auto;
+}
+.brand-controls .ui-dropdown__item:has(svg) {
+    color: var(--accent);
+}
+.brand-controls .ui-dropdown__item:last-child {
+    border-top: 1px solid var(--panel-border);
+    border-radius: 0;
+    margin-top: 4px;
+    color: var(--text-soft);
+}
+@media (max-width: 600px) {
+    .brand-controls {
+        left: 12px;
+        bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    .brand-controls .ui-dropdown__trigger {
+        min-width: 0;
+        padding: 10px;
+        font-size: 12px;
+    }
+    .brand-controls__icon {
+        display: none;
+    }
+}
