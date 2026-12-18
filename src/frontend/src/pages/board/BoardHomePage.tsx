@@ -1,10 +1,20 @@
 import { ArrowLeft, Lock, Megaphone, MessagesSquare } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useClientPagination } from "../../hooks/collections/useClientPagination";
+import { CanvasCards } from "../../components/features/canvasFeed/CanvasFeed";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";
 import { ProfileInterestTags } from "../../components/features/profile/ProfileInterestsField";
-import { Button, ButtonLink, InlineMessage, InputField, Modal, Spinner } from "../../components/ui";
+import {
+    Button,
+    ButtonLink,
+    InlineMessage,
+    InputField,
+    Modal,
+    Pagination,
+    Spinner,
+} from "../../components/ui";
 import { useBoardActions, useBoardHome } from "../../hooks/api/boards/useBoards";
 import { useAuthContext } from "../../hooks/useAuth";
 import { useInterestCatalog } from "../../hooks/api/interests/useInterestCatalog";
@@ -21,6 +31,19 @@ export function BoardHomePage() {
     const [deleting, setDeleting] = useState(false);
     const [confirmation, setConfirmation] = useState("");
     const data = home.data;
+    const collections = data?.widget_data.filter((widget) => widget.type === "canvas_collection");
+    const latest = [
+        ...new Map(
+            collections?.flatMap((widget) => widget.items).map((item) => [item.canvas.id, item]),
+        ).values(),
+    ];
+    const posts = useClientPagination(latest, 4, data?.board.id);
+    const menu = useClientPagination(
+        data?.shelves.filter((shelf) => shelf.capabilities.read_canvas) ?? [],
+        6,
+        data?.board.id,
+    );
+    const pageLabels = { previousLabel: t("boards.previous"), nextLabel: t("boards.next") };
     useEffect(() => {
         setLeaving(false);
         setDeleting(false);
@@ -29,6 +52,7 @@ export function BoardHomePage() {
     return (
         <>
             <CommunityCanvas
+                boardDetail
                 label={data?.board.name ?? "Board"}
                 contentVersion={JSON.stringify([
                     "board-home",
@@ -38,6 +62,8 @@ export function BoardHomePage() {
                     catalog.items,
                     home.error,
                     home.loading,
+                    posts.page,
+                    menu.page,
                 ])}
             >
                 <header className="community-heading board-home-heading">
@@ -135,8 +161,15 @@ export function BoardHomePage() {
                         </section>
                         <section className="board-home-shelves" aria-label={t("boards.shelves")}>
                             <h2>{t("boards.shelves")}</h2>
-                            {data.shelves.map((shelf) => (
-                                <div key={shelf.id} className="board-shelf-row">
+                            <ButtonLink appearance="canvas" to={`/b/${slug}/posts`}>
+                                {t("feed.boardPosts")}
+                            </ButtonLink>
+                            {menu.visibleItems.map((shelf) => (
+                                <Link
+                                    key={shelf.id}
+                                    className="board-shelf-row"
+                                    to={`/b/${slug}/s/${shelf.slug}`}
+                                >
                                     {shelf.purpose === "notice" ? (
                                         <Megaphone size={20} aria-hidden="true" />
                                     ) : (
@@ -153,16 +186,29 @@ export function BoardHomePage() {
                                                 )}
                                         </p>
                                     </div>
-                                </div>
+                                </Link>
                             ))}
+                            <Pagination
+                                {...pageLabels}
+                                ariaLabel={t("boards.shelves")}
+                                currentPage={menu.page}
+                                totalPages={menu.totalPages}
+                                onPageChange={menu.setPage}
+                            />
                         </section>
-                        <section className="board-home-latest" aria-label={t("boards.latest")}>
-                            <h2>{t("boards.latest")}</h2>
-                            <div className="board-empty">
-                                <h3>{t("boards.noCanvas")}</h3>
-                                <p>{t("boards.noCanvasHelp")}</p>
-                            </div>
-                        </section>
+                        {!!collections?.length && (
+                            <section className="board-home-latest" aria-label={t("boards.latest")}>
+                                <h2>{t("boards.latest")}</h2>
+                                <CanvasCards items={posts.visibleItems} />
+                                <Pagination
+                                    {...pageLabels}
+                                    ariaLabel={t("feed.pages")}
+                                    currentPage={posts.page}
+                                    totalPages={posts.totalPages}
+                                    onPageChange={posts.setPage}
+                                />
+                            </section>
+                        )}
                         {data.membership?.role === "owner" ? (
                             <div className="board-owner-actions">
                                 <Button

@@ -5,7 +5,10 @@ import { storageKey } from "../utils/basePath";
 const SPACES = new Set(["/home", "/my-canvas", "/board"]);
 function isCommunityPath(path: string) {
     const pathname = path.split("?")[0];
-    return SPACES.has(pathname) || /^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pathname);
+    return (
+        SPACES.has(pathname) ||
+        /^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/posts|\/s\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(pathname)
+    );
 }
 const KEY = storageKey("canvanity_last_community_path");
 function readLastPath() {
