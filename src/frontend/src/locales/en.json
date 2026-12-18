@@ -1,4 +1,18 @@
 {
+    "previewPages": {
+        "outside": "This menu is unavailable in the preview.",
+        "badge": "Demo",
+        "title": "Page previews",
+        "note": "These pages use sample data. Changes stay in this tab and reset on reload.",
+        "exit": "Go to the live app",
+        "home": "Plaza",
+        "my-canvas": "My Canvas",
+        "board": "Board directory",
+        "board-home": "Board home",
+        "posts": "Board posts",
+        "shelf": "Shelf",
+        "profile": "Profile"
+    },
     "inbox": {
         "title": "Notifications",
         "description": "Updates for your account and support requests.",

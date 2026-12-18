@@ -18,7 +18,7 @@ type AppConfigContextValue = {
     reload: () => Promise<AppConfig>;
     ensureConfig: () => Promise<AppConfig>;
 };
-const AppConfigContext = createContext<AppConfigContextValue | null>(null);
+export const AppConfigContext = createContext<AppConfigContextValue | null>(null);
 
 export function AppConfigProvider({ children }: { children: ReactNode }) {
     const { getConfig } = useConfigApi();

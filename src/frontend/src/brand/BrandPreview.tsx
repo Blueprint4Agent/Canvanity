@@ -1,0 +1,72 @@
+import { Check, LogOut, Layers } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { AppLayout } from "../components/layout/AppLayout";
+import { DropdownMenu } from "../components/ui";
+import { useTheme } from "../hooks/useTheme";
+import { ToastProvider } from "../hooks/useToast";
+import { BoardHomePage } from "../pages/board/BoardHomePage";
+import { BoardPage } from "../pages/board/BoardPage";
+import { ShelfPage } from "../pages/board/ShelfPage";
+import { MyCanvasPage } from "../pages/canvas/MyCanvasPage";
+import { HomePage } from "../pages/main/HomePage";
+import { ProfilePage } from "../pages/profile/ProfilePage";
+import { publicPath } from "../utils/basePath";
+import { PreviewRouter, previews, previewName } from "./PreviewRouter";
+import { PreviewSession } from "./PreviewSession";
+
+function PreviewControls() {
+    const { t } = useTranslation();
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
+    const current = previewName(pathname);
+    return (
+        <aside
+            className="brand-controls"
+            aria-label={t("previewPages.title")}
+            title={t("previewPages.note")}
+        >
+            <Layers className="brand-controls__icon" size={16} aria-hidden="true" />
+            <DropdownMenu
+                label={t("previewPages.title")}
+                triggerLabel={t("previewPages.badge") + " · " + t("previewPages." + current)}
+                items={[
+                    ...Object.entries(previews).map(([name, path]) => ({
+                        id: path,
+                        label: t("previewPages." + name),
+                        icon: name === current ? <Check /> : undefined,
+                    })),
+                    { id: "exit", label: t("previewPages.exit"), icon: <LogOut /> },
+                ]}
+                onSelect={(path) => {
+                    if (path === "exit") window.location.assign(publicPath("home"));
+                    else navigate(path);
+                }}
+            />
+        </aside>
+    );
+}
+
+export default function BrandPreview() {
+    useTheme();
+    return (
+        <ToastProvider>
+            <PreviewRouter>
+                <PreviewSession>
+                    <AppLayout persistCommunityPath={false}>
+                        <Routes>
+                            <Route path="/home" element={<HomePage />} />
+                            <Route path="/my-canvas" element={<MyCanvasPage />} />
+                            <Route path="/board" element={<BoardPage />} />
+                            <Route path="/b/:slug" element={<BoardHomePage />} />
+                            <Route path="/b/:slug/posts" element={<ShelfPage />} />
+                            <Route path="/b/:slug/s/:shelfSlug" element={<ShelfPage />} />
+                            <Route path="/profile" element={<ProfilePage />} />
+                        </Routes>
+                    </AppLayout>
+                    <PreviewControls />
+                </PreviewSession>
+            </PreviewRouter>
+        </ToastProvider>
+    );
+}

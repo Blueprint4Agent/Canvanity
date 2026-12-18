@@ -4,10 +4,12 @@ import {
     RECENT_ACCOUNTS_EVENT,
     RECENT_ACCOUNTS_KEY,
 } from "../utils/recentAccounts";
-export function useRecentAccounts() {
-    const [accounts, setAccounts] = useState(readRecentAccounts);
+export function useRecentAccounts(enabled = true) {
+    const [accounts, setAccounts] = useState(() => (enabled ? readRecentAccounts() : []));
     useEffect(() => {
+        if (!enabled) return;
         const refresh = () => setAccounts(readRecentAccounts());
+        refresh();
         const onStorage = (event: StorageEvent) => {
             if (!event.key || event.key === RECENT_ACCOUNTS_KEY) refresh();
         };
@@ -17,6 +19,6 @@ export function useRecentAccounts() {
             window.removeEventListener(RECENT_ACCOUNTS_EVENT, refresh);
             window.removeEventListener("storage", onStorage);
         };
-    }, []);
-    return accounts;
+    }, [enabled]);
+    return enabled ? accounts : [];
 }

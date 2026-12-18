@@ -19,18 +19,19 @@ function readLastPath() {
         return "/home";
     }
 }
-export function useCommunityReturnPath() {
+export function useCommunityReturnPath(persist = true) {
     const { pathname, search } = useLocation();
-    const [lastPath, setLastPath] = useState(readLastPath);
+    const [lastPath, setLastPath] = useState(() => (persist ? readLastPath() : "/home"));
     const current = isCommunityPath(pathname) ? pathname + search : null;
     useEffect(() => {
         if (!current) return;
         setLastPath(current);
+        if (!persist) return;
         try {
             sessionStorage.setItem(KEY, current);
         } catch {
             /* Browsing still works without storage. */
         }
-    }, [current]);
+    }, [current, persist]);
     return current ?? lastPath;
 }

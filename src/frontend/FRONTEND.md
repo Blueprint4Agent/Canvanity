@@ -683,3 +683,7 @@ ToastCard의 tone은 neutral/success/error다. useToast의 두 번째 인자 { t
 ## 커뮤니티 게시글 탐색
 
 [탐색 흐름과 상태 복원](notes/canvas.md#커뮤니티-피드)을 따른다. HomePage와 ShelfPage에서 호출하는 `useCanvasFeedApi`는 생성 타입 기반 `canvasFeedApi`를 사용한다. BoardHomePage는 홈 위젯에 포함된 공개 글을 재사용한다. `useCommunityQuery`가 계정별 요청 취소와 연결 복구를 관리하고, 카드는 전달받은 공개 글과 미리보기 열림 상태만 다룬다. 게시글 자체를 별도 전역 저장소에 복제하지 않는다.
+
+## 커뮤니티 화면 목업
+
+`/brand?preview=home`에서 시작한다. [목업 주소와 데이터 범위](notes/page-families.md#커뮤니티-화면-목업)를 참고한다. 실제 앱과 같은 페이지·내비게이션을 사용하며, 예시 데이터는 `src/brand`에서만 구성한다. 커뮤니티 페이지가 사용하는 API는 도메인 훅 안에서 `useCommunityApi`로 받는다. 일반 경로는 기존 API를 사용한다.

@@ -7,7 +7,8 @@ import {
     useState,
     type ReactNode,
 } from "react";
-import { getInterests, type InterestItem } from "../../../api/interests/interestsApi";
+import { useCommunityApi } from "../useCommunityApi";
+import type { InterestItem } from "../../../api/interests/interestsApi";
 export type { InterestItem } from "../../../api/interests/interestsApi";
 const Context = createContext<{
     items: InterestItem[];
@@ -16,6 +17,7 @@ const Context = createContext<{
     reload: () => void;
 }>({ items: [], loading: false, error: true, reload: () => {} });
 export function InterestCatalogProvider({ children }: { children: ReactNode }) {
+    const { getInterests } = useCommunityApi().interests;
     const [items, setItems] = useState<InterestItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
@@ -36,7 +38,7 @@ export function InterestCatalogProvider({ children }: { children: ReactNode }) {
                 if (!controller.signal.aborted) setLoading(false);
             });
         return () => controller.abort();
-    }, [revision]);
+    }, [revision, getInterests]);
     const value = useMemo(
         () => ({ items, loading, error, reload }),
         [items, loading, error, reload],
