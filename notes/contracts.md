@@ -69,7 +69,7 @@ HTTP 413·422 도메인 오류 설명은 각각 `Content Too Large`, `Unprocessa
   비어 있지 않은 토큰/SID 필드는 쿠키보다 우선하며 user_id 생략 시 세션에서
   조회합니다. 둘 중 하나라도 쿠키를 쓰면 [CSRF 절차](authentication.md#쿠키-갱신과-csrf)가 필요합니다.
 - refresh 성공은 access token 발급과 기존 refresh 세션 TTL 연장입니다.
-  refresh token 값과 SID는 유지됩니다.
+  refresh token 값과 SID는 유지됩니다. 갱신이 실패하면 기존 쿠키를 그대로 유지합니다.
 - logout은 해당 사용자의 모든 refresh 세션을 무효화하고 두 쿠키를 만료시킵니다.
   이미 발급된 access JWT는 만료 전까지 유효합니다.
 - `/auth/token`은 OAuth2 폼 기반 도구용이며 브라우저 refresh 쿠키를 설정하지
@@ -112,7 +112,7 @@ HTTP 413·422 도메인 오류 설명은 각각 `Content Too Large`, `Unprocessa
 
 스트림은 `Cache-Control: no-store`를 사용합니다. 끊어진 동안의 변경은 REST로 다시 조회해야 합니다.
 브라우저 재연결 시 모든 리소스가 자동 복구되지는 않습니다. 생성 타입은 실제 수신값의 유효성을
-보장하지 않습니다. 갱신 실패 응답에서 쿠키가 항상 삭제된다고 가정하지 않습니다.
+보장하지 않습니다.
 
 ## 프로필 사진
 

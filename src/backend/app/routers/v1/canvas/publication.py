@@ -1,16 +1,17 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, status
 
 from app.common.community_errors import AssetErrorCode, CanvasErrorCode
 from app.http.dependencies.authentication import SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import CanvasRevision, RequestModel
 from app.routers.common.responses import (
     CanvasDocumentValidationErrorResponse,
     CanvasPublicationInfo,
+    ResponseModel,
 )
 from app.usecases.canvas.publish_canvas import Input as PublishCanvasInput, PublishCanvas
 from app.usecases.canvas.unpublish_canvas import Input as UnpublishCanvasInput, UnpublishCanvas
@@ -27,14 +28,14 @@ class CanvasPublishForm(CanvasUnpublishForm):
     expected_document_revision: CanvasRevision
 
 
-class CanvasPublicationMutationResponse(BaseModel):
+class CanvasPublicationMutationResponse(ResponseModel):
     metadata_revision: int
     document_revision: int
     publication_revision: int
     publication: CanvasPublicationInfo | None
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 
 @router.post(
@@ -56,23 +57,20 @@ router = APIRouter()
 async def publish_canvas(
     canvas_id: UUID,
     form: CanvasPublishForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: PublishCanvas,
 ) -> CanvasPublicationMutationResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            PublishCanvasInput(
-                user.id,
-                canvas_id,
-                expected_metadata_revision=form.expected_metadata_revision,
-                expected_document_revision=form.expected_document_revision,
-                expected_publication_revision=form.expected_publication_revision,
-            )
+    output = await operation.execute(
+        PublishCanvasInput(
+            user.id,
+            canvas_id,
+            expected_metadata_revision=form.expected_metadata_revision,
+            expected_document_revision=form.expected_document_revision,
+            expected_publication_revision=form.expected_publication_revision,
         )
-    ).value
+    )
+    return CanvasPublicationMutationResponse.model_validate(output.value)
 
 
 @router.post(
@@ -89,16 +87,13 @@ async def publish_canvas(
 async def unpublish_canvas(
     canvas_id: UUID,
     form: CanvasUnpublishForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: UnpublishCanvas,
 ) -> CanvasPublicationMutationResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            UnpublishCanvasInput(
-                user.id, canvas_id, expected_publication_revision=form.expected_publication_revision
-            )
+    output = await operation.execute(
+        UnpublishCanvasInput(
+            user.id, canvas_id, expected_publication_revision=form.expected_publication_revision
         )
-    ).value
+    )
+    return CanvasPublicationMutationResponse.model_validate(output.value)

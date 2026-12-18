@@ -2,8 +2,8 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, status
-from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, model_validator
+from fastapi import APIRouter, Depends, Query, Response, status
+from pydantic import BeforeValidator, Field, StringConstraints, model_validator
 
 from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_fields import (
@@ -12,11 +12,12 @@ from app.common.domain.community.canvas_fields import (
     validate_comment_edit,
 )
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.dependencies.query import DEFAULT_PAGE_SIZE, PageSizeQuery
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import AuditReason, CanvasCursor, CanvasRevision, RequestModel
-from app.routers.common.responses import CanvasMetadataValidationErrorResponse
+from app.routers.common.responses import CanvasMetadataValidationErrorResponse, ResponseModel
 from app.usecases.canvas.change_canvas_comment import (
     ChangeCanvasComment,
     Input as ChangeCanvasCommentInput,
@@ -73,13 +74,13 @@ class CommentQuery(RequestModel):
     cursor: CanvasCursor | None = None
 
 
-class CommentCapabilities(BaseModel):
+class CommentCapabilities(ResponseModel):
     edit: bool
     delete: bool
     moderate: bool
 
 
-class CommentResponse(BaseModel):
+class CommentResponse(ResponseModel):
     id: UUID
     canvas_id: UUID
     author_id: int | None
@@ -91,13 +92,13 @@ class CommentResponse(BaseModel):
     capabilities: CommentCapabilities
 
 
-class CommentPage(BaseModel):
+class CommentPage(ResponseModel):
     items: list[CommentResponse]
     next_cursor: str | None = None
     can_create: bool
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 COMMENT_ERRORS = error_responses(
     *READ_CODES,
@@ -118,23 +119,20 @@ COMMENT_ERRORS = error_responses(
 async def list_canvas_comments(
     canvas_id: UUID,
     query: Annotated[CommentQuery, Query()],
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: ListCanvasComments,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ListCanvasCommentsInput(
-                user.id if user else None,
-                canvas_id,
-                status=query.status,
-                limit=query.limit,
-                cursor=query.cursor,
-            )
+) -> CommentPage:
+    output = await operation.execute(
+        ListCanvasCommentsInput(
+            user.id if user else None,
+            canvas_id,
+            status=query.status,
+            limit=query.limit,
+            cursor=query.cursor,
         )
-    ).value
+    )
+    return CommentPage.model_validate(output.value)
 
 
 @router.post(
@@ -151,13 +149,12 @@ async def create_canvas_comment(
     *,
     user: SessionUser,
     operation: CreateCanvasComment,
-):
+) -> CommentResponse:
     result = (
         await operation.execute(CreateCanvasCommentInput(user.id, canvas_id, body=form.body))
     ).value
-    response.headers["Cache-Control"] = "private, no-store"
     response.headers["Location"] = f"/api/v1/canvases/{canvas_id}/comments/{result.id}"
-    return result
+    return CommentResponse.model_validate(result)
 
 
 @router.get(
@@ -170,17 +167,14 @@ async def create_canvas_comment(
 async def get_canvas_comment(
     canvas_id: UUID,
     comment_id: UUID,
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: GetCanvasComment,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            GetCanvasCommentInput(user.id if user else None, canvas_id, comment_id)
-        )
-    ).value
+) -> CommentResponse:
+    output = await operation.execute(
+        GetCanvasCommentInput(user.id if user else None, canvas_id, comment_id)
+    )
+    return CommentResponse.model_validate(output.value)
 
 
 @router.patch(
@@ -193,25 +187,22 @@ async def change_canvas_comment(
     canvas_id: UUID,
     comment_id: UUID,
     form: CommentPatchForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: ChangeCanvasComment,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ChangeCanvasCommentInput(
-                user.id,
-                canvas_id,
-                comment_id,
-                expected_revision=form.expected_revision,
-                body=form.body,
-                status=form.status,
-                reason=form.reason,
-            )
+) -> CommentResponse:
+    output = await operation.execute(
+        ChangeCanvasCommentInput(
+            user.id,
+            canvas_id,
+            comment_id,
+            expected_revision=form.expected_revision,
+            body=form.body,
+            status=form.status,
+            reason=form.reason,
         )
-    ).value
+    )
+    return CommentResponse.model_validate(output.value)
 
 
 @router.delete(
@@ -224,20 +215,17 @@ async def delete_canvas_comment(
     canvas_id: UUID,
     comment_id: UUID,
     form: CommentRevisionForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: ChangeCanvasComment,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ChangeCanvasCommentInput(
-                user.id,
-                canvas_id,
-                comment_id,
-                expected_revision=form.expected_revision,
-                delete=True,
-            )
+) -> CommentResponse:
+    output = await operation.execute(
+        ChangeCanvasCommentInput(
+            user.id,
+            canvas_id,
+            comment_id,
+            expected_revision=form.expected_revision,
+            delete=True,
         )
-    ).value
+    )
+    return CommentResponse.model_validate(output.value)

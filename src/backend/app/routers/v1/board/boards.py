@@ -2,8 +2,8 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, status
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, Depends, Query, Response, status
+from pydantic import AfterValidator, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.common.community_errors import BoardErrorCode
@@ -20,6 +20,7 @@ from app.common.domain.community.board_fields import (
 from app.common.domain.community.board_layout_document import BoardLayoutDocument
 from app.common.domain.community.board_policy import BoardJoinPolicy, BoardVisibility
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import (
@@ -38,6 +39,7 @@ from app.routers.common.responses import (
     CanvasFeedItem,
     GradeSummary,
     MembershipSummary,
+    ResponseModel,
     ShelfSummary,
 )
 from app.usecases.board.create_board import CreateBoard, Input as CreateBoardInput
@@ -85,14 +87,14 @@ class BoardOwnershipTransferForm(RequestModel):
     reason: AuditReason
 
 
-class BoardOwnershipTransferResponse(BaseModel):
+class BoardOwnershipTransferResponse(ResponseModel):
     board_id: UUID
     previous_owner_id: int
     owner_id: int
     board_revision: int
 
 
-class BoardSummary(BaseModel):
+class BoardSummary(ResponseModel):
     id: UUID
     owner_id: int
     slug: str
@@ -110,17 +112,15 @@ class BoardSummary(BaseModel):
     cover: BoardMediaSummary | None = None
 
 
-class BoardPageResponse(BaseModel):
+class BoardPageResponse(ResponseModel):
     items: list[BoardSummary]
     next_cursor: str | None = None
 
 
-def _board_patch_schema(schema: dict) -> None:
-    patch_schema(schema, BOARD_SETTING_FIELDS)
-
-
 class BoardSettingsPatchForm(BoardTextForm):
-    model_config = ConfigDict(json_schema_extra=_board_patch_schema)
+    model_config = ConfigDict(
+        json_schema_extra=lambda schema: patch_schema(schema, BOARD_SETTING_FIELDS)
+    )
     expected_revision: BoardRevision
     reason: AuditReason
     name: BoardName | SkipJsonSchema[None] = None
@@ -139,32 +139,32 @@ class BoardSettingsPatchForm(BoardTextForm):
         return self
 
 
-class BoardUpdateResponse(BaseModel):
+class BoardUpdateResponse(ResponseModel):
     board: BoardSummary
     rules: str
     board_revision: int
 
 
-class BoardIntroData(BaseModel):
+class BoardIntroData(ResponseModel):
     id: str
     type: Literal["board_intro"] = "board_intro"
     board: BoardSummary
     rules: str
 
 
-class BoardCoverData(BaseModel):
+class BoardCoverData(ResponseModel):
     id: str
     type: Literal["board_cover"] = "board_cover"
     media: BoardMediaSummary | None = None
 
 
-class ShelfNavigationData(BaseModel):
+class ShelfNavigationData(ResponseModel):
     id: str
     type: Literal["shelf_navigation"] = "shelf_navigation"
     shelves: list[ShelfSummary]
 
 
-class CanvasCollectionData(BaseModel):
+class CanvasCollectionData(ResponseModel):
     id: str
     type: Literal["canvas_collection"] = "canvas_collection"
     items: list[CanvasFeedItem] = Field(max_length=20)
@@ -176,7 +176,7 @@ BoardWidgetData = Annotated[
 ]
 
 
-class BoardHomeResponse(BaseModel):
+class BoardHomeResponse(ResponseModel):
     board: BoardSummary
     rules: str
     membership: MembershipSummary | None
@@ -196,10 +196,10 @@ router = APIRouter()
     openapi_extra={"security": [{}]},
     response_model=BoardPageResponse,
     responses=error_responses(BoardErrorCode.INVALID_CURSOR, BoardErrorCode.UNAVAILABLE),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def list_boards(
-    response: Response,
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=2048),
     q: str = Query(default="", max_length=200),
@@ -209,19 +209,17 @@ async def list_boards(
     user: OptionalTokenUser,
     operation: ListBoards,
 ) -> BoardPageResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ListBoardsInput(
-                user.id if user else None,
-                limit=limit,
-                cursor=cursor,
-                q=q.strip(),
-                interest_id=interest_id,
-                mine=mine,
-            )
+    output = await operation.execute(
+        ListBoardsInput(
+            user.id if user else None,
+            limit=limit,
+            cursor=cursor,
+            q=q.strip(),
+            interest_id=interest_id,
+            mine=mine,
         )
-    ).value
+    )
+    return BoardPageResponse.model_validate(output.value)
 
 
 @router.post(
@@ -234,6 +232,7 @@ async def list_boards(
         BoardErrorCode.INVALID_INTEREST,
         BoardErrorCode.UNAVAILABLE,
     ),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def create_board(
@@ -257,8 +256,7 @@ async def create_board(
         )
     ).value
     response.headers["Location"] = f"/api/v1/boards/{board.id}"
-    response.headers["Cache-Control"] = "private, no-store"
-    return board
+    return BoardSummary.model_validate(board)
 
 
 @router.get(
@@ -266,17 +264,17 @@ async def create_board(
     openapi_extra={"security": [{}]},
     response_model=BoardHomeResponse,
     responses=READ_ERRORS,
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def home_by_slug(
     slug: str,
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: GetBoardHome,
 ) -> BoardHomeResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(GetBoardHomeInput(user.id if user else None, slug=slug))).value
+    output = await operation.execute(GetBoardHomeInput(user.id if user else None, slug=slug))
+    return BoardHomeResponse.model_validate(output.value)
 
 
 @router.get(
@@ -284,6 +282,7 @@ async def home_by_slug(
     openapi_extra={"security": [{}]},
     response_model=BoardHomeResponse,
     responses=READ_ERRORS,
+    dependencies=[Depends(private_no_store)],
 )
 @router.get(
     "/{board_id}/home",
@@ -294,15 +293,14 @@ async def home_by_slug(
 @inject
 async def board_home(
     board_id: UUID,
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: GetBoardHome,
 ) -> BoardHomeResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(GetBoardHomeInput(user.id if user else None, board_id=board_id))
-    ).value
+    output = await operation.execute(
+        GetBoardHomeInput(user.id if user else None, board_id=board_id)
+    )
+    return BoardHomeResponse.model_validate(output.value)
 
 
 @router.patch(
@@ -316,34 +314,32 @@ async def board_home(
         BoardErrorCode.INVALID_SETTINGS,
         BoardErrorCode.UNAVAILABLE,
     ),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def update_board(
     board_id: UUID,
     form: BoardSettingsPatchForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: UpdateBoard,
 ) -> BoardUpdateResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            UpdateBoardInput(
-                user.id,
-                board_id,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-                name=form.name,
-                description=form.description,
-                rules=form.rules,
-                interest_ids=form.interest_ids,
-                visibility=form.visibility,
-                join_policy=form.join_policy,
-                status=form.status,
-            )
+    output = await operation.execute(
+        UpdateBoardInput(
+            user.id,
+            board_id,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
+            name=form.name,
+            description=form.description,
+            rules=form.rules,
+            interest_ids=form.interest_ids,
+            visibility=form.visibility,
+            join_policy=form.join_policy,
+            status=form.status,
         )
-    ).value
+    )
+    return BoardUpdateResponse.model_validate(output.value)
 
 
 @router.delete(
@@ -386,25 +382,23 @@ async def delete_empty_board(
         BoardErrorCode.INVALID_OWNERSHIP_TARGET,
         BoardErrorCode.UNAVAILABLE,
     ),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def transfer_board_ownership(
     board_id: UUID,
     form: BoardOwnershipTransferForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: TransferBoardOwnership,
 ) -> BoardOwnershipTransferResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            TransferBoardOwnershipInput(
-                user.id,
-                board_id,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-                target_user_id=form.target_user_id,
-            )
+    output = await operation.execute(
+        TransferBoardOwnershipInput(
+            user.id,
+            board_id,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
+            target_user_id=form.target_user_id,
         )
-    ).value
+    )
+    return BoardOwnershipTransferResponse.model_validate(output.value)

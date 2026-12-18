@@ -45,6 +45,10 @@ flowchart LR
 ### HTTP 경계
 
 - `app/routers/v1/router.py`를 `/api/v1`에 등록합니다. FastAPI 의존성은 `app/http/dependencies/`에 둡니다. 세션 전용, API 키 허용, 관리자 및 사용자 목록 권한은 각 경로의 인증 계약을 따릅니다. 요청 크기 제한, 쿠키, 헤더, 리다이렉트와 SSE 프레임은 전송 계층에 둡니다.
+- `routers/v1/`의 최상위 동기·비동기 함수는 같은 파일의 `APIRouter`에 등록한 공개 엔드포인트여야 합니다. 검증 메서드는 모델에 두고 공용 도우미는 `routers/common/`에 둡니다. [콜백 URL 생성 함수](app/routers/common/urls.py)는 OAuth 라우터에서만 사용합니다.
+- 공개 함수에 반환 타입을 선언합니다. JSON 핸들러는 `response_model`과 반환 타입을 일치시키고 [ResponseModel](app/routers/common/responses.py)을 상속한 모델의 `model_validate(output)` 또는 `model_validate(output.value)`로 변환합니다. 내부 이름이 다르면 `validation_alias`를 사용하고 커밋 후 처리 전용 필드가 공개되지 않는지 확인합니다.
+- [캐시 의존성](app/http/dependencies/cache.py)은 전체 라우터 또는 해당 경로에 `Depends(no_store)`나 `Depends(private_no_store)`로 적용합니다. 스트림과 바이너리 응답은 직접 헤더를 설정합니다.
+- 로그인·갱신·OAuth 콜백은 라우트 데코레이터와 `@inject` 사이에 `@with_refresh_cookies`를 둡니다. 로그인과 갱신은 `RefreshSession`, OAuth 성공은 `RefreshRedirect`를 반환합니다. 폼 토큰 발급에는 쿠키를 붙이지 않습니다. 로그아웃과 탈퇴에는 `@clear_refresh_cookies`를 적용해 성공 시에만 쿠키를 만료시킵니다.
 - 단일 라우터에서만 쓰는 요청·응답 모델은 [해당 라우터](app/routers/v1/board/boards.py)에 둡니다. 여러 라우터가 사용하는 입력, 응답, 필드 타입만 [routers/common](app/routers/common/)의 `requests.py`, `responses.py`, `types.py`에 둡니다. 새 JSON 입력은 [RequestModel](app/routers/common/requests.py)로 알 수 없는 필드를 거부합니다. 라우터는 필요한 필드만 유스케이스의 `Input`에 전달합니다.
 - 라우터와 업무 계층 양쪽에서 필요한 [주소·가입 조건](app/common/domain/community/board_fields.py)이나 저장 문서 규칙만 [공통 도메인](app/common/domain/community/)에 둡니다. [보드 주소 값 객체](app/modules/community/board/domain/slug.py)처럼 기능 전용 값은 모듈이 소유하고 HTTP를 거치지 않아도 검증합니다. 업무 명령과 결과는 기능별 `interface.py`에, 여러 기능이나 공용 저장소에서 함께 쓰는 계약은 [커뮤니티 공용 인터페이스](app/modules/community/common/interface.py)에 둡니다.
 - 라우터가 오류 응답을 문서화할 때 [오류 코드](app/common/community_errors.py)를 공유합니다. [업무 예외](app/modules/community/common/exceptions.py)는 모듈에서 발생시키고 HTTP 상태와 응답 본문은 전송 계층에서 결정합니다.

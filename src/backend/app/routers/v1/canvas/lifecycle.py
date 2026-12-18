@@ -1,11 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import ConfigDict, model_validator
 
 from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_fields import CANVAS_PATCH_FIELDS, CanvasVisibility
 from app.http.dependencies.authentication import SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import (
@@ -22,13 +23,13 @@ from app.usecases.canvas.trash_canvas import Input as TrashCanvasInput, TrashCan
 from .responses import WRITE_CODES
 
 
-def _canvas_patch_schema(schema: dict) -> None:
-    for field in CANVAS_PATCH_FIELDS:
-        schema["properties"][field].pop("default", None)
-    schema["allOf"] = [{"anyOf": [{"required": [field]} for field in CANVAS_PATCH_FIELDS]}]
-
-
 class CanvasPatchForm(CanvasRevisionForm, CanvasTagFields):
+    @staticmethod
+    def _canvas_patch_schema(schema: dict) -> None:
+        for field in CANVAS_PATCH_FIELDS:
+            schema["properties"][field].pop("default", None)
+        schema["allOf"] = [{"anyOf": [{"required": [field]} for field in CANVAS_PATCH_FIELDS]}]
+
     model_config = ConfigDict(json_schema_extra=_canvas_patch_schema)
     title: CanvasTitle = None
     summary: CanvasSummary = None
@@ -42,7 +43,7 @@ class CanvasPatchForm(CanvasRevisionForm, CanvasTagFields):
         return self
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 
 @router.patch(
@@ -62,26 +63,23 @@ router = APIRouter()
 async def change_canvas(
     canvas_id: UUID,
     form: CanvasPatchForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: ChangeCanvas,
 ) -> CanvasResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ChangeCanvasInput(
-                user.id,
-                canvas_id,
-                expected_revision=form.expected_revision,
-                title=form.title,
-                summary=form.summary,
-                shelf_id=form.shelf_id,
-                visibility=form.visibility,
-                tag_ids=form.tag_ids if "tag_ids" in form.model_fields_set else None,
-            )
+    output = await operation.execute(
+        ChangeCanvasInput(
+            user.id,
+            canvas_id,
+            expected_revision=form.expected_revision,
+            title=form.title,
+            summary=form.summary,
+            shelf_id=form.shelf_id,
+            visibility=form.visibility,
+            tag_ids=form.tag_ids if "tag_ids" in form.model_fields_set else None,
         )
-    ).value
+    )
+    return CanvasResponse.model_validate(output.value)
 
 
 @router.delete(
@@ -105,7 +103,6 @@ async def trash_canvas(
             )
         ).value
     )
-    response.headers["Cache-Control"] = "private, no-store"
 
 
 @router.post(
@@ -117,14 +114,11 @@ async def trash_canvas(
 async def restore_canvas(
     canvas_id: UUID,
     form: CanvasRevisionForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: RestoreCanvas,
 ) -> CanvasResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            RestoreCanvasInput(user.id, canvas_id, expected_revision=form.expected_revision)
-        )
-    ).value
+    output = await operation.execute(
+        RestoreCanvasInput(user.id, canvas_id, expected_revision=form.expected_revision)
+    )
+    return CanvasResponse.model_validate(output.value)

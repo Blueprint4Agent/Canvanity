@@ -1,11 +1,12 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 
 from app.common.community_errors import CanvasErrorCode
 from app.common.domain.community.canvas_fields import CanvasVisibility
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import CanvasSummary, CanvasTagFields, CanvasTitle
@@ -35,7 +36,10 @@ class CanvasPublicationResponse(CanvasPublicationInfo):
     capabilities: CanvasCapabilities
 
 
-router = APIRouter()
+CanvasGetResponse = CanvasResponse | CanvasPublicationResponse
+
+
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 
 @router.post(
@@ -75,26 +79,26 @@ async def create_canvas(
         )
     ).value
     response.headers["Location"] = f"/api/v1/canvases/{result.canvas.id}"
-    response.headers["Cache-Control"] = "private, no-store"
-    return result
+    return CanvasResponse.model_validate(result)
 
 
 @router.get(
     "/canvases/{canvas_id}",
-    response_model=CanvasResponse | CanvasPublicationResponse,
+    response_model=CanvasGetResponse,
     responses=READ_ERRORS,
     openapi_extra={"security": [{}]},
 )
 @inject
 async def get_canvas(
     canvas_id: UUID,
-    response: Response,
     view: Literal["draft", "publication"] | None = None,
     *,
     user: OptionalTokenUser,
     operation: GetCanvas,
-) -> CanvasResponse | CanvasPublicationResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(GetCanvasInput(user.id if user else None, canvas_id, view=view))
-    ).value
+) -> CanvasGetResponse:
+    output = await operation.execute(
+        GetCanvasInput(user.id if user else None, canvas_id, view=view)
+    )
+    if output.value.view == "publication":
+        return CanvasPublicationResponse.model_validate(output.value)
+    return CanvasResponse.model_validate(output.value)

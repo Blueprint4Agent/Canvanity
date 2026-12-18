@@ -36,6 +36,7 @@ def account_actions(monkeypatch, sample_user):
         providers=(),
         access_token=f"access-token-for-{sample_user.id}",
         refresh_token="refresh-token-for-test",
+        remember_me=False,
     )
     monkeypatch.setattr(signup.RegisterUser, "execute", AsyncMock(return_value=sample_user))
     monkeypatch.setattr(
@@ -136,8 +137,38 @@ def test_both_login_formats_share_email_type_and_safe_validation(sample_user):
         assert "Bad123!" not in response.text
         action.assert_not_awaited()
         request = {field: sample_user.email, "password": VALID_PASSWORD}
-        assert client.post(f"/api/v1/auth/{path}", **{encoding: request}).status_code == 200
+        response = client.post(f"/api/v1/auth/{path}", **{encoding: request})
+        assert response.status_code == 200
+        if path == "token":
+            assert "set-cookie" not in response.headers
         assert action.await_args.args[0].email == Email(sample_user.email)
+
+
+@pytest.mark.parametrize(
+    ("path", "operation"),
+    [
+        ("password/code", me.RequestPasswordChangeCode),
+        ("deletion-code", me.RequestAccountDeletionCode),
+    ],
+)
+def test_account_code_response_exposes_only_timing_fields(
+    sample_user, monkeypatch, path, operation
+):
+    client = create_auth_test_client(sample_user)
+    client.app.dependency_overrides[get_current_session_user] = lambda: sample_user
+    result = SimpleNamespace(
+        expires_in=300,
+        retry_after=45,
+        recipient=SimpleNamespace(
+            user_id=sample_user.id, email=sample_user.email, name=sample_user.name
+        ),
+    )
+    monkeypatch.setattr(operation, "execute", AsyncMock(return_value=result))
+
+    response = client.post(f"/api/v1/auth/me/{path}")
+
+    assert response.status_code == 200
+    assert response.json() == {"expires_in": 300, "retry_after": 45}
 
 
 def test_invalid_code_does_not_reach_password_change(sample_user, monkeypatch):
@@ -242,13 +273,15 @@ def test_login_cookie_contract(sample_user: UserResponse, https: bool, remember_
     """Scenario: login cookie attributes follow transport security and persistence choices."""
     # Given: the router and a fake auth service, without external dependencies.
     client = create_auth_test_client(sample_user)
-    # When: login requests session or persistent cookies over HTTP or forwarded HTTPS.
+    # Deliberately disagree with the form to catch a second policy decision in HTTP.
+    login.Login.execute.return_value.remember_me = remember_me
     response = client.post(
         "/api/v1/auth/login",
-        json=build_login_payload(email=sample_user.email, remember_me=remember_me),
+        json=build_login_payload(email=sample_user.email, remember_me=not remember_me),
         headers={"X-Forwarded-Proto": "https"} if https else {},
     )
-    # Then: both cookies match the published transport contract.
+    # Then: input reaches the use case and both cookies follow its output.
+    assert login.Login.execute.await_args.args[0].remember_me is not remember_me
     assert response.status_code == 200
     cookies = response.headers.get_list("set-cookie")
     assert len(cookies) == 2
@@ -264,6 +297,17 @@ def test_login_cookie_contract(sample_user: UserResponse, https: bool, remember_
         assert ("Max-Age=" in cookie) is remember_me
 
 
+def test_oauth_provider_error_redirect_skips_refresh_cookies(sample_user, monkeypatch):
+    client = create_auth_test_client(sample_user)
+    monkeypatch.setattr(oauth, "failure_destination", lambda: "/failure")
+    response = client.get(
+        "/api/v1/auth/oauth/google/callback?error=access_denied", follow_redirects=False
+    )
+    assert response.status_code == 307
+    assert response.headers["location"] == "/failure?error=access_denied"
+    assert "set-cookie" not in response.headers
+
+
 def test_refresh_success_returns_token_contract(sample_user: UserResponse):
     """Scenario: refresh route returns an access token and the retained refresh token."""
     client = create_auth_test_client(sample_user)
@@ -276,6 +320,9 @@ def test_refresh_success_returns_token_contract(sample_user: UserResponse):
     payload = response.json()
     assert "session_id" not in payload and "remember_me" not in payload
     assert payload["token_type"] == "bearer"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.cookies["template_refresh_sid"] == AUTH_REFRESH_REQUEST_PAYLOAD["session_id"]
+    assert response.cookies["template_refresh_token"] == payload["refresh_token"]
     assert payload["access_token"] == "rotated-access-token"
     assert payload["refresh_token"] == AUTH_REFRESH_REQUEST_PAYLOAD["refresh_token"]
 
@@ -314,6 +361,10 @@ def test_logout_success_with_dependency_override(sample_user: UserResponse):
     # Then: logout success message is returned.
     assert response.status_code == 200
     assert response.json()["message"] == "Successfully logged out."
+    cookies = response.headers.get_list("set-cookie")
+    assert len(cookies) == 2
+    assert all("Max-Age=0" in cookie for cookie in cookies)
+    assert "cache-control" not in response.headers
 
 
 def test_admin_user_role_stats_success(sample_admin_user: UserResponse):
@@ -359,6 +410,13 @@ def test_keyboard_shortcuts_reject_anonymous_updates(sample_user):
     assert response.json()["detail"]["error"] == "INVALID_TOKEN"
 
 
+def test_csrf_response_maps_the_internal_token_to_the_public_field():
+    output = SimpleNamespace(token="test-proof", session_id="private")
+    response = session.CsrfTokenResponse.model_validate(output)
+    assert response.model_dump(by_alias=True) == {"csrf_token": "test-proof"}
+    assert "test-proof" not in repr(response)
+
+
 def test_login_contract_reads_nested_attributes_and_excludes_private_fields(sample_user):
     from app.routers.v1.auth.login import LoginResponse
 
@@ -366,7 +424,7 @@ def test_login_contract_reads_nested_attributes_and_excludes_private_fields(samp
     result = SimpleNamespace(
         user=user, access_token="access", refresh_token="refresh", session_id="private"
     )
-    data = LoginResponse.model_validate(result, from_attributes=True).model_dump()
+    data = LoginResponse.model_validate(result).model_dump()
     assert data["user"] == sample_user.model_dump()
     assert set(data) == {"user", "access_token", "refresh_token", "token_type"}
 

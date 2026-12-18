@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.common.community_errors import AuthErrorCode
 from app.common.domain.community import interest
@@ -9,6 +9,7 @@ from app.http.dependencies.authentication import AdminUser
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import InterestSlug, RequestModel
+from app.routers.common.responses import ResponseModel
 from app.usecases.interest.catalog_interests import CatalogInterests, Input as CatalogInterestsInput
 from app.usecases.interest.create_interest import CreateInterest, Input as CreateInterestInput
 from app.usecases.interest.list_admin_interests import (
@@ -18,14 +19,14 @@ from app.usecases.interest.list_admin_interests import (
 from app.usecases.interest.update_interest import Input as UpdateInterestInput, UpdateInterest
 
 
-class InterestResponse(BaseModel):
+class InterestResponse(ResponseModel):
     id: str
     name_ko: str
     name_en: str
     aliases: list[str] = Field(default_factory=list)
 
 
-class InterestCatalogResponse(BaseModel):
+class InterestCatalogResponse(ResponseModel):
     items: list[InterestResponse]
 
 
@@ -83,23 +84,28 @@ class InterestAdminResponse(InterestResponse):
     active: bool
 
 
+InterestAdminList = list[InterestAdminResponse]
+
+
 router = APIRouter()
 
 
 @router.get("", response_model=InterestCatalogResponse)
 @inject
-async def catalog(*, operation: CatalogInterests):
-    return (await operation.execute(CatalogInterestsInput())).value
+async def catalog(*, operation: CatalogInterests) -> InterestCatalogResponse:
+    output = await operation.execute(CatalogInterestsInput())
+    return InterestCatalogResponse.model_validate(output.value)
 
 
 @router.get(
     "/admin",
-    response_model=list[InterestAdminResponse],
+    response_model=InterestAdminList,
     responses=error_responses(AuthErrorCode.INSUFFICIENT_ROLE),
 )
 @inject
-async def list_admin(*, _user: AdminUser, operation: ListAdminInterests):
-    return (await operation.execute(ListAdminInterestsInput())).value
+async def list_admin(*, _user: AdminUser, operation: ListAdminInterests) -> InterestAdminList:
+    output = await operation.execute(ListAdminInterestsInput())
+    return [InterestAdminResponse.model_validate(item) for item in output.value]
 
 
 @router.post(
@@ -116,18 +122,17 @@ async def create(
     *,
     _user: AdminUser,
     operation: CreateInterest,
-):
-    return (
-        await operation.execute(
-            CreateInterestInput(
-                id=form.id,
-                name_ko=form.name_ko,
-                name_en=form.name_en,
-                aliases=form.aliases,
-                sort_order=form.sort_order,
-            )
+) -> InterestAdminResponse:
+    output = await operation.execute(
+        CreateInterestInput(
+            id=form.id,
+            name_ko=form.name_ko,
+            name_en=form.name_en,
+            aliases=form.aliases,
+            sort_order=form.sort_order,
         )
-    ).value
+    )
+    return InterestAdminResponse.model_validate(output.value)
 
 
 @router.patch(
@@ -146,16 +151,15 @@ async def update(
     *,
     _user: AdminUser,
     operation: UpdateInterest,
-):
-    return (
-        await operation.execute(
-            UpdateInterestInput(
-                interest_id,
-                sort_order=form.sort_order,
-                name_ko=form.name_ko,
-                name_en=form.name_en,
-                aliases=form.aliases,
-                active=form.active,
-            )
+) -> InterestAdminResponse:
+    output = await operation.execute(
+        UpdateInterestInput(
+            interest_id,
+            sort_order=form.sort_order,
+            name_ko=form.name_ko,
+            name_en=form.name_en,
+            aliases=form.aliases,
+            active=form.active,
         )
-    ).value
+    )
+    return InterestAdminResponse.model_validate(output.value)

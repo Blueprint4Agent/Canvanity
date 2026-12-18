@@ -11,14 +11,18 @@ from app.routers.common.types import KeyboardShortcuts, UserRole
 Item = TypeVar("Item")
 
 
-class PageResponse(BaseModel, Generic[Item]):
+class ResponseModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PageResponse(ResponseModel, Generic[Item]):
     items: list[Item]
     total: int
     page: int
     page_size: int
 
 
-class UserResponse(BaseModel):
+class UserResponse(ResponseModel):
     handle: str | None = None
     interests: list[str] = Field(default_factory=list)
     bio: str | None = None
@@ -34,19 +38,17 @@ class UserResponse(BaseModel):
     is_verified: bool
     created_at: datetime
 
-    model_config = ConfigDict(from_attributes=True)
 
-
-class VerificationCodeResponse(BaseModel):
+class VerificationCodeResponse(ResponseModel):
     expires_in: int
     retry_after: int
 
 
-class MessageResponse(BaseModel):
+class MessageResponse(ResponseModel):
     message: str
 
 
-class APIKeyResponse(BaseModel):
+class APIKeyResponse(ResponseModel):
     id: int
     name: str
     key_prefix: str
@@ -56,22 +58,20 @@ class APIKeyResponse(BaseModel):
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
 
-    model_config = ConfigDict(from_attributes=True)
 
-
-class BillingSetupResponse(BaseModel):
+class BillingSetupResponse(ResponseModel):
     id: str
     url: str
 
 
-class UserRoleStatsResponse(BaseModel):
+class UserRoleStatsResponse(ResponseModel):
     total_users: int
     active_users: int
     admin_users: int
     manager_users: int = 0
 
 
-class AdminUserResponse(BaseModel):
+class AdminUserResponse(ResponseModel):
     id: int
     email: str
     name: str
@@ -87,21 +87,21 @@ class AdminUserListResponse(PageResponse[AdminUserResponse]):
     summary: UserRoleStatsResponse
 
 
-class GradeSummary(BaseModel):
+class GradeSummary(ResponseModel):
     id: UUID
     name: str
     rank: int
     is_default: bool
 
 
-class MembershipSummary(BaseModel):
+class MembershipSummary(ResponseModel):
     role: BoardMemberRole
     status: BoardMemberStatus
     grade_id: UUID
     grade_name: str
 
 
-class ShelfSummary(BaseModel):
+class ShelfSummary(ResponseModel):
     id: UUID
     slug: str
     name: str
@@ -114,7 +114,7 @@ class ShelfSummary(BaseModel):
     capabilities: dict[BoardAction, bool]
 
 
-class BoardMediaSummary(BaseModel):
+class BoardMediaSummary(ResponseModel):
     id: UUID
     content_type: Literal["image/webp"]
     byte_size: int
@@ -125,14 +125,12 @@ class BoardMediaSummary(BaseModel):
     url: str
 
 
-class TagResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class TagResponse(ResponseModel):
     id: UUID
     name: str
 
 
-class CanvasMetadata(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class CanvasMetadata(ResponseModel):
     id: UUID
     board_id: UUID
     shelf_id: UUID
@@ -153,7 +151,7 @@ class CanvasMetadata(BaseModel):
         return as_utc(value) if value is not None else None
 
 
-class CanvasCapabilities(BaseModel):
+class CanvasCapabilities(ResponseModel):
     read_document: bool
     edit_metadata: bool
     edit_document: bool
@@ -163,8 +161,7 @@ class CanvasCapabilities(BaseModel):
     unpublish: bool = False
 
 
-class CanvasPublicationInfo(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class CanvasPublicationInfo(ResponseModel):
     publication_revision: int
     source_metadata_revision: int
     source_document_revision: int
@@ -176,7 +173,7 @@ class CanvasPublicationInfo(BaseModel):
         return as_utc(value)
 
 
-class CanvasResponse(BaseModel):
+class CanvasResponse(ResponseModel):
     canvas: CanvasMetadata
     document_revision: int
     view: Literal["draft"] = "draft"
@@ -185,7 +182,7 @@ class CanvasResponse(BaseModel):
     publication: CanvasPublicationInfo | None = None
 
 
-class CanvasPublicationMetadata(BaseModel):
+class CanvasPublicationMetadata(ResponseModel):
     id: UUID
     board_id: UUID
     shelf_id: UUID
@@ -197,22 +194,22 @@ class CanvasPublicationMetadata(BaseModel):
     tags: list[TagResponse]
 
 
-class CanvasDocumentValidationErrorDetail(BaseModel):
+class CanvasDocumentValidationErrorDetail(ResponseModel):
     loc: list[str | int]
     msg: str
     type: str
 
 
-class CanvasDocumentValidationErrorResponse(BaseModel):
+class CanvasDocumentValidationErrorResponse(ResponseModel):
     # Match FastAPI's validation envelope alongside the canvas_domain-specific Asset 422.
     detail: list[CanvasDocumentValidationErrorDetail]
 
 
-class CanvasMetadataValidationErrorResponse(BaseModel):
+class CanvasMetadataValidationErrorResponse(ResponseModel):
     detail: list[CanvasDocumentValidationErrorDetail]
 
 
-class CanvasFeedLocation(BaseModel):
+class CanvasFeedLocation(ResponseModel):
     id: UUID
     slug: str
     name: str

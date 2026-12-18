@@ -121,13 +121,17 @@ def test_signup_and_login_flow(integration_client: TestClient):
 
 
 @pytest.mark.primary_data
+@pytest.mark.parametrize("remember_me", [False, True])
 def test_cookie_refresh_preserves_refresh_token_and_logout_invalidates_session(
     integration_client: TestClient,
+    remember_me: bool,
 ):
     """Scenario: browser cookie refresh retains its token and logout invalidates refresh access."""
     # Given: a registered user logs in through the real service and cookie transport.
     integration_client.post("/api/v1/auth/signup", json=build_signup_payload())
-    login = integration_client.post("/api/v1/auth/login", json=build_login_payload())
+    login = integration_client.post(
+        "/api/v1/auth/login", json=build_login_payload(remember_me=remember_me)
+    )
     assert login.status_code == 200
     token = login.json()["refresh_token"]
     sid = integration_client.cookies["template_refresh_sid"]
@@ -140,6 +144,10 @@ def test_cookie_refresh_preserves_refresh_token_and_logout_invalidates_session(
     )
     # Then: the existing refresh value/SID are retained, and logout invalidates them.
     assert refreshed.status_code == 200
+    for response in (login, refreshed):
+        cookies = response.headers.get_list("set-cookie")
+        assert len(cookies) == 2
+        assert all(("Max-Age=" in cookie) is remember_me for cookie in cookies)
     assert refreshed.json()["refresh_token"] == token
     assert integration_client.cookies["template_refresh_sid"] == sid
     logout = integration_client.post(
@@ -158,6 +166,7 @@ def test_cookie_refresh_preserves_refresh_token_and_logout_invalidates_session(
         },
     )
     assert rejected.status_code == 401
+    assert "set-cookie" not in rejected.headers
     assert rejected.json()["detail"]["error"] == "INVALID_TOKEN"
 
 
@@ -493,10 +502,15 @@ def test_delete_account_revokes_credentials_and_allows_fresh_signup(
         headers=headers,
     )
     assert mismatch.status_code == 400
+    assert "set-cookie" not in mismatch.headers
+    assert client.cookies["template_refresh_token"] == login["refresh_token"]
     response = client.request(
         "DELETE", "/api/v1/auth/me", json={"email": signup["email"], "code": code}, headers=headers
     )
     assert response.status_code == 204
+    assert response.content == b""
+    assert len(response.headers.get_list("set-cookie")) == 2
+    assert "template_refresh_sid" not in client.cookies
     assert "template_refresh_token" not in client.cookies
     assert client.post("/api/v1/auth/refresh", json={}).status_code == 401
     assert client.get("/api/v1/auth/me", headers=api_headers).status_code == 401

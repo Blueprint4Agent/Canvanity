@@ -53,6 +53,7 @@ class ActionPolicy(RequestModel):
 
 
 class BoardPolicyActions(RequestModel):
+    model_config = ConfigDict(from_attributes=True)
     read_canvas: ActionPolicy
     create_canvas: ActionPolicy
     create_comment: ActionPolicy

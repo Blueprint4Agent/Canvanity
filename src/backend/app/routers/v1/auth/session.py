@@ -1,26 +1,28 @@
-from fastapi import APIRouter, Header, Request, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Header, Request, status
+from pydantic import Field
 
 from app.http.dependencies.authentication import CurrentUser
+from app.http.dependencies.cache import no_store
 from app.http.dependencies.cookies import CurrentRefreshCookies
 from app.http.openapi import error_responses
 from app.http.responses.cookies import (
     REFRESH_COOKIE_HEADERS,
     REFRESH_COOKIE_NAME,
     REFRESH_SID_COOKIE_NAME,
+    RefreshSession,
     clear_refresh_cookies,
-    set_refresh_cookies,
+    with_refresh_cookies,
 )
 from app.injection import inject
 from app.routers.common.requests import RequestModel
-from app.routers.common.responses import MessageResponse
+from app.routers.common.responses import MessageResponse, ResponseModel
 from app.usecases.session.bootstrap_csrf import BootstrapCsrf, Input as BootstrapCsrfInput
 from app.usecases.session.logout import Input as LogoutInput, Logout
 from app.usecases.session.refresh_token import Input as RefreshTokenInput, RefreshToken
 
 
-class CsrfTokenResponse(BaseModel):
-    csrf_token: str
+class CsrfTokenResponse(ResponseModel):
+    csrf_token: str = Field(validation_alias="token", repr=False)
 
 
 class RefreshForm(RequestModel):
@@ -29,7 +31,7 @@ class RefreshForm(RequestModel):
     session_id: str | None = None
 
 
-class RefreshResponse(BaseModel):
+class RefreshResponse(ResponseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
@@ -55,17 +57,16 @@ router = APIRouter()
         },
     },
 )
+@clear_refresh_cookies
 @inject
-async def logout(
-    response: Response, current_user: CurrentUser, *, operation: Logout
-) -> MessageResponse:
+async def logout(current_user: CurrentUser, *, operation: Logout) -> MessageResponse:
     await operation.execute(LogoutInput(current_user.id))
-    clear_refresh_cookies(response)
     return MessageResponse(message="Successfully logged out.")
 
 
 @router.get(
     "/csrf",
+    dependencies=[Depends(no_store)],
     response_model=CsrfTokenResponse,
     openapi_extra={
         "security": [{"RefreshTokenCookie": [], "RefreshSessionCookie": []}],
@@ -85,26 +86,23 @@ async def logout(
 @inject
 async def csrf_token(
     cookies: CurrentRefreshCookies,
-    response: Response,
     request: Request,
     *,
     operation: BootstrapCsrf,
 ) -> CsrfTokenResponse:
-    response.headers["Cache-Control"] = "no-store"
-    proof = (
-        await operation.execute(
-            BootstrapCsrfInput(
-                session_id=cookies.session_id,
-                token=cookies.token,
-                requested=request.headers.get("X-CSRF-Bootstrap") == "1",
-            )
+    output = await operation.execute(
+        BootstrapCsrfInput(
+            session_id=cookies.session_id,
+            token=cookies.token,
+            requested=request.headers.get("X-CSRF-Bootstrap") == "1",
         )
-    ).token
-    return CsrfTokenResponse(csrf_token=proof)
+    )
+    return CsrfTokenResponse.model_validate(output)
 
 
 @router.post(
     "/refresh",
+    dependencies=[Depends(no_store)],
     response_model=RefreshResponse,
     description="Refreshes the access token and extends the existing refresh session TTL. "
     "The refresh token value is retained. Non-empty JSON fields take precedence over cookies; "
@@ -131,18 +129,17 @@ async def csrf_token(
         status.HTTP_200_OK: {"headers": REFRESH_COOKIE_HEADERS},
     },
 )
+@with_refresh_cookies
 @inject
 async def refresh_token(
     cookies: CurrentRefreshCookies,
-    request: Request,
-    response: Response,
     form: RefreshForm | None = None,
     x_csrf_token: str | None = Header(default=None),
     *,
     operation: RefreshToken,
-):
+) -> RefreshSession:
     form = form or RefreshForm()
-    result = await operation.execute(
+    return await operation.execute(
         RefreshTokenInput(
             session_id=form.session_id,
             refresh_token=form.refresh_token,
@@ -152,12 +149,3 @@ async def refresh_token(
             csrf=x_csrf_token,
         )
     )
-    response.headers["Cache-Control"] = "no-store"
-    set_refresh_cookies(
-        response=response,
-        request=request,
-        refresh_token=result.refresh_token,
-        refresh_session_id=result.session_id,
-        remember_me=result.remember_me,
-    )
-    return result

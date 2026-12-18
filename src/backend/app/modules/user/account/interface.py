@@ -7,6 +7,13 @@ from app.common.domain.email import Email
 from app.common.domain.photo import PhotoReference
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class MailRecipient:
+    user_id: int
+    email: str
+    name: str
+
+
 @dataclass(frozen=True, slots=True)
 class UserInfo:
     id: int
@@ -20,6 +27,9 @@ class UserInfo:
     bio: str | None
     location: str | None
     handle: str | None = None
+
+    def mail_recipient(self) -> MailRecipient:
+        return MailRecipient(user_id=self.id, email=self.email, name=self.name)
 
 
 class AccountModule(Protocol):

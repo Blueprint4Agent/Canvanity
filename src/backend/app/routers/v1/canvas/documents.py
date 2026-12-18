@@ -1,12 +1,12 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, status
 
 from app.common.community_errors import AssetErrorCode, CanvasErrorCode
 from app.common.domain.community.canvas_document import CanvasContent
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.dependencies.uploads import CanvasDocumentRoute
 from app.http.openapi import error_responses
 from app.injection import inject
@@ -14,6 +14,7 @@ from app.routers.common.requests import CanvasRevisionForm
 from app.routers.common.responses import (
     CanvasDocumentValidationErrorResponse,
     CanvasPublicationInfo,
+    ResponseModel,
 )
 from app.usecases.canvas.get_canvas_document import (
     GetCanvasDocument,
@@ -39,43 +40,47 @@ class CanvasPublicationDocumentResponse(CanvasPublicationInfo):
     view: Literal["publication"] = "publication"
 
 
-class CanvasDocumentResponse(BaseModel):
+class CanvasDocumentResponse(ResponseModel):
     document: CanvasContent
     revision: int
     view: Literal["draft"] = "draft"
 
 
-class CanvasDocumentSaveResponse(BaseModel):
+class CanvasDocumentSaveResponse(ResponseModel):
     revision: int
     view: Literal["draft"] = "draft"
 
 
-router = APIRouter()
+CanvasDocumentGetResponse = CanvasDocumentResponse | CanvasPublicationDocumentResponse
 
-document_router = APIRouter(route_class=CanvasDocumentRoute)
+
+router = APIRouter(dependencies=[Depends(private_no_store)])
+
+document_router = APIRouter(
+    dependencies=[Depends(private_no_store)], route_class=CanvasDocumentRoute
+)
 
 
 @router.get(
     "/canvases/{canvas_id}/document",
-    response_model=CanvasDocumentResponse | CanvasPublicationDocumentResponse,
+    response_model=CanvasDocumentGetResponse,
     responses=READ_ERRORS,
     openapi_extra={"security": [{}]},
 )
 @inject
 async def get_canvas_document(
     canvas_id: UUID,
-    response: Response,
     view: Literal["draft", "publication"] | None = None,
     *,
     user: OptionalTokenUser,
     operation: GetCanvasDocument,
-) -> CanvasDocumentResponse | CanvasPublicationDocumentResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            GetCanvasDocumentInput(user.id if user else None, canvas_id, view=view)
-        )
-    ).value
+) -> CanvasDocumentGetResponse:
+    output = await operation.execute(
+        GetCanvasDocumentInput(user.id if user else None, canvas_id, view=view)
+    )
+    if output.value.view == "publication":
+        return CanvasPublicationDocumentResponse.model_validate(output.value)
+    return CanvasDocumentResponse.model_validate(output.value)
 
 
 @document_router.put(
@@ -100,16 +105,13 @@ async def get_canvas_document(
 async def save_canvas_document(
     canvas_id: UUID,
     form: CanvasDocumentSaveForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: SaveCanvasDocument,
 ) -> CanvasDocumentSaveResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            SaveCanvasDocumentInput(
-                user.id, canvas_id, expected_revision=form.expected_revision, document=form.document
-            )
+    output = await operation.execute(
+        SaveCanvasDocumentInput(
+            user.id, canvas_id, expected_revision=form.expected_revision, document=form.document
         )
-    ).value
+    )
+    return CanvasDocumentSaveResponse.model_validate(output.value)
