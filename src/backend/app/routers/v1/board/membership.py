@@ -1,9 +1,10 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, status
 
 from app.common.community_errors import BoardErrorCode
 from app.http.dependencies.authentication import SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.responses import MembershipSummary
@@ -17,17 +18,21 @@ MEMBERSHIP_ERRORS = error_responses(
 )
 
 
-@router.post("/{board_id}/join", response_model=MembershipSummary, responses=MEMBERSHIP_ERRORS)
+@router.post(
+    "/{board_id}/join",
+    response_model=MembershipSummary,
+    responses=MEMBERSHIP_ERRORS,
+    dependencies=[Depends(private_no_store)],
+)
 @inject
 async def join_board(
     board_id: UUID,
-    response: Response,
     *,
     user: SessionUser,
     operation: JoinBoard,
 ) -> MembershipSummary:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(JoinBoardInput(user.id, board_id))).value
+    output = await operation.execute(JoinBoardInput(user.id, board_id))
+    return MembershipSummary.model_validate(output.value)
 
 
 @router.delete(

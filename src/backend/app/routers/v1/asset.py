@@ -2,21 +2,21 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, File, Response, UploadFile, status
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 
 from app.common.community_errors import AssetErrorCode, CanvasErrorCode
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.dependencies.uploads import upload_chunks
 from app.http.openapi import error_responses
 from app.injection import inject
+from app.routers.common.responses import ResponseModel
 from app.usecases.asset.delete_asset import DeleteAsset, Input as DeleteAssetInput
 from app.usecases.asset.read_asset import Input as ReadAssetInput, ReadAsset
 from app.usecases.asset.upload_asset import Input as UploadAssetInput, UploadAsset
 
 
-class AssetResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class AssetResponse(ResponseModel):
     id: UUID
     canvas_id: UUID
     content_type: Literal["image/webp"]
@@ -51,6 +51,7 @@ COMMON = (
         AssetErrorCode.UNAVAILABLE,
         AssetErrorCode.LIMIT_REACHED,
     ),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def upload_asset(
@@ -64,8 +65,7 @@ async def upload_asset(
     async with upload_chunks(file) as chunks:
         asset = (await operation.execute(UploadAssetInput(user.id, canvas_id, chunks))).value
     response.headers["Location"] = asset.url
-    response.headers["Cache-Control"] = "private, no-store"
-    return asset
+    return AssetResponse.model_validate(asset)
 
 
 @router.get(
@@ -111,15 +111,14 @@ async def read_asset(
     responses=error_responses(
         *COMMON, AssetErrorCode.NOT_FOUND, AssetErrorCode.REFERENCED, AssetErrorCode.UNAVAILABLE
     ),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def delete_asset(
     canvas_id: UUID,
     asset_id: UUID,
-    response: Response,
     *,
     user: SessionUser,
     operation: DeleteAsset,
 ) -> None:
     await operation.execute(DeleteAssetInput(user.id, canvas_id, asset_id))
-    response.headers["Cache-Control"] = "private, no-store"

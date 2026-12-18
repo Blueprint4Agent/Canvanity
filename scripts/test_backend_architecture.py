@@ -205,10 +205,11 @@ class GenericSchemaBoundaryTests(unittest.TestCase):
             )
             for base, value, reason in cases:
                 route.write_text(
-                    "from typing import Annotated\nfrom fastapi import Query\n"
+                    "from typing import Annotated\nfrom fastapi import APIRouter, Query\n"
                     "from pydantic import BaseModel, model_validator\n"
                     "from app.routers.common.requests import RequestModel\n"
                     "from app.usecases.canvas.create_canvas import Input as CreateInput\n"
+                    "router = APIRouter()\n"
                     f"class Parent({base}): pass\n"
                     "class CanvasCreateForm(Parent):\n"
                     "    @model_validator(mode='after')\n"
@@ -362,6 +363,58 @@ class GenericSchemaBoundaryTests(unittest.TestCase):
         self.assertTrue(allowed("app.http.dependencies.cookies", "app.http.responses.cookies.refresh_cookie_names"))
         self.assertFalse(allowed("app.http.dependencies.cookies", "app.http.responses.cookies.set_refresh_cookies"))
         self.assertFalse(allowed("app.http.dependencies.cookies", "app.http.responses.cookies.clear_refresh_cookies"))
+
+    def test_refresh_cookie_writes_require_the_auth_decorator(self):
+        allowed = checker.modular_import_allowed
+        cookies = "app.http.responses.cookies."
+        for name in ("login", "session", "oauth"):
+            route = "app.routers.v1.auth." + name
+            self.assertTrue(allowed(route, cookies + "with_refresh_cookies"))
+            self.assertFalse(allowed(route, cookies + "set_refresh_cookies"))
+            self.assertEqual(allowed(route, cookies + "RefreshRedirect"), name == "oauth")
+            self.assertEqual(allowed(route, cookies + "RefreshSession"), name != "oauth")
+        self.assertFalse(allowed("app.routers.v1.inbox", cookies + "with_refresh_cookies"))
+
+    def test_common_urls_and_cookie_cleanup_have_specific_callers(self):
+        allowed = checker.modular_import_allowed
+        urls = "app.routers.common.urls"
+        self.assertTrue(allowed(urls, "fastapi.Request"))
+        self.assertFalse(allowed(urls, "app.routers.v1.auth.oauth.OAuthProvider"))
+        self.assertFalse(allowed(urls, "app.usecases.oauth.start_login.StartOAuthLogin"))
+        for name in ("oauth", "session", "me", "login"):
+            route = "app.routers.v1.auth." + name
+            self.assertEqual(allowed(route, urls + ".oauth_callback_uri"), name == "oauth")
+            self.assertFalse(allowed(route, urls + ".unapproved"))
+            self.assertEqual(
+                allowed(route, "app.http.responses.cookies.clear_refresh_cookies"),
+                name in {"session", "me"},
+            )
+
+    def test_v1_top_level_functions_are_public_endpoints(self):
+        prefix = "from fastapi import APIRouter as Router\napi = Router()\n"
+        for source, expected in (
+            ("def _helper(): pass", 1),
+            ("async def helper(): pass", 1),
+            ("@inject\nasync def helper(): pass", 1),
+            ("@other.get('/')\ndef helper(): pass", 1),
+            ("@api.get('/')\ndef _private(): pass", 1),
+            ("@api.post('/')\n@inject\nasync def create(): pass", 0),
+            ("@api.get('/')\ndef read(): pass", 0),
+            ("class Form:\n    def validate(self): pass", 0),
+        ):
+            with self.subTest(source=source), TemporaryDirectory() as directory:
+                root = Path(directory)
+                app = root / "src/backend/app"
+                path = app / "routers/v1/auth/login.py"
+                path.parent.mkdir(parents=True)
+                path.write_text(prefix + source)
+                with (
+                    patch.object(checker, "ROOT", root),
+                    patch.object(checker, "APP", app),
+                    redirect_stderr(StringIO()),
+                    redirect_stdout(StringIO()),
+                ):
+                    self.assertEqual(checker.main(), expected)
 
     def test_webhook_boundaries(self):
         allowed = checker.modular_import_allowed
@@ -772,6 +825,21 @@ class ModuleBoundaryTests(unittest.TestCase):
             self.assertFalse(allowed("app.modules.user.profile_photo.infrastructure.repository", f"{schema}.{row}"))
         self.assertFalse(allowed("app.modules.user.profile.infrastructure.repository", "app.modules.notification.inbox.inbox"))
         self.assertFalse(allowed("app.modules.user.profile.infrastructure.repository", "app.modules.auth.identity.infrastructure.schema.AuthIdentity"))
+
+    def test_mail_recipient_is_limited_to_account_mail_workflows(self):
+        allowed = checker.modular_import_allowed
+        account = "app.modules.user.account.interface"
+        for workflow in (
+            "account_recovery.request_password_reset",
+            "my_account.request_account_deletion_code",
+            "my_account.request_password_change_code",
+            "registration.resend_verification_email",
+        ):
+            with self.subTest(workflow=workflow):
+                self.assertTrue(allowed(f"app.usecases.{workflow}", f"{account}.MailRecipient"))
+                self.assertFalse(allowed(f"app.usecases.{workflow}", f"{account}.UserInfo"))
+        self.assertFalse(allowed("app.usecases.sign_in.login", f"{account}.MailRecipient"))
+        self.assertFalse(allowed("app.routers.v1.auth.me", f"{account}.MailRecipient"))
 
     def test_api_key_contracts(self):
         allowed = checker.modular_import_allowed

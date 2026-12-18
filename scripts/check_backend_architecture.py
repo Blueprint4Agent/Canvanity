@@ -176,6 +176,8 @@ def modular_import_allowed(module: str, target: str) -> bool:
         return True
     if target == PATCH_SCHEMA:
         return module.removeprefix(V1) in {"board.boards", "board.grades", "board.members", "shelf"}
+    if target == "app.routers.common.urls.oauth_callback_uri":
+        return module == V1 + "auth.oauth"
     if within(target, "app.routers.common") and not any(within(target, group) for group in SHARED_SCHEMAS):
         return False
     if within(module, "app.modules.community"):
@@ -374,6 +376,10 @@ def modular_import_allowed(module: str, target: str) -> bool:
             within(target, "app.usecases.request_access") and len(dependency) == 5
             and dependency[-1].islower() and not dependency[-1].startswith("_")
         )
+    if within(module, "app.routers.common") and within(target, "app.routers.v1"):
+        return False
+    if module == "app.routers.common.urls":
+        return standard or target == "fastapi.Request"
     if module == V1 + "router":
         return target == "fastapi.APIRouter" or (
             target.startswith(V1) and target.removeprefix(V1) in ROUTE_WORKFLOWS
@@ -387,6 +393,8 @@ def modular_import_allowed(module: str, target: str) -> bool:
         if not workflow:
             return False
         if module.removeprefix(V1) in COMMUNITY_ROUTES:
+            if target == "app.http.dependencies.cache.private_no_store":
+                return True
             if target in {
                 f"{V1}{workflow}.responses.{name}" for name in RESPONSE_CONSTANTS.get(workflow, ())
             }:
@@ -409,6 +417,14 @@ def modular_import_allowed(module: str, target: str) -> bool:
             return workflow == "admin"
         if target == "app.injection.inject":
             return True
+        if target == "app.http.responses.cookies.clear_refresh_cookies":
+            return workflow in {"session", "my_account"}
+        if target == "app.http.responses.cookies.with_refresh_cookies":
+            return workflow in {"sign_in", "session", "oauth"}
+        if target == "app.http.responses.cookies.RefreshSession":
+            return workflow in {"sign_in", "session"}
+        if target == "app.http.responses.cookies.RefreshRedirect":
+            return workflow == "oauth"
         if target == "app.http.dependencies.forms.validate_password_form":
             return workflow == "sign_in"
         if within(target, "pydantic") or target in {"app.common.events.RealtimeEvent", "app.http.responses.sse.sse_frames"}:
@@ -439,7 +455,6 @@ def modular_import_allowed(module: str, target: str) -> bool:
             "app.http.dependencies.language.AcceptLanguage",
             "app.http.responses.cookies.REFRESH_COOKIE_HEADERS",
             "app.http.responses.cookies.REFRESH_COOKIE_NAME", "app.http.responses.cookies.REFRESH_SID_COOKIE_NAME",
-            "app.http.responses.cookies.set_refresh_cookies", "app.http.responses.cookies.clear_refresh_cookies",
         } or within(target, "app.http.dependencies.query") or (
             module.startswith("app.routers.v1.billing.") and within(target, "app.http.dependencies.billing")
         )
@@ -479,6 +494,13 @@ def modular_import_allowed(module: str, target: str) -> bool:
         }:
             return True
         # Only public, immutable result types used in these operations may cross the boundary.
+        if target == "app.modules.user.account.interface.MailRecipient":
+            return module in {
+                "app.usecases.account_recovery.request_password_reset",
+                "app.usecases.my_account.request_account_deletion_code",
+                "app.usecases.my_account.request_password_change_code",
+                "app.usecases.registration.resend_verification_email",
+            }
         if module == "app.usecases.sign_in.login" and target == "app.usecases.request_access.principal.Principal":
             return True
         if module in {
@@ -645,6 +667,35 @@ def community_inputs(tree, bindings, models, requests):
                     yield value.lineno, "convert HTTP objects before passing them to a use case"
 
 
+ROUTE_METHODS = {
+    "get", "post", "put", "patch", "delete", "options", "head", "trace", "api_route", "websocket",
+}
+
+
+def non_endpoint_functions(tree: ast.Module, bindings: dict[str, str]):
+    """Only inspect module-level functions. Model methods have their own validation rules."""
+    routers = set()
+    for node in tree.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or not isinstance(node.value, ast.Call):
+            continue
+        if qualified(node.value.func, bindings) == "fastapi.APIRouter":
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            routers.update(target.id for target in targets if isinstance(target, ast.Name))
+
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name.startswith("_") or not any(
+            isinstance(decorator, ast.Call)
+            and isinstance(decorator.func, ast.Attribute)
+            and decorator.func.attr in ROUTE_METHODS
+            and isinstance(decorator.func.value, ast.Name)
+            and decorator.func.value.id in routers
+            for decorator in node.decorator_list
+        ):
+            yield node
+
+
 def main() -> int:
     files = {}
     for path in sorted(APP.rglob("*.py")):
@@ -786,6 +837,12 @@ def main() -> int:
         if within(module, "app.modules.community"):
             for line, reason in community_dependencies(module, tree, bindings, community_protocols):
                 errors.append(f"{path.relative_to(ROOT)}:{line}: {reason}")
+        if module.startswith(V1):
+            for function in non_endpoint_functions(tree, bindings):
+                errors.append(
+                    f"{path.relative_to(ROOT)}:{function.lineno}: {function.name} must be a public "
+                    "APIRouter endpoint. Move shared router helpers to app.routers.common."
+                )
         if not config_owner:
             for node in ast.walk(tree):
                 if payment_adapter_leak(module, node):

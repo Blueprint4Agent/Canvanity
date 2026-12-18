@@ -3,18 +3,19 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Response, UploadFile, status
-from pydantic import BaseModel, BeforeValidator, Field
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
+from pydantic import BeforeValidator, Field
 
 from app.common.community_errors import AssetErrorCode, BoardErrorCode
 from app.common.domain.community.board_policy import BoardMediaSlot
 from app.common.domain.community.values import MAX_INT32
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.dependencies.uploads import BoardMediaRoute, parse_multipart_integer, upload_chunks
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import AuditReason, RequestModel
-from app.routers.common.responses import BoardMediaSummary
+from app.routers.common.responses import BoardMediaSummary, ResponseModel
 from app.usecases.board_media.read_board_media import Input as ReadBoardMediaInput, ReadBoardMedia
 from app.usecases.board_media.remove_board_media import (
     Input as RemoveBoardMediaInput,
@@ -34,11 +35,11 @@ class BoardMediaChangeForm(RequestModel):
     reason: AuditReason
 
 
-class BoardMediaMultipartError(BaseModel):
+class BoardMediaMultipartError(ResponseModel):
     detail: str
 
 
-class BoardMediaUpdateResponse(BaseModel):
+class BoardMediaUpdateResponse(ResponseModel):
     board_id: UUID
     slot: BoardMediaSlot
     media: BoardMediaSummary | None
@@ -73,6 +74,7 @@ WRITE_CODES = (
             "description": "multipart 파일/필드 개수 또는 텍스트 part 한도 초과.",
         },
     },
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def upload_board_media(
@@ -99,38 +101,35 @@ async def upload_board_media(
                 )
             )
         ).value
-    response.headers["Cache-Control"] = "private, no-store"
     response.headers["Location"] = result.media.url
-    return result
+    return BoardMediaUpdateResponse.model_validate(result)
 
 
 @router.delete(
     "/boards/{board_id}/media/{slot}",
     response_model=BoardMediaUpdateResponse,
     responses=error_responses(*WRITE_CODES),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def remove_board_media(
     board_id: UUID,
     slot: BoardMediaSlot,
     form: BoardMediaChangeForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: RemoveBoardMedia,
 ) -> BoardMediaUpdateResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            RemoveBoardMediaInput(
-                user.id,
-                board_id,
-                slot,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-            )
+    output = await operation.execute(
+        RemoveBoardMediaInput(
+            user.id,
+            board_id,
+            slot,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
         )
-    ).value
+    )
+    return BoardMediaUpdateResponse.model_validate(output.value)
 
 
 @router.get(

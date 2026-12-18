@@ -1,17 +1,19 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Response
-from pydantic import Field, field_validator
+from fastapi import APIRouter, Depends
+from pydantic import ConfigDict, Field, field_validator
 
 from app.common.community_errors import BoardErrorCode
 from app.common.domain.community.board_layout_document import BoardLayoutDocument
 from app.common.domain.community.board_layout_limits import MAX_BOARD_LAYOUT_REVISION
 from app.common.domain.community.values import MAX_REASON_LENGTH
 from app.http.dependencies.authentication import SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.dependencies.uploads import BoardLayoutRoute
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import AuditReason
+from app.routers.common.responses import ResponseModel
 from app.routers.common.types import LayoutModel
 from app.usecases.board.get_layout import GetLayout, Input as GetLayoutInput
 from app.usecases.board.save_layout import Input as SaveLayoutInput, SaveLayout
@@ -31,13 +33,14 @@ class BoardLayoutSaveForm(LayoutModel):
         return value
 
 
-class BoardLayoutResponse(LayoutModel):
+class BoardLayoutResponse(ResponseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     board_id: UUID
     document: BoardLayoutDocument
     layout_revision: int = Field(ge=0, le=MAX_BOARD_LAYOUT_REVISION)
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 layout_router = APIRouter(route_class=BoardLayoutRoute)
 
@@ -50,13 +53,12 @@ LAYOUT_ERRORS = error_responses(
 @inject
 async def get_layout(
     board_id: UUID,
-    response: Response,
     *,
     user: SessionUser,
     operation: GetLayout,
 ) -> BoardLayoutResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(GetLayoutInput(user.id, board_id))).value
+    output = await operation.execute(GetLayoutInput(user.id, board_id))
+    return BoardLayoutResponse.model_validate(output.value)
 
 
 @layout_router.put(
@@ -76,23 +78,20 @@ async def get_layout(
 async def save_layout(
     board_id: UUID,
     form: BoardLayoutSaveForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: SaveLayout,
 ) -> BoardLayoutResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            SaveLayoutInput(
-                user.id,
-                board_id,
-                expected_revision=form.expected_revision,
-                document=form.document,
-                reason=form.reason,
-            )
+    output = await operation.execute(
+        SaveLayoutInput(
+            user.id,
+            board_id,
+            expected_revision=form.expected_revision,
+            document=form.document,
+            reason=form.reason,
         )
-    ).value
+    )
+    return BoardLayoutResponse.model_validate(output.value)
 
 
 router.include_router(layout_router)

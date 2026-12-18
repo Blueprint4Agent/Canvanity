@@ -2,11 +2,11 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query, status
 
 from app.common.community_errors import CanvasErrorCode
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.dependencies.query import DEFAULT_PAGE_SIZE, PageSizeQuery
 from app.http.openapi import error_responses
 from app.injection import inject
@@ -15,6 +15,7 @@ from app.routers.common.responses import (
     CanvasFeedItem,
     CanvasMetadataValidationErrorResponse,
     CanvasResponse,
+    ResponseModel,
 )
 from app.usecases.canvas.list_canvas_feed import Input as ListCanvasFeedInput, ListCanvasFeed
 from app.usecases.canvas.list_my_canvases import Input as ListMyCanvasesInput, ListMyCanvases
@@ -35,7 +36,7 @@ class CanvasFeedQuery(CanvasFeedFilters):
     shelf_id: UUID | None = None
 
 
-class CanvasFeedResponse(BaseModel):
+class CanvasFeedResponse(ResponseModel):
     items: list[CanvasFeedItem]
     next_cursor: str | None = None
 
@@ -57,13 +58,13 @@ class CanvasListItem(CanvasResponse):
     trash_expired: bool
 
 
-class CanvasListResponse(BaseModel):
+class CanvasListResponse(ResponseModel):
     items: list[CanvasListItem]
     as_of: datetime
     next_cursor: str | None = None
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 FEED_ERRORS = error_responses(
     *READ_CODES,
@@ -76,48 +77,42 @@ FEED_ERRORS = error_responses(
 @inject
 async def list_my_canvases(
     query: Annotated[CanvasListQuery, Query()],
-    response: Response,
     *,
     user: SessionUser,
     operation: ListMyCanvases,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ListMyCanvasesInput(
-                user.id,
-                status=query.status,
-                publication=query.publication,
-                board_id=query.board_id,
-                shelf_id=query.shelf_id,
-                sort=query.sort,
-                limit=query.limit,
-                cursor=query.cursor,
-            )
+) -> CanvasListResponse:
+    output = await operation.execute(
+        ListMyCanvasesInput(
+            user.id,
+            status=query.status,
+            publication=query.publication,
+            board_id=query.board_id,
+            shelf_id=query.shelf_id,
+            sort=query.sort,
+            limit=query.limit,
+            cursor=query.cursor,
         )
-    ).value
+    )
+    return CanvasListResponse.model_validate(output.value)
 
 
 @router.get("/me/subscriptions/canvases", response_model=CanvasFeedResponse, responses=FEED_ERRORS)
 @inject
 async def list_subscribed_canvases(
     query: Annotated[CanvasFeedFilters, Query()],
-    response: Response,
     *,
     user: SessionUser,
     operation: ListCanvasFeed,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ListCanvasFeedInput(
-                user.id,
-                **query.model_dump(),
-                scope=f"subscriptions:{user.id}",
-                subscribed=True,
-            )
+) -> CanvasFeedResponse:
+    output = await operation.execute(
+        ListCanvasFeedInput(
+            user.id,
+            **query.model_dump(),
+            scope=f"subscriptions:{user.id}",
+            subscribed=True,
         )
-    ).value
+    )
+    return CanvasFeedResponse.model_validate(output.value)
 
 
 @router.get(
@@ -129,21 +124,18 @@ async def list_subscribed_canvases(
 @inject
 async def list_canvases(
     query: Annotated[CanvasFeedQuery, Query()],
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: ListCanvasFeed,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ListCanvasFeedInput(
-                user.id if user else None,
-                **query.model_dump(),
-                scope="plaza",
-            )
+) -> CanvasFeedResponse:
+    output = await operation.execute(
+        ListCanvasFeedInput(
+            user.id if user else None,
+            **query.model_dump(),
+            scope="plaza",
         )
-    ).value
+    )
+    return CanvasFeedResponse.model_validate(output.value)
 
 
 @router.get(
@@ -156,22 +148,19 @@ async def list_canvases(
 async def list_board_canvases(
     board_id: UUID,
     query: Annotated[CanvasFeedFilters, Query()],
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: ListCanvasFeed,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ListCanvasFeedInput(
-                user.id if user else None,
-                board_id=board_id,
-                **query.model_dump(),
-                scope=f"board:{board_id}",
-            )
+) -> CanvasFeedResponse:
+    output = await operation.execute(
+        ListCanvasFeedInput(
+            user.id if user else None,
+            board_id=board_id,
+            **query.model_dump(),
+            scope=f"board:{board_id}",
         )
-    ).value
+    )
+    return CanvasFeedResponse.model_validate(output.value)
 
 
 @router.get(
@@ -184,19 +173,16 @@ async def list_board_canvases(
 async def list_shelf_canvases(
     shelf_id: UUID,
     query: Annotated[CanvasFeedFilters, Query()],
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: ListCanvasFeed,
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ListCanvasFeedInput(
-                user.id if user else None,
-                shelf_id=shelf_id,
-                **query.model_dump(),
-                scope=f"shelf:{shelf_id}",
-            )
+) -> CanvasFeedResponse:
+    output = await operation.execute(
+        ListCanvasFeedInput(
+            user.id if user else None,
+            shelf_id=shelf_id,
+            **query.model_dump(),
+            scope=f"shelf:{shelf_id}",
         )
-    ).value
+    )
+    return CanvasFeedResponse.model_validate(output.value)

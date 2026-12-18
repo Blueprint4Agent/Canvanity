@@ -2,8 +2,8 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, Depends
+from pydantic import ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.common.community_errors import BoardErrorCode
@@ -16,6 +16,7 @@ from app.common.domain.community.board_policy import (
     BoardVisibility,
 )
 from app.http.dependencies.authentication import SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import (
@@ -25,33 +26,32 @@ from app.routers.common.requests import (
     RequestModel,
     patch_schema,
 )
-from app.routers.common.responses import GradeSummary
-from app.routers.common.types import LayoutModel, ShelfPolicyActions
+from app.routers.common.responses import GradeSummary, ResponseModel
+from app.routers.common.types import ShelfPolicyActions
 from app.usecases.board.invite_member import Input as InviteMemberInput, InviteMember
 from app.usecases.board.member_audit import Input as MemberAuditInput, MemberAudit
 from app.usecases.board.members import Input as MembersInput, Members
 from app.usecases.board.update_member import Input as UpdateMemberInput, UpdateMember
 
 
-class BoardOwnershipMemberState(BaseModel):
+class BoardOwnershipMemberState(ResponseModel):
     user_id: int
     role: BoardMemberRole
     status: BoardMemberStatus
     grade_id: UUID
 
 
-class BoardOwnershipState(BaseModel):
+class BoardOwnershipState(ResponseModel):
     owner_id: int
     members: list[BoardOwnershipMemberState]
 
 
-class BoardOwnershipAuditChange(BaseModel):
+class BoardOwnershipAuditChange(ResponseModel):
     before: BoardOwnershipState
     after: BoardOwnershipState
 
 
-class ShelfState(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class ShelfState(ResponseModel):
     id: UUID
     name: str
     slug: str
@@ -64,24 +64,20 @@ class ShelfState(BaseModel):
     sort_order: int
 
 
-class ShelfAuditChange(BaseModel):
+class ShelfAuditChange(ResponseModel):
     before: list[ShelfState]
     after: list[ShelfState]
     policies_before: ShelfPolicyActions | None = None
     policies_after: ShelfPolicyActions | None = None
 
 
-class PolicyAuditChange(BaseModel):
+class PolicyAuditChange(ResponseModel):
     shelf_id: UUID | None
     before: ShelfPolicyActions
     after: ShelfPolicyActions
 
 
-def _member_patch_schema(schema: dict) -> None:
-    patch_schema(schema, ("role", "status", "grade_id"))
-
-
-class BoardSettingsState(BaseModel):
+class BoardSettingsState(ResponseModel):
     name: str
     description: str
     rules: str
@@ -91,12 +87,12 @@ class BoardSettingsState(BaseModel):
     status: Literal["active", "archived", "suspended"]
 
 
-class BoardSettingsAuditChange(BaseModel):
+class BoardSettingsAuditChange(ResponseModel):
     before: BoardSettingsState
     after: BoardSettingsState
 
 
-class BoardGradeAuditChange(BaseModel):
+class BoardGradeAuditChange(ResponseModel):
     before: list[GradeSummary]
     after: list[GradeSummary]
     replacement_grade_id: UUID | None = None
@@ -106,7 +102,9 @@ class BoardGradeAuditChange(BaseModel):
 
 
 class BoardMemberPatchForm(RequestModel):
-    model_config = ConfigDict(json_schema_extra=_member_patch_schema)
+    model_config = ConfigDict(
+        json_schema_extra=lambda schema: patch_schema(schema, ("role", "status", "grade_id"))
+    )
     expected_revision: BoardRevision
     reason: AuditReason
     role: Literal["admin", "moderator", "member"] | SkipJsonSchema[None] = None
@@ -147,7 +145,7 @@ class BoardAuditQuery(_BoardQuery):
     target_user_id: int | None = Field(default=None, gt=0, le=MAX_BOARD_USER_ID)
 
 
-class BoardMemberPublic(BaseModel):
+class BoardMemberPublic(ResponseModel):
     user_id: int
     name: str
     handle: str | None
@@ -162,25 +160,26 @@ class BoardMemberDetail(BoardMemberPublic):
     joined_at: datetime
 
 
-class BoardMemberListResponse(BaseModel):
+class BoardMemberListResponse(ResponseModel):
     scope: Literal["management", "moderation"]
     items: list[BoardMemberDetail | BoardMemberPublic]
     next_cursor: str | None = None
     board_revision: int
 
 
-class BoardMemberUpdateResponse(BaseModel):
+class BoardMemberUpdateResponse(ResponseModel):
     member: BoardMemberDetail
     board_revision: int
 
 
-class BoardAuditState(BaseModel):
+class BoardAuditState(ResponseModel):
     role: BoardMemberRole | None = None
     status: BoardMemberStatus | None = None
     grade_id: UUID | None = None
 
 
-class BoardLayoutAuditChange(LayoutModel):
+class BoardLayoutAuditChange(ResponseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     before_revision: int
     after_revision: int
     before_hash: str
@@ -188,7 +187,7 @@ class BoardLayoutAuditChange(LayoutModel):
     widget_count: int
 
 
-class BoardMediaAuditChange(BaseModel):
+class BoardMediaAuditChange(ResponseModel):
     model_config = ConfigDict(extra="forbid")
     slot: BoardMediaSlot
     before_asset_id: UUID | None
@@ -197,7 +196,7 @@ class BoardMediaAuditChange(BaseModel):
     after_revision: int
 
 
-class BoardMemberAuditResponse(BaseModel):
+class BoardMemberAuditResponse(ResponseModel):
     id: UUID
     actor_user_id: int | None
     target_user_id: int | None
@@ -215,13 +214,13 @@ class BoardMemberAuditResponse(BaseModel):
     created_at: datetime
 
 
-class BoardAuditPageResponse(BaseModel):
+class BoardAuditPageResponse(ResponseModel):
     items: list[BoardMemberAuditResponse]
     next_cursor: str | None = None
     board_revision: int
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 MEMBER_READ_CODES = (
     BoardErrorCode.NOT_FOUND,
@@ -258,23 +257,20 @@ MEMBER_AUDIT_ERRORS = error_responses(*MEMBER_READ_CODES, BoardErrorCode.INVALID
 async def invite_member(
     board_id: UUID,
     form: BoardMemberInviteForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: InviteMember,
 ) -> BoardMemberUpdateResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            InviteMemberInput(
-                user.id,
-                board_id,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-                target_user_id=form.user_id,
-            )
+    output = await operation.execute(
+        InviteMemberInput(
+            user.id,
+            board_id,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
+            target_user_id=form.user_id,
         )
-    ).value
+    )
+    return BoardMemberUpdateResponse.model_validate(output.value)
 
 
 @router.get(
@@ -283,26 +279,23 @@ async def invite_member(
 @inject
 async def members(
     board_id: UUID,
-    response: Response,
     query: BoardMembersQuery = Depends(),
     *,
     user: SessionUser,
     operation: Members,
 ) -> BoardMemberListResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            MembersInput(
-                user.id,
-                board_id,
-                limit=query.limit,
-                cursor=query.cursor,
-                q=query.q,
-                role=query.role,
-                status=query.status,
-            )
+    output = await operation.execute(
+        MembersInput(
+            user.id,
+            board_id,
+            limit=query.limit,
+            cursor=query.cursor,
+            q=query.q,
+            role=query.role,
+            status=query.status,
         )
-    ).value
+    )
+    return BoardMemberListResponse.model_validate(output.value)
 
 
 @router.patch(
@@ -315,26 +308,23 @@ async def update_member(
     board_id: UUID,
     user_id: int,
     form: BoardMemberPatchForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: UpdateMember,
 ) -> BoardMemberUpdateResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            UpdateMemberInput(
-                user.id,
-                board_id,
-                user_id,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-                role=form.role,
-                status=form.status,
-                grade_id=form.grade_id,
-            )
+    output = await operation.execute(
+        UpdateMemberInput(
+            user.id,
+            board_id,
+            user_id,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
+            role=form.role,
+            status=form.status,
+            grade_id=form.grade_id,
         )
-    ).value
+    )
+    return BoardMemberUpdateResponse.model_validate(output.value)
 
 
 @router.get(
@@ -343,23 +333,20 @@ async def update_member(
 @inject
 async def member_audit(
     board_id: UUID,
-    response: Response,
     query: BoardAuditQuery = Depends(),
     *,
     user: SessionUser,
     operation: MemberAudit,
 ) -> BoardAuditPageResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            MemberAuditInput(
-                user.id,
-                board_id,
-                since=query.since,
-                until=query.until,
-                limit=query.limit,
-                cursor=query.cursor,
-                target_user_id=query.target_user_id,
-            )
+    output = await operation.execute(
+        MemberAuditInput(
+            user.id,
+            board_id,
+            since=query.since,
+            until=query.until,
+            limit=query.limit,
+            cursor=query.cursor,
+            target_user_id=query.target_user_id,
         )
-    ).value
+    )
+    return BoardAuditPageResponse.model_validate(output.value)

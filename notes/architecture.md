@@ -18,6 +18,14 @@ flowchart LR
 3. 닉네임은 계정 모듈에서, 비밀번호는 자격 증명 모듈에서 검증한다. 모듈 내부에서는 저장소 계약을 통해 영속성을 처리한다. SQLAlchemy와 외부 라이브러리 호출은 구현 어댑터에 둔다.
 4. 커밋이 성공하고 이메일 인증이 필요한 경우에만 가입 인증 토큰을 발급하고 메일을 요청한다. HTTP 응답 모델과 공개 오류 계약은 라우터와 HTTP 계층이 담당한다.
 
+## HTTP 응답과 커밋 이후 처리
+
+`routers/v1`의 최상위 함수는 같은 파일에서 만든 `APIRouter`에 등록한 공개 엔드포인트로 한정한다. 요청 검증은 모델 메서드에 두고 OAuth 콜백 URL은 [공용 URL 함수](../src/backend/app/routers/common/urls.py)에서 만든다.
+
+유스케이스는 `BaseOutput` 계약을 유지한다. JSON 라우터는 [ResponseModel](../src/backend/app/routers/common/responses.py)을 상속한 공개 모델을 반환한다. 예를 들어 보드 목록은 `BoardPageResponse.model_validate(output.value)`로 변환하고 CSRF 응답은 내부 `token`을 읽어 `csrf_token`으로 노출한다. 로그인과 세션 갱신은 [쿠키 데코레이터](../src/backend/app/http/responses/cookies.py)가 세션 정보를 읽을 수 있도록 `RefreshSession`을 반환하며 FastAPI가 공개 필드만 직렬화한다.
+
+비밀번호 변경과 탈퇴 인증 코드 응답은 [CodeWindow](../src/backend/app/modules/auth/verification/interface.py)의 만료 시간과 재요청 대기 시간만 초 단위로 공개한다. 커밋 이후 메일 발송에 쓰는 [MailRecipient](../src/backend/app/modules/user/account/interface.py)는 사용자 ID, 이메일, 이름을 담는다. 비밀번호 재설정과 인증 메일 재전송은 수신자가 없으면 토큰 발급과 발송을 건너뛰고 동일한 HTTP 응답을 돌려준다.
+
 ## 주입과 트랜잭션
 
 [주입 컨테이너](../src/backend/app/injection.py)는 `app/modules`의 `module.py`와 모듈별 `infrastructure/`, 공용 `app/infrastructure/*/provider.py`에서 구현을 찾는다. 구현 클래스는 해당 `Protocol`을 직접 상속한다. 공용 자원은 인자 없이 반환 타입을 선언한 `provide_*` 함수로 제공한다. 구현이 없거나 중복되거나 순환하면 조립 오류다. 모듈과 유스케이스는 생성자에 필요한 계약을 선언한다.

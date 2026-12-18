@@ -1,20 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, Query, Response, status
+from pydantic import Field, field_validator
 
 from app.common.community_errors import TagErrorCode
 from app.common.domain.community import tag
 from app.http.dependencies.authentication import SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import RequestModel
-from app.routers.common.responses import TagResponse
+from app.routers.common.responses import ResponseModel, TagResponse
 from app.usecases.tag.create_tag import CreateTag, Input as CreateTagInput
 from app.usecases.tag.search_tags import Input as SearchTagsInput, SearchTags
 
 
-class TagCatalogResponse(BaseModel):
+class TagCatalogResponse(ResponseModel):
     items: list[TagResponse]
 
 
@@ -46,8 +47,11 @@ router = APIRouter()
     "", response_model=TagCatalogResponse, responses=error_responses(TagErrorCode.UNAVAILABLE)
 )
 @inject
-async def search_tags(query: Annotated[TagSearchQuery, Query()], *, operation: SearchTags):
-    return (await operation.execute(SearchTagsInput(q=query.q, limit=query.limit))).value
+async def search_tags(
+    query: Annotated[TagSearchQuery, Query()], *, operation: SearchTags
+) -> TagCatalogResponse:
+    output = await operation.execute(SearchTagsInput(q=query.q, limit=query.limit))
+    return TagCatalogResponse.model_validate(output.value)
 
 
 @router.post(
@@ -63,6 +67,7 @@ async def search_tags(query: Annotated[TagSearchQuery, Query()], *, operation: S
             }
         },
     ),
+    dependencies=[Depends(private_no_store)],
 )
 @inject
 async def create_tag(
@@ -71,8 +76,7 @@ async def create_tag(
     *,
     user: SessionUser,
     operation: CreateTag,
-):
+) -> TagResponse:
     result = (await operation.execute(CreateTagInput(user.id, name=form.name))).value
     response.status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
-    response.headers["Cache-Control"] = "private, no-store"
-    return result.tag
+    return TagResponse.model_validate(result.tag)

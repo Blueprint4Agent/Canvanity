@@ -1,8 +1,8 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from fastapi import APIRouter, Depends, Response, status
+from pydantic import AfterValidator, ConfigDict, Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.common.community_errors import BoardErrorCode
@@ -13,10 +13,11 @@ from app.common.domain.community.board_fields import (
     normalize_name,
 )
 from app.http.dependencies.authentication import OptionalTokenUser, SessionUser
+from app.http.dependencies.cache import private_no_store
 from app.http.openapi import error_responses
 from app.injection import inject
 from app.routers.common.requests import AuditReason, BoardRevision, BoardTextForm, patch_schema
-from app.routers.common.responses import GradeSummary
+from app.routers.common.responses import GradeSummary, ResponseModel
 from app.usecases.board.change_grade import ChangeGrade, Input as ChangeGradeInput
 from app.usecases.board.create_grade import CreateGrade, Input as CreateGradeInput
 from app.usecases.board.delete_grade import DeleteGrade, Input as DeleteGradeInput
@@ -32,10 +33,6 @@ GradeName = Annotated[
 ]
 
 
-def _grade_patch_schema(schema: dict) -> None:
-    patch_schema(schema, ("name", "is_default"))
-
-
 class BoardGradeChangeForm(BoardTextForm):
     expected_revision: BoardRevision
     reason: AuditReason
@@ -47,7 +44,9 @@ class BoardGradeCreateForm(BoardGradeChangeForm):
 
 
 class BoardGradePatchForm(BoardGradeChangeForm):
-    model_config = ConfigDict(json_schema_extra=_grade_patch_schema)
+    model_config = ConfigDict(
+        json_schema_extra=lambda schema: patch_schema(schema, ("name", "is_default"))
+    )
     name: GradeName | SkipJsonSchema[None] = None
     is_default: Literal[True] | SkipJsonSchema[None] = None
 
@@ -74,17 +73,17 @@ class BoardGradeDeleteForm(BoardGradeChangeForm):
     replacement_grade_id: UUID
 
 
-class BoardGradesResponse(BaseModel):
+class BoardGradesResponse(ResponseModel):
     items: list[GradeSummary]
     board_revision: int
 
 
-class BoardGradeResponse(BaseModel):
+class BoardGradeResponse(ResponseModel):
     grade: GradeSummary
     board_revision: int
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(private_no_store)])
 
 GRADE_WRITE_CODES = (
     BoardErrorCode.NOT_FOUND,
@@ -103,13 +102,12 @@ GRADE_WRITE_CODES = (
 @inject
 async def grades(
     board_id: UUID,
-    response: Response,
     *,
     user: OptionalTokenUser,
     operation: Grades,
 ) -> BoardGradesResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (await operation.execute(GradesInput(user.id if user else None, board_id))).value
+    output = await operation.execute(GradesInput(user.id if user else None, board_id))
+    return BoardGradesResponse.model_validate(output.value)
 
 
 @router.post(
@@ -145,8 +143,7 @@ async def create_grade(
         )
     ).value
     response.headers["Location"] = f"/api/v1/boards/{board_id}/grades/{result.grade.id}"
-    response.headers["Cache-Control"] = "private, no-store"
-    return result
+    return BoardGradeResponse.model_validate(result)
 
 
 @router.patch(
@@ -158,23 +155,20 @@ async def create_grade(
 async def reorder_grades(
     board_id: UUID,
     form: BoardGradeOrderForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: ReorderGrades,
 ) -> BoardGradesResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ReorderGradesInput(
-                user.id,
-                board_id,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-                grade_ids=form.grade_ids,
-            )
+    output = await operation.execute(
+        ReorderGradesInput(
+            user.id,
+            board_id,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
+            grade_ids=form.grade_ids,
         )
-    ).value
+    )
+    return BoardGradesResponse.model_validate(output.value)
 
 
 @router.patch(
@@ -189,25 +183,22 @@ async def change_grade(
     board_id: UUID,
     grade_id: UUID,
     form: BoardGradePatchForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: ChangeGrade,
 ) -> BoardGradeResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            ChangeGradeInput(
-                user.id,
-                board_id,
-                grade_id,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-                name=form.name,
-                is_default=form.is_default,
-            )
+    output = await operation.execute(
+        ChangeGradeInput(
+            user.id,
+            board_id,
+            grade_id,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
+            name=form.name,
+            is_default=form.is_default,
         )
-    ).value
+    )
+    return BoardGradeResponse.model_validate(output.value)
 
 
 @router.delete(
@@ -225,21 +216,18 @@ async def delete_grade(
     board_id: UUID,
     grade_id: UUID,
     form: BoardGradeDeleteForm,
-    response: Response,
     *,
     user: SessionUser,
     operation: DeleteGrade,
 ) -> BoardGradesResponse:
-    response.headers["Cache-Control"] = "private, no-store"
-    return (
-        await operation.execute(
-            DeleteGradeInput(
-                user.id,
-                board_id,
-                grade_id,
-                expected_revision=form.expected_revision,
-                reason=form.reason,
-                replacement_grade_id=form.replacement_grade_id,
-            )
+    output = await operation.execute(
+        DeleteGradeInput(
+            user.id,
+            board_id,
+            grade_id,
+            expected_revision=form.expected_revision,
+            reason=form.reason,
+            replacement_grade_id=form.replacement_grade_id,
         )
-    ).value
+    )
+    return BoardGradesResponse.model_validate(output.value)
