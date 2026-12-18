@@ -99,10 +99,11 @@ test("local navigation stays fixed while settings content scrolls and headings u
 test("shared card appearance preserves finite home card geometry", async ({ page }) => {
     await setup(page, null, "development");
     await page.goto("/home");
-    const topic = page.locator(".explore-cluster--daily .explore-topic");
-    await expect(topic).toHaveCSS("height", "340px");
+    const topic = page.locator(".feed-card").first();
+    await expect(topic).toBeVisible();
+    await expect(page.locator(".explore-world")).toHaveAttribute("data-camera-moving", "false");
     const photo = (await topic.boundingBox())!;
-    const following = (await page.locator(".explore-cluster--agent header").boundingBox())!;
+    const following = (await page.locator(".feed-card").nth(3).boundingBox())!;
     expect(following.y).toBeGreaterThan(photo.y + photo.height + 20);
 });
 

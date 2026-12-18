@@ -7,28 +7,54 @@ import { CANVAS_RULES } from "../../../canvas/canvasRules";
 import { EXPLORE_SURFACE, EXPLORE_OVERVIEW, INTRO_RECT } from "./exploreTopics";
 import { CanvasControls } from "./CanvasControls";
 import { useCanvasSnapshot } from "../../../hooks/useCanvasSnapshot";
-type Props = { children: ReactNode; label: string; contentVersion?: string };
+// Board detail pages use a narrower layout than the three landing canvases.
+const BOARD_OVERVIEW = { x: 460, y: 164, width: 1000, height: 940 };
+const BOARD_INTRO = { x: 460, y: 120, width: 500, height: 760 };
+
+type Props = {
+    boardDetail?: boolean;
+    children: ReactNode;
+    label: string;
+    contentVersion?: string;
+    onSearch?: () => void;
+    overlay?: ReactNode;
+};
 
 /** Document and account state remain with the page; chrome matches Plaza. */
-export function CommunityCanvas({ children, label, contentVersion = label }: Props) {
+export function CommunityCanvas({
+    children,
+    boardDetail = false,
+    label,
+    contentVersion = label,
+    onSearch,
+    overlay,
+}: Props) {
     const spaceHeld = useCanvasPanMode();
-    const camera = useCanvasCamera(EXPLORE_SURFACE, INTRO_RECT, EXPLORE_OVERVIEW, spaceHeld);
+    const camera = useCanvasCamera(
+        EXPLORE_SURFACE,
+        boardDetail ? BOARD_INTRO : INTRO_RECT,
+        boardDetail ? BOARD_OVERVIEW : EXPLORE_OVERVIEW,
+        spaceHeld,
+    );
     const snapshot = useCanvasSnapshot(camera.worldRef, EXPLORE_SURFACE, contentVersion);
     const { zoomAt, fit, viewportRef } = camera;
     const actions = useMemo(
         () => ({
             select: () => viewportRef.current?.focus({ preventScroll: true }),
-            search: () => {},
+            search: onSearch,
             zoomIn: () => zoomAt(CANVAS_RULES.zoomStep),
             zoomOut: () => zoomAt(1 / CANVAS_RULES.zoomStep),
             fit,
         }),
-        [zoomAt, fit, viewportRef],
+        [zoomAt, fit, viewportRef, onSearch],
     );
     useCanvasShortcuts(viewportRef, actions);
     return (
         <div className="explore-page community-canvas" data-tool={spaceHeld ? "hand" : "select"}>
+            {overlay}
             <div
+                role="region"
+                onDragStart={(event) => event.preventDefault()}
                 ref={viewportRef}
                 className="explore-viewport"
                 tabIndex={0}

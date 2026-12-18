@@ -49,6 +49,8 @@ export function exampleHome(board = exampleBoard): components["schemas"]["BoardH
         })),
         layout: { schema_version: 1, widgets: [] },
         layout_revision: 0,
+        widget_data: [{ id: "latest", type: "canvas_collection", items: [] }],
+        can_manage_media: true,
     };
 }
 export async function mockBoardDirectory(page: Page) {

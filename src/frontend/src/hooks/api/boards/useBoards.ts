@@ -1,3 +1,4 @@
+import { useCommunityQuery } from "../useCommunityQuery";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     BoardRequestError,
@@ -18,52 +19,16 @@ export type { BoardCreateInput, BoardHome, BoardSummary } from "../../../api/boa
 function errorCode(error: unknown): string {
     return error instanceof BoardRequestError ? error.code : "BOARD_UNAVAILABLE";
 }
-function useBoardQuery<T>(queryKey: string, load: (signal: AbortSignal) => Promise<T>) {
-    const { user, loading: authLoading } = useAuthContext();
-    const { isDesktop, status } = useServerConnectivity();
-    const available = !authLoading && (!isDesktop || status === "online");
-    const key = JSON.stringify([user?.id ?? null, queryKey]);
-    const [snapshot, setSnapshot] = useState<{
-        key: string;
-        data?: T;
-        error?: string;
-        loading: boolean;
-    } | null>(null);
-    const [revision, setRevision] = useState(0);
-    const reload = useCallback(() => setRevision((value) => value + 1), []);
-    useEffect(() => {
-        if (!available) return;
-        const controller = new AbortController();
-        setSnapshot({ key, loading: true });
-        void load(controller.signal)
-            .then((data) => {
-                if (!controller.signal.aborted) setSnapshot({ key, data, loading: false });
-            })
-            .catch((error: unknown) => {
-                if (!controller.signal.aborted)
-                    setSnapshot({ key, error: errorCode(error), loading: false });
-            });
-        return () => controller.abort();
-    }, [key, available, revision, load]);
-    const current = snapshot?.key === key && available ? snapshot : null;
-    return {
-        data: current?.data,
-        error: current?.error,
-        loading: authLoading || (current?.loading ?? available),
-        available,
-        reload,
-    };
-}
 export function useBoards(q: string, mine: boolean, cursor: string | undefined) {
     const load = useCallback(
         (signal: AbortSignal) => listBoards(q, mine, cursor, signal),
         [q, mine, cursor],
     );
-    return useBoardQuery(JSON.stringify([q, mine, cursor]), load);
+    return useCommunityQuery(JSON.stringify([q, mine, cursor]), load, errorCode);
 }
 export function useBoardHome(slug: string) {
     const load = useCallback((signal: AbortSignal) => getBoardHome(slug, signal), [slug]);
-    return useBoardQuery(slug, load);
+    return useCommunityQuery(slug, load, errorCode);
 }
 export function useBoardActions() {
     const { user } = useAuthContext();
