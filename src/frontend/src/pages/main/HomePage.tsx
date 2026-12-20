@@ -1,52 +1,36 @@
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { useMemo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { PlazaResults, PlazaStory } from "../../components/features/canvasFeed/CanvasFeed";
+import { PlazaFilter, type Facet } from "../../components/features/canvasFeed/PlazaFilter";
+import { PlazaMagazine } from "../../components/features/canvasFeed/PlazaMagazine";
+import { plazaFilters } from "../../utils/plazaFilters";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";
-import { Button, ButtonLink, InlineMessage, InputField, Spinner } from "../../components/ui";
-import { useBoards } from "../../hooks/api/boards/useBoards";
-import { useCanvasFeedApi, useTagSearch } from "../../hooks/api/canvasFeed/useCanvasFeedApi";
+import { Button, InlineMessage, InputField, Spinner } from "../../components/ui";
+import { usePlazaFeed, type PlazaSpread } from "../../hooks/api/canvasFeed/usePlazaFeed";
+import { useTagSearch } from "../../hooks/api/canvasFeed/useCanvasFeedApi";
 import { useInterestCatalog } from "../../hooks/api/interests/useInterestCatalog";
 import { interestLabel } from "../../utils/profileInterests";
 
-const sections = ["boards", "canvases", "interests"] as const;
-type Section = (typeof sections)[number];
-
-export function HomePage({
-    magazine,
-}: {
-    magazine?: { content: ReactNode; version: string; filter: ReactNode };
-}) {
+export function HomePage({ preview }: { preview?: PlazaSpread }) {
     const { t, i18n } = useTranslation();
     const language = i18n.resolvedLanguage ?? "ko";
-    const [params, setParams] = useSearchParams();
+    const [search, setParams] = useSearchParams();
+    const params = useMemo(() => plazaFilters(search), [search]);
     const { state } = useLocation();
-    const interest = params.get("interest_id") || undefined;
-    const tag = params.get("tag_id") || undefined;
-    const boards = useBoards("", false, undefined);
-    const view = magazine ? null : params.get("view");
-    const section: Section =
-        interest || tag
-            ? "canvases"
-            : (sections.find((name) => name === view) ??
-              (boards.data?.items.length === 0 ? "canvases" : "boards"));
-    const index = sections.indexOf(section);
-    const select = (name: Section) => {
-        const next = new URLSearchParams(params);
-        next.set("view", name);
-        next.delete("interest_id");
-        next.delete("tag_id");
-        next.delete("search");
-        setParams(next);
-        setOpen(false);
-    };
-    const feed = useCanvasFeedApi(
-        magazine || section === "interests" ? null : { kind: "plaza" },
-        interest,
-        tag,
+    const feed = usePlazaFeed(params, !preview);
+    const spread = preview ?? feed.data;
+    const knownTags = [...(spread?.stories ?? []), ...(spread?.more ?? [])].flatMap((story) =>
+        story.kind === "canvas" ? (story.item?.canvas.tags ?? []) : [],
     );
+    for (const id of params.getAll("tag_id")) {
+        const name = state?.tagNames?.[id] ?? state?.tagName;
+        if (typeof name === "string" && !knownTags.some((tag) => tag.id === id))
+            knownTags.push({ id, name });
+    }
     const catalog = useInterestCatalog();
+    const [facet, setFacet] = useState<Facet | null>(null);
+    const filterTags = useTagSearch(facet === "tag_id" || params.has("tag_id") ? "" : null);
     const [open, setOpen] = useState(false);
     const [input, setInput] = useState("");
     const [submitted, setSubmitted] = useState<string | null>(null);
@@ -58,10 +42,6 @@ export function HomePage({
         ),
     );
     const label = (id: string) => interestLabel(id, catalog.items, language);
-    const tagName =
-        state?.tagName ??
-        feed.data?.items[0]?.canvas.tags.find((item) => item.id === tag)?.name ??
-        t("feed.tag");
     const requested = params.get("search") === "1";
     useEffect(() => {
         if (requested) setOpen(true);
@@ -79,74 +59,13 @@ export function HomePage({
     const apply = (key: "tag_id" | "interest_id", id?: string, name?: string) => {
         const next = new URLSearchParams(params);
         next.delete("search");
-        if (magazine) next.set("kind", "canvas");
-        else next.set("view", "canvases");
+        next.set("kind", "canvas");
         if (id) next.set(key, id);
         else next.delete(key);
         setParams(next, { state: { tagName: key === "tag_id" ? name : state?.tagName } });
         setOpen(false);
         setInput("");
         setSubmitted(null);
-    };
-    const directory = section === "boards" ? boards : catalog;
-    const entries = section === "boards" ? boards.data?.items : catalog.items;
-    const renderDirectory = () => {
-        if (directory.loading) return <Spinner label={t("feed.loading")} />;
-        if (section === "boards" && !boards.available)
-            return <InlineMessage>{t("boards.offline")}</InlineMessage>;
-        if (directory.error)
-            return (
-                <div className="board-feedback">
-                    <InlineMessage tone="error">{t("feed.unavailable")}</InlineMessage>
-                    <Button onClick={directory.reload}>{t("boards.retry")}</Button>
-                </div>
-            );
-        if (!entries?.length)
-            return (
-                <div className="board-empty">
-                    <h3>{t(section === "boards" ? "boards.noResults" : "explore.noResults")}</h3>
-                </div>
-            );
-        return (
-            <div className="plaza-spread">
-                {entries.slice(0, 4).map((item, i) => {
-                    if (!("slug" in item))
-                        return (
-                            <Button
-                                key={item.id}
-                                appearance="canvas-card"
-                                className="feed-card"
-                                onClick={() => apply("interest_id", item.id)}
-                            >
-                                <PlazaStory
-                                    section="interests"
-                                    heading={label(item.id)}
-                                    index={i}
-                                />
-                            </Button>
-                        );
-                    const latest = feed.data?.items.find((post) => post.board.id === item.id);
-                    const story = (
-                        <PlazaStory
-                            section="boards"
-                            heading={item.name}
-                            caption={latest?.canvas.title || item.description}
-                            index={i}
-                        />
-                    );
-                    return (
-                        <ButtonLink
-                            key={item.id}
-                            appearance="canvas-card"
-                            className="feed-card"
-                            to={`/b/${item.slug}`}
-                        >
-                            {story}
-                        </ButtonLink>
-                    );
-                })}
-            </div>
-        );
     };
     return (
         <CommunityCanvas
@@ -155,100 +74,28 @@ export function HomePage({
             onSearch={() => setOpen(true)}
             contentVersion={JSON.stringify([
                 "plaza",
-                magazine?.version,
                 language,
-                interest && label(interest),
-                tag,
-                tagName,
-                section,
-                section !== "canvases" && [
-                    entries?.slice(0, 4),
-                    directory.error,
-                    directory.loading,
-                ],
-                feed.data?.items.slice(0, 4),
-                feed.error,
+                spread,
+                catalog.items,
                 feed.loading,
+                feed.error,
                 feed.available,
             ])}
             overlay={
                 <>
-                    <header className="plaza-heading">
-                        <div className="plaza-heading__label">
-                            <h1 id="home-project-title">Plaza</h1>
-                            {!magazine && (
-                                <>
-                                    <span aria-hidden="true">/</span>
-                                    <b aria-hidden="true">0{index + 1}</b>
-                                    <span aria-live="polite">{t(`plaza.${section}`)}</span>
-                                </>
-                            )}
-                        </div>
-                        {magazine ? (
-                            magazine.filter
-                        ) : (
-                            <div className="feed-links">
-                                {interest && (
-                                    <Button
-                                        appearance="canvas"
-                                        onClick={() => apply("interest_id")}
-                                        aria-label={t("feed.remove", { value: label(interest) })}
-                                    >
-                                        {label(interest)}
-                                        <X size={16} />
-                                    </Button>
-                                )}
-                                {tag && (
-                                    <Button
-                                        appearance="canvas"
-                                        onClick={() => apply("tag_id")}
-                                        aria-label={t("feed.remove", { value: tagName })}
-                                    >
-                                        #{tagName}
-                                        <X size={16} />
-                                    </Button>
-                                )}
-                            </div>
-                        )}
+                    <header className="plaza-heading community-filters">
+                        <h1 className="sr-only" id="home-project-title">
+                            Plaza
+                        </h1>
+                        <PlazaFilter
+                            params={params}
+                            knownTags={knownTags}
+                            catalog={catalog}
+                            tags={filterTags}
+                            facet={facet}
+                            setFacet={setFacet}
+                        />
                     </header>
-                    {!magazine && (
-                        <nav className="plaza-switch" aria-label={t("plaza.navigation")}>
-                            <Button
-                                appearance="canvas"
-                                iconOnly
-                                aria-label={t("plaza.previous")}
-                                onClick={() =>
-                                    select(
-                                        sections[(index + sections.length - 1) % sections.length],
-                                    )
-                                }
-                            >
-                                <ArrowLeft size={22} strokeWidth={1.6} />
-                            </Button>
-                            {sections.map((name) => (
-                                <Button
-                                    appearance="canvas"
-                                    iconOnly
-                                    className="plaza-dot"
-                                    key={name}
-                                    aria-label={t(`plaza.${name}`)}
-                                    title={t(`plaza.${name}`)}
-                                    aria-current={section === name ? "page" : undefined}
-                                    onClick={() => select(name)}
-                                >
-                                    <span aria-hidden="true" />
-                                </Button>
-                            ))}
-                            <Button
-                                appearance="canvas"
-                                iconOnly
-                                aria-label={t("plaza.next")}
-                                onClick={() => select(sections[(index + 1) % sections.length])}
-                            >
-                                <ArrowRight size={22} strokeWidth={1.6} />
-                            </Button>
-                        </nav>
-                    )}
                     {open && (
                         <section
                             className="explore-search"
@@ -350,13 +197,29 @@ export function HomePage({
                 </>
             }
         >
-            <div className="plaza-feed" key={section} data-turn={view === section}>
-                {magazine ? (
-                    magazine.content
-                ) : section === "canvases" ? (
-                    <PlazaResults feed={feed} />
+            <div className="plaza-feed">
+                {spread ? (
+                    <PlazaMagazine
+                        {...spread}
+                        label={label}
+                        filtered={
+                            !!preview ||
+                            params.has("kind") ||
+                            params.has("interest_id") ||
+                            params.has("tag_id")
+                        }
+                    />
+                ) : feed.loading ? (
+                    <Spinner label={t("feed.loading")} />
+                ) : !feed.available ? (
+                    <InlineMessage>{t("boards.offline")}</InlineMessage>
                 ) : (
-                    renderDirectory()
+                    <div className="board-feedback">
+                        <InlineMessage tone="error">
+                            {t(`feed.${feed.error ?? "unavailable"}`)}
+                        </InlineMessage>
+                        <Button onClick={feed.reload}>{t("boards.retry")}</Button>
+                    </div>
                 )}
             </div>
         </CommunityCanvas>

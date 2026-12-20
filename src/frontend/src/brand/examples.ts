@@ -292,7 +292,7 @@ export function createExamples() {
                 join_policy: "open",
             },
             i + 1,
-            i + 2,
+            i === 0 ? author.id : i + 2,
         );
         if (i % 2) home.membership = null;
         return home;

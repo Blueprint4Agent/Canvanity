@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Coffee, Compass, Palette, PanelsTopLeft } from "lucide-react";
+import { BookOpen, Coffee } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthContext } from "../../hooks/useAuth";
@@ -69,12 +69,7 @@ export function MinimalHeader({
             </div>
             {showCommunityNavigation ? (
                 <nav className="community-navigation" aria-label={t("community.navigation")}>
-                    <NavLink to="/home">
-                        <Compass size={16} aria-hidden="true" /> Plaza
-                    </NavLink>
-                    <NavLink to={user ? "/my-canvas" : "/login?next=%2Fmy-canvas"}>
-                        <Palette size={16} aria-hidden="true" /> My Canvas
-                    </NavLink>
+                    <NavLink to="/home">Plaza</NavLink>
                     <Link
                         to="/board"
                         aria-current={
@@ -84,8 +79,11 @@ export function MinimalHeader({
                                 : undefined
                         }
                     >
-                        <PanelsTopLeft size={16} aria-hidden="true" /> Board
+                        Boards
                     </Link>
+                    <NavLink to={user ? "/my-canvas" : "/login?next=%2Fmy-canvas"}>
+                        My Canvas
+                    </NavLink>
                 </nav>
             ) : null}
             <div className="minimal-header__actions">

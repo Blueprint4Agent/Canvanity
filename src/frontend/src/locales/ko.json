@@ -1,5 +1,7 @@
 {
     "previewPages": {
+        "settings": "설정",
+        "liveOnly": "문의와 API 키 관리는 실제 서비스에서 이용할 수 있어요.",
         "outside": "이 메뉴는 목업에서 제공되지 않습니다.",
         "badge": "목업",
         "title": "화면 미리보기",
@@ -1573,17 +1575,14 @@
         "tagline": "Space for every idea."
     },
     "plaza": {
+        "interestLimit": "관심사는 최대 {{limit}}개까지 선택할 수 있어요.",
+        "tagLimit": "태그는 최대 {{limit}}개까지 선택할 수 있어요.",
         "noMatches": "조건에 맞는 콘텐츠가 없습니다",
         "all": "전체",
         "filter": "플라자 필터",
         "board": "보드",
         "canvas": "캔버스",
-        "boards": "보드",
-        "canvases": "캔버스",
-        "interests": "관심사",
-        "navigation": "플라자 둘러보기",
-        "previous": "이전 주제",
-        "next": "다음 주제"
+        "interests": "관심사"
     },
     "feed": {
         "boardPosts": "보드 전체 글",

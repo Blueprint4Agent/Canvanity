@@ -31,7 +31,8 @@ for (const width of [390, 1440])
                 .getByRole("heading", { name: "Plaza", exact: true })
                 .boundingBox();
             const plazaSnapshot = await page.locator(".explore-minimap img").getAttribute("src");
-            await expect(nav.locator("a svg")).toHaveCount(3);
+            await expect(nav.getByRole("link")).toHaveText(["Plaza", "Boards", "My Canvas"]);
+            const navPosition = await nav.boundingBox();
             await nav.getByRole("link", { name: "My Canvas", exact: true }).click();
             await expect(
                 page.getByRole("heading", { name: "My Canvas", exact: true }),
@@ -48,10 +49,16 @@ for (const width of [390, 1440])
                 "/profile",
             );
             await expect(page.locator(".personal-canvas-note")).toHaveCount(0);
+            expect(await nav.boundingBox()).toEqual(navPosition);
             const personalGeometry = await geometry();
             expect(plazaGeometry[0]).toEqual(personalGeometry[0]);
-            if (width >= 700) expect(plazaGeometry[1]).toEqual(personalGeometry[1]);
-            else expect(plazaGeometry[1].y).toBeLessThan(personalGeometry[1].y);
+            // Plaza has a taller portrait thumbnail on phones. Both maps share a bottom edge.
+            const dock = ({ x, y, width, height }: (typeof plazaGeometry)[number]) => ({
+                x,
+                width,
+                bottom: y + height,
+            });
+            expect(dock(plazaGeometry[1])).toEqual(dock(personalGeometry[1]));
             await expect(page.locator(".explore-world")).toHaveAttribute(
                 "data-camera-moving",
                 "false",
@@ -61,10 +68,11 @@ for (const width of [390, 1440])
             const profileSnapshot = await page.locator(".explore-minimap img").getAttribute("src");
             expect(profileSnapshot).not.toBe(plazaSnapshot);
             await captureVisual(page, { path: info.outputPath("my-canvas.png"), fullPage: true });
-            await nav.getByRole("link", { name: "Board", exact: true }).click();
+            await nav.getByRole("link", { name: "Boards", exact: true }).click();
             await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
             await expect(page.locator(".community-board")).toHaveCount(4);
             await expect(page.locator(".explore-minimap img")).toBeVisible();
+            expect(await nav.boundingBox()).toEqual(navPosition);
             expect(await geometry()).toEqual(personalGeometry);
             await expect(page.locator(".explore-world")).toHaveAttribute(
                 "data-camera-moving",
@@ -107,7 +115,9 @@ for (const width of [390, 1440])
             await expect(page.getByRole("tooltip")).toHaveCount(0);
         });
 
-test("scene snapshots reuse cached pixels and navigation hover only enlarges", async ({ page }) => {
+test("scene snapshots reuse cached pixels and navigation hover keeps the text in place", async ({
+    page,
+}) => {
     await setup(page, "manager", "development");
     await page.addInitScript(() => {
         const target = window as unknown as { canvasEncodes: number };
@@ -121,10 +131,10 @@ test("scene snapshots reuse cached pixels and navigation hover only enlarges", a
     await page.goto("/home");
     await expect(page.locator(".explore-minimap img")).toBeVisible();
     const originalImage = await page.locator(".explore-minimap img").getAttribute("src");
-    const board = page.getByRole("link", { name: "Board", exact: true });
+    const board = page.getByRole("link", { name: "Boards", exact: true });
     await board.hover();
     await expect(board).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(board).not.toHaveCSS("transform", "none");
+    await expect(board).toHaveCSS("transform", "none");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(board).toHaveCSS("transform", "none");
     await board.click();

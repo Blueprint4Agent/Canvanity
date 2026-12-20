@@ -1,3 +1,5 @@
+import { exampleBoard, exampleHome } from "../fixtures/boards";
+import { feedItems, tag } from "../fixtures/feed";
 import { captureVisual } from "../fixtures/visual";
 import { expect, test } from "../fixtures/browser";
 import { setup } from "../fixtures/runtime";
@@ -9,7 +11,7 @@ for (const width of [320, 390, 1440])
             await setup(page, "manager", "development");
             await page.goto("/home");
             await expect(page.locator("#home-project-title")).toBeVisible();
-            await expect(page.locator(".feed-card")).toHaveCount(4);
+            await expect(page.locator(".feed-card")).toHaveCount(6);
             await expect(page.locator(".app-sidebar")).toHaveCount(0);
             await expect(page.locator(".app-header--minimal")).toBeVisible();
             await expect(page.getByRole("link", { name: "GitHub", exact: true })).toBeVisible();
@@ -181,7 +183,7 @@ test("plain vertical zoom tools and post hover follow the minimal reference", as
         ".explore-pan-hint",
         ".minimal-header__resource",
         ".explore-zoom-tools button",
-        ".plaza-switch button",
+        ".plaza-filter button",
     ]) {
         const control = page.locator(selector).first();
         await control.hover();
@@ -192,11 +194,9 @@ test("plain vertical zoom tools and post hover follow the minimal reference", as
     }
     const topic = page.locator(".feed-card").first();
     await topic.hover();
-    await expect
-        .poll(() => topic.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a))
-        .toBeGreaterThan(1.02);
+    await expect(topic).toHaveCSS("scale", "1.02");
     await expect(topic).toHaveCSS("text-decoration-line", "none");
-    await expect(topic.locator(".ui-button__label")).toHaveCSS("text-decoration-line", "none");
+    await expect(topic.locator(".plaza-title")).toHaveCSS("text-decoration-line", "none");
 });
 
 test("trackpad pinch and browser zoom chords belong to the mounted canvas", async ({ page }) => {
@@ -272,13 +272,13 @@ test("Space temporarily pans, release and blur restore clicks without native tex
 test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) => {
     await setup(page, null);
     await page.goto("/home");
-    await expect(page.locator(".feed-card")).toHaveCount(4);
+    await expect(page.locator(".feed-card")).toHaveCount(6);
     await expect(page.locator(".feed-card").first()).toContainText("The art of noticing");
-    await expect(page.locator(".plaza-heading button")).toHaveCount(0);
+    await expect(page.locator(".plaza-heading button")).toHaveCount(5);
     await expect(page.locator(".plaza-spread").first().locator(".feed-card")).toHaveCount(4);
     await expect(page.locator(".explore-tools button")).toHaveCount(1);
     const geometry = () =>
-        page.locator(".feed-card").evaluateAll((els) =>
+        page.locator(".plaza-spread .feed-card").evaluateAll((els) =>
             els.map((el) => ({
                 x: (el as HTMLElement).offsetLeft,
                 y: (el as HTMLElement).offsetTop,
@@ -300,7 +300,7 @@ test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) 
                 .evaluate((el) => getComputedStyle(el, "::before").backdropFilter),
         )
         .toBe(glass);
-    await expect(page.locator(".plaza-switch")).toHaveCSS("backdrop-filter", glass);
+    await expect(page.locator(".plaza-switch")).toHaveCount(0);
     await page.mouse.move(500, 400);
     await page.mouse.wheel(0, 350);
     await expect(page.locator(".explore-world")).toHaveAttribute("data-camera-moving", "false");
@@ -310,12 +310,16 @@ test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) 
     await expect(page.locator(".explore-zoom")).toHaveText("50%");
     const spread = await page.locator(".plaza-spread").first().boundingBox();
     expect(spread!.x).toBeCloseTo(fixed!.x, 0);
-    expect(spread!.width).toBeCloseTo(fixed!.width, 0);
+    expect(spread!.width).toBeCloseTo(page.viewportSize()!.width - 2 * fixed!.x, 0);
     const navigation = page.locator(".community-navigation");
     const navBox = await navigation.boundingBox();
     await expect(navigation).toHaveCSS("backdrop-filter", "none");
     // Panning through the rule must paint the story all the way behind the navbar.
-    await page.mouse.wheel(0, 3000);
+    const header = page.locator(".app-header--minimal");
+    const rule = await header.evaluate((el) => getComputedStyle(el).borderBottom);
+    const marker = navigation.locator('[aria-current="page"]');
+    const underline = await marker.evaluate((el) => getComputedStyle(el).boxShadow);
+    await page.mouse.wheel(0, 180);
     await expect
         .poll(() =>
             page.evaluate(() => {
@@ -326,15 +330,29 @@ test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) 
         )
         .toBe(true);
     expect(await heading.boundingBox()).toEqual(fixed);
-    await expect(navigation).toHaveCSS("backdrop-filter", glass);
-    await expect(page.locator(".minimal-header__identity")).toHaveCSS("backdrop-filter", glass);
-    await expect(page.locator(".minimal-header__actions")).toHaveCSS("backdrop-filter", glass);
+    for (const selector of [
+        ".community-navigation",
+        ".minimal-header__identity",
+        ".minimal-header__actions",
+        ".community-filters",
+    ]) {
+        const group = page.locator(selector);
+        await expect
+            .poll(() => group.evaluate((el) => getComputedStyle(el, "::before").backdropFilter))
+            .toContain("blur(");
+        await expect(group).toHaveCSS("backdrop-filter", "none");
+    }
+    await expect(page.locator(".app-header--minimal")).toHaveCSS("backdrop-filter", "none");
     await expect(navigation.locator("a").first()).toHaveCSS("text-shadow", "none");
     expect(await navigation.boundingBox()).toEqual(navBox);
+    await expect(header).toHaveCSS("border-bottom", rule);
+    await expect(marker).toHaveCSS("box-shadow", underline);
     await page.keyboard.press("0");
-    await expect(navigation).toHaveCSS("backdrop-filter", "none");
+    await expect
+        .poll(() => navigation.evaluate((el) => getComputedStyle(el, "::before").backdropFilter))
+        .toBe("none");
     await page.reload();
-    await expect(page.locator(".feed-card")).toHaveCount(4);
+    await expect(page.locator(".feed-card")).toHaveCount(6);
     expect(await geometry()).toEqual(before);
 });
 
@@ -365,46 +383,56 @@ test("canvas edge gives a tiny smooth resistance then settles inside its bounds"
     await expect(world).toHaveAttribute("data-edge-y", "0");
 });
 
-test("Plaza lifts the new stories in reading order on either arrow", async ({ page }) => {
-    // Given: the reader allows motion.
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+test("Plaza mixes live boards and posts and combines multiple facets without duplicates", async ({
+    page,
+}) => {
+    // Given: the same records can match multiple interests and tags.
     await setup(page, null);
-    await page.goto("/home");
-    await expect(page.locator(".explore-minimap img")).toBeVisible();
-    const controls = page.locator(".plaza-switch");
-    const position = await controls.boundingBox();
-    // When: turning the spread forwards and backwards.
-    for (const [name, section] of [
-        ["Next section", "Interests"],
-        ["Previous section", "Canvases"],
-    ]) {
-        await controls.getByRole("button", { name }).click();
-        await expect(controls.getByRole("button", { name: section })).toHaveAttribute(
-            "aria-current",
-            "page",
-        );
-        const cards = page.locator(".plaza-spread .feed-card");
-        await expect(cards).toHaveCount(4);
-        expect(
-            await cards.evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName)),
-        ).toEqual(Array(4).fill("plaza-rise"));
-        const delays = await cards.evaluateAll((els) =>
-            els.map((el) => parseFloat(getComputedStyle(el).animationDelay)),
-        );
-        expect(delays).toEqual([0, 0.045, 0.09, 0.135]);
-        expect(await controls.boundingBox()).toEqual(position);
-    }
-    // Then: reduced motion suppresses the entrance without disabling navigation.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await controls.getByRole("button", { name: "Interests" }).click();
-    await expect(page.locator(".plaza-spread .feed-card").first()).toHaveCSS(
-        "animation-name",
-        "none",
+    const queries: string[] = [];
+    const secondTag = { id: "60000000-0000-4000-8000-000000000002", name: "walk" };
+    await page.route("**/api/v1/boards?*", (route) =>
+        route.fulfill({ json: { items: [exampleBoard] } }),
     );
-    await expect(page.locator(".explore-minimap img")).toBeVisible();
+    await page.route("**/api/v1/boards/by-slug/*", (route) =>
+        route.fulfill({ json: exampleHome() }),
+    );
+    await page.route("**/api/v1/canvases?*", (route) => {
+        const query = new URL(route.request().url()).searchParams;
+        queries.push(query.get("interest_id") + "/" + query.get("tag_id"));
+        return route.fulfill({ json: { items: feedItems } });
+    });
+    await page.route("**/api/v1/tags?*", (route) =>
+        route.fulfill({ json: { items: [tag, secondTag] } }),
+    );
+    await page.goto("/home");
+    // When: the mixed edition opens, both types appear without section navigation.
+    const cards = page.locator(".plaza-feed .feed-card");
+    const filters = page.locator(".plaza-filter");
+    await expect(page.locator(".plaza-more")).toBeVisible();
+    expect([5, 6, 7]).toContain(await cards.count());
+    await expect(page.locator(".plaza-section,.plaza-switch")).toHaveCount(0);
+    await expect(page.locator(".plaza-feed")).toContainText(exampleBoard.description);
+    await expect(page.locator(".plaza-tags").first()).toContainText("#sketch");
+    for (const selector of ["button.plaza-open", "a.plaza-open"]) {
+        const label = page.locator(selector).first().locator(".ui-button__label");
+        await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(label).toHaveCSS("padding", "0px");
+    }
+    await filters.getByRole("button", { name: "Board", exact: true }).click();
+    await expect(cards).toHaveCount(1);
+    await cards.click();
+    await expect(page).toHaveURL(/\/b\/agent-lab$/);
+    // Then: the bookmarked combination requests each pair and merges the results.
+    await page.goto(
+        "/home?interest_id=art&interest_id=travel&tag_id=" + tag.id + "&tag_id=" + secondTag.id,
+    );
+    await expect(cards).toHaveCount(feedItems.length);
+    await expect(filters.locator('[data-visible="true"]')).toHaveCount(4);
+    for (const id of ["art", "travel"])
+        for (const key of [tag.id, secondTag.id]) expect(queries).toContain(id + "/" + key);
 });
 
-test("empty Plaza centers the message between the rule and the navigation", async ({ page }) => {
+test("empty Plaza centers the message below the fixed filters", async ({ page }) => {
     // Given: no boards or posts are visible.
     await setup(page, null);
     await page.route("**/api/v1/canvases?*", (route) =>
@@ -417,12 +445,12 @@ test("empty Plaza centers the message between the rule and the navigation", asyn
     await expect(message).toBeVisible();
     // Then: the text sits at the center of the available reading space.
     const rule = (await page.locator(".plaza-heading").boundingBox())!;
-    const nav = (await page.locator(".plaza-switch").boundingBox())!;
+    const bottom = page.viewportSize()!.height;
     await expect(message).toHaveCSS("text-align", "center");
     await expect
         .poll(async () => {
             const box = (await message.boundingBox())!;
-            return Math.abs(box.y + box.height / 2 - (rule.y + rule.height + nav.y) / 2);
+            return Math.abs(box.y + box.height / 2 - (rule.y + rule.height + bottom) / 2);
         })
         .toBeLessThan(12);
 });

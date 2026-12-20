@@ -155,19 +155,23 @@ test("Preview mixes distinct subjects without paging and stays centered across s
     await expect(canvases.first().getByRole("img", { name: "캔버스" })).toBeVisible();
     await expect(canvases.first().locator(".plaza-tags")).toContainText("#");
     await page.setViewportSize({ width: 1508, height: 827 });
+    // Resizing moves the camera. Measure the artwork and copy in the same frame.
     await expect
-        .poll(async () =>
-            spread
-                .locator(".plaza-art")
-                .evaluateAll((art) =>
-                    art.every((node) => node.getBoundingClientRect().height > 30),
-                ),
+        .poll(() =>
+            spread.evaluate((node) => {
+                const { x, width } = node.getBoundingClientRect();
+                if (x !== 74 || width !== 1360) return false;
+                const art = [...node.querySelectorAll(".plaza-art")].map((image) =>
+                    image.getBoundingClientRect(),
+                );
+                if (!art.every((image) => image.height > 30)) return false;
+                const copy = node.querySelectorAll(".plaza-copy")[1].getBoundingClientRect();
+                return node.getAttribute("data-cover") === "weekend"
+                    ? copy.y >= art[1].bottom && Math.abs(copy.x - art[1].x) < 0.5
+                    : copy.x >= art[1].right && Math.abs(copy.y - art[1].y) < 0.5;
+            }),
         )
         .toBe(true);
-    const beside = spread.locator("article").nth(1);
-    const art = (await beside.locator(".plaza-art").boundingBox())!;
-    const copy = (await beside.locator(".plaza-copy").boundingBox())!;
-    if (copy.x >= art.x + art.width) expect(copy.y).toBeCloseTo(art.y, 0);
     await canvases.first().click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.keyboard.press("/");
@@ -293,4 +297,95 @@ test("Plaza hover enlarges the picture and type together without moving the adja
     expect(await cards.nth(1).boundingBox()).toEqual(box);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(cards.first()).toHaveCSS("scale", "none");
+});
+
+test("Plaza keeps each filter group below the brand and limits it to three selections", async ({
+    page,
+}) => {
+    // Given: a compact row below the shared navigation.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 830 });
+    await page.goto("/brand?preview=home");
+    const toolbar = page.locator(".plaza-filter");
+    const button = (name: string) => toolbar.getByRole("button", { name, exact: true });
+    const header = page.locator(".app-header--minimal");
+    const nav = page.locator(".community-navigation");
+    await expect(toolbar).toBeVisible();
+    const before = await nav.boundingBox();
+    const row = (await toolbar.boundingBox())!;
+    const brand = (await header.locator(".minimal-header__brand").boundingBox())!;
+    expect(row.x).toBeCloseTo(brand.x, 0);
+    expect(row.y).toBeGreaterThan(brand.y + brand.height);
+    // When: a fourth choice in either group would exceed the limit.
+    for (const [name, values] of [
+        ["관심사", ["미술", "여행", "독서", "디자인"]],
+        ["태그", ["#서울", "#강릉", "#군산", "#산책"]],
+    ] as const) {
+        await button(name).click();
+        for (const value of values.slice(0, 3)) await button(value).click();
+        const url = page.url();
+        await button(values[3]).click();
+        await expect(page.locator(".ui-toast-card")).toContainText(name);
+        await expect(page.locator(".ui-toast-card")).toContainText("최대 3개");
+        await expect(button(values[3])).toHaveAttribute("aria-pressed", "false");
+        await expect(page).toHaveURL(url);
+        await button(values[0] + " 필터 해제").click();
+        await button(values[3]).click();
+        await expect(button(values[3])).toHaveAttribute("aria-pressed", "true");
+    }
+    // Then: six chips fit on one line, the navigation stays put, and other pages show their own tools.
+    await page.keyboard.press("Escape");
+    expect(await nav.boundingBox()).toEqual(before);
+    await expect(toolbar.locator('[data-visible="true"]')).toHaveCount(6);
+    for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 830 });
+        await expect(toolbar).toBeInViewport({ ratio: 1 });
+        const centers = await toolbar
+            .locator('[data-visible="true"], button[aria-expanded]')
+            .evaluateAll((nodes) =>
+                nodes.map((n) => {
+                    const r = n.getBoundingClientRect();
+                    return Math.round(r.y + r.height / 2);
+                }),
+            );
+        expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+    }
+    await nav.getByRole("link", { name: "Boards" }).click();
+    await expect(toolbar).toHaveCount(0);
+    await page.getByRole("button", { name: "내가 만든 보드" }).click();
+    await expect(page.locator(".community-board")).toHaveCount(1);
+    await page.getByRole("button", { name: "둘러보기", exact: true }).click();
+    const search = page.getByRole("searchbox", { name: "보드 검색" });
+    await search.fill("여행");
+    await search.press("Enter");
+    await expect(page.locator(".community-board")).toHaveCount(1);
+    await expect(page.locator(".community-board")).toContainText("주말 여행자");
+    await nav.getByRole("link", { name: "My Canvas" }).click();
+    await expect(page.locator(".community-filters")).toHaveCount(0);
+});
+
+test("preview profile menu opens settings and keeps navigation inside the preview", async ({
+    page,
+}) => {
+    // Given: no live config, account or service requests should be needed.
+    const requests: string[] = [];
+    page.on("request", (request) => {
+        if (/^\/(api\/v1\/|config$)/.test(new URL(request.url()).pathname))
+            requests.push(request.url());
+    });
+    await page.goto("/brand?preview=home");
+    // When: the user opens settings from the profile and switches sections.
+    await page.locator(".profile-menu__trigger").click();
+    await page.locator('.profile-menu__dropdown a[href*="preview=settings"]').click();
+    await expect(page.locator(".settings-layout")).toContainText("yoon@example.com");
+    for (const section of ["general", "keyboard", "appearance", "support", "developers"]) {
+        await page.locator('a[href*="preview=settings&section=' + section + '"]').click();
+        await expect(page).toHaveURL(new RegExp("preview=settings&section=" + section + "$"));
+        if (section === "support" || section === "developers")
+            await expect(page.locator(".settings-layout")).toContainText("실제 서비스에서");
+    }
+    // Then: the section survives a refresh without contacting the service.
+    await page.reload();
+    await expect(page.locator(".settings-layout")).toContainText("실제 서비스에서");
+    expect(requests).toEqual([]);
 });

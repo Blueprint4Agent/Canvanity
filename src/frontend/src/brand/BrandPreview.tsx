@@ -1,9 +1,10 @@
+import { lazy, Suspense } from "react";
 import { Check, LogOut, Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { StaticFeed } from "../components/features/canvasFeed/CanvasFeed";
 import { AppLayout } from "../components/layout/AppLayout";
-import { DropdownMenu } from "../components/ui";
+import { DropdownMenu, Spinner } from "../components/ui";
 import { useTheme } from "../hooks/useTheme";
 import { ToastProvider } from "../hooks/useToast";
 import { BoardHomePage } from "../pages/board/BoardHomePage";
@@ -15,6 +16,12 @@ import { publicPath } from "../utils/basePath";
 import { PreviewRouter, previews, previewName } from "./PreviewRouter";
 import { PreviewHome } from "./PreviewMagazine";
 import { PreviewSession } from "./PreviewSession";
+
+const SettingsPage = lazy(() =>
+    import("../pages/settings/SettingsPage").then(({ SettingsPage }) => ({
+        default: SettingsPage,
+    })),
+);
 
 function PreviewControls() {
     const { t } = useTranslation();
@@ -64,6 +71,14 @@ export default function BrandPreview() {
                                 <Route path="/b/:slug/posts" element={<ShelfPage />} />
                                 <Route path="/b/:slug/s/:shelfSlug" element={<ShelfPage />} />
                                 <Route path="/profile" element={<ProfilePage />} />
+                                <Route
+                                    path="/settings"
+                                    element={
+                                        <Suspense fallback={<Spinner />}>
+                                            <SettingsPage preview />
+                                        </Suspense>
+                                    }
+                                />
                             </Routes>
                         </StaticFeed.Provider>
                     </AppLayout>

@@ -2,9 +2,12 @@ import { Hash, Heart, LayoutGrid, PanelsTopLeft, Palette, X } from "lucide-react
 import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import { Button, Tooltip } from "../components/ui";
-import { interestLabel } from "../utils/profileInterests";
-import { interests, previewTags } from "./examples";
+import { Button, Tooltip } from "../../ui";
+import { interestLabel } from "../../../utils/profileInterests";
+import { useToast } from "../../../hooks/useToast";
+import { PLAZA_FILTER_LIMIT } from "../../../utils/plazaFilters";
+import type { useInterestCatalog } from "../../../hooks/api/interests/useInterestCatalog";
+import type { useTagSearch, FeedTag } from "../../../hooks/api/canvasFeed/useCanvasFeedApi";
 
 const categories = [
     { kind: "all", Icon: LayoutGrid },
@@ -15,7 +18,7 @@ const facets = [
     { key: "interest_id", label: "plaza.interests", Icon: Heart },
     { key: "tag_id", label: "feed.tag", Icon: Hash },
 ] as const;
-type Facet = (typeof facets)[number]["key"];
+export type Facet = (typeof facets)[number]["key"];
 
 function FilterChip({ value, remove }: { value?: string; remove: () => void }) {
     const { t } = useTranslation();
@@ -68,14 +71,29 @@ function FilterChip({ value, remove }: { value?: string; remove: () => void }) {
     );
 }
 
-export function PreviewFilter() {
+export function PlazaFilter({
+    params,
+    knownTags,
+    catalog,
+    tags,
+    facet,
+    setFacet,
+}: {
+    catalog: ReturnType<typeof useInterestCatalog>;
+    tags: ReturnType<typeof useTagSearch>;
+    facet: Facet | null;
+    setFacet: (value: Facet | null) => void;
+    params: URLSearchParams;
+    knownTags: FeedTag[];
+}) {
     const { t, i18n } = useTranslation();
-    const [params, setParams] = useSearchParams();
-    const [facet, setFacet] = useState<Facet | null>(null);
+    const [, setParams] = useSearchParams();
     const root = useRef<HTMLDivElement>(null);
     const panel = useId();
+    const interests = catalog.items;
+    const source = facet === "tag_id" ? tags : catalog;
     const category = params.get("kind") ?? "all";
-    const stacked = params.getAll("interest_id").length + params.getAll("tag_id").length >= 3;
+    const toast = useToast();
     const close = () => setFacet(null);
     useEffect(() => {
         if (!facet) return;
@@ -109,26 +127,42 @@ export function PreviewFilter() {
             if (key === "tag_id" && category === "board") next.set("kind", "canvas");
             if (key === "kind") next.set(key, value);
             else if (params.getAll(key).includes(value)) next.delete(key, value);
-            else next.append(key, value);
+            else if (params.getAll(key).length >= PLAZA_FILTER_LIMIT) {
+                toast(
+                    t(key === "interest_id" ? "plaza.interestLimit" : "plaza.tagLimit", {
+                        limit: PLAZA_FILTER_LIMIT,
+                    }),
+                );
+                return;
+            } else next.append(key, value);
         }
-        setParams(next);
+        const tagNames = Object.fromEntries(
+            options.tag_id
+                .filter((tag) => next.getAll("tag_id").includes(tag.id))
+                .map((tag) => [tag.id, tag.label.slice(1)]),
+        );
+        setParams(next, { state: { tagNames } });
         if (key === "kind") close();
     };
     const options = {
-        tag_id: previewTags.map(({ id, name }) => ({ id, label: "#" + name })),
+        tag_id: [
+            ...new Map(
+                [...(tags.data ?? []), ...knownTags].map((tag) => [tag.id, tag.name]),
+            ).entries(),
+        ].map(([id, name]) => ({ id, label: "#" + name })),
         interest_id: interests.map(({ id }) => ({
             id,
             label: interestLabel(id, interests, i18n.resolvedLanguage ?? "ko"),
         })),
     };
+    for (const { key, label } of facets) {
+        for (const id of params.getAll(key)) {
+            if (!options[key].some((option) => option.id === id))
+                options[key].push({ id, label: t(label) });
+        }
+    }
     return (
-        <div
-            className="plaza-filter"
-            data-stacked={stacked}
-            ref={root}
-            role="group"
-            aria-label={t("plaza.filter")}
-        >
+        <div className="plaza-filter" ref={root} role="group" aria-label={t("plaza.filter")}>
             {categories.map(({ kind, Icon }) => (
                 <Tooltip key={kind} content={t("plaza." + kind)} side="bottom">
                     <Button
@@ -176,6 +210,13 @@ export function PreviewFilter() {
             </div>
             {facet && (
                 <div className="plaza-filter__choices" id={panel}>
+                    {source.loading ? (
+                        <span role="status">{t("feed.loading")}</span>
+                    ) : source.error ? (
+                        <Button onClick={source.reload}>{t("boards.retry")}</Button>
+                    ) : !options[facet].length ? (
+                        <span>{t(facet === "tag_id" ? "feed.noTags" : "explore.noResults")}</span>
+                    ) : null}
                     {options[facet].map(({ id, label }) => (
                         <Button
                             key={id}

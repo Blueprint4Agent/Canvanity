@@ -53,6 +53,7 @@ export function useCanvasCamera(
     const viewportRef = useRef<HTMLDivElement>(null);
     const worldRef = useRef<HTMLDivElement>(null);
     const mapWindowRef = useRef<HTMLSpanElement>(null);
+    const headerBounds = useRef({ top: 0, header: 0 });
     const camera = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
     const frame = useRef<number | null>(null);
     const rendered = useRef<Camera | null>(null);
@@ -124,12 +125,13 @@ export function useCanvasCamera(
             };
             lastFrame.current = time;
             const visual = { x: next.x + edge.current.x, y: next.y + edge.current.y };
+            const { top, header } = surface.spread ?? headerBounds.current;
+            const start = visual.y + top * next.zoom;
+            const overlap = String(start < header);
+            if (viewport.dataset.overlap !== overlap) viewport.dataset.overlap = overlap;
             if (surface.spread) {
-                const { top, height, header, controls } = surface.spread;
-                const start = visual.y + top * next.zoom;
-                const overlap = String(start < header);
+                const { height, controls } = surface.spread;
                 const bottomOverlap = String(start + height * next.zoom > controls);
-                if (viewport.dataset.overlap !== overlap) viewport.dataset.overlap = overlap;
                 if (viewport.dataset.bottomOverlap !== bottomOverlap)
                     viewport.dataset.bottomOverlap = bottomOverlap;
             }
@@ -318,6 +320,20 @@ export function useCanvasCamera(
         viewport.scrollTop = 0;
         const saved = positions?.get(key);
         const resize = () => {
+            if (!feedContent) {
+                const filters =
+                    viewport.parentElement?.querySelector<HTMLElement>(".community-filters");
+                headerBounds.current = {
+                    top:
+                        worldRef.current?.querySelector<HTMLElement>(".community-canvas__content")
+                            ?.offsetTop ?? 0,
+                    header: filters
+                        ? filters.offsetTop + filters.offsetHeight
+                        : parseFloat(
+                              getComputedStyle(viewport).getPropertyValue("--community-nav-height"),
+                          ) || 0,
+                };
+            }
             if (
                 saved &&
                 saved.width === viewport.clientWidth &&

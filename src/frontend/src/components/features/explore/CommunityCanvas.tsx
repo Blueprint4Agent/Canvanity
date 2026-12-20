@@ -57,7 +57,7 @@ export function CommunityCanvas({
                 top: node.offsetTop,
                 height: node.offsetHeight,
                 controls: tools?.offsetTop ?? window.innerHeight,
-                header: parseFloat(getComputedStyle(node).getPropertyValue("--plaza-top")) || 0,
+                header: heading ? heading.offsetTop + heading.offsetHeight : 0,
             };
             setSurface((previous) =>
                 previous.bounds.width === width &&

@@ -82,7 +82,7 @@ for (const width of [390, 1440])
                 page.getByRole("heading", { name: "자유 이야기", exact: true }),
             ).toBeVisible();
             await expect(page.getByText("아직 게시글이 없습니다")).toBeVisible();
-            await expect(page.getByRole("link", { name: "Board", exact: true })).toHaveAttribute(
+            await expect(page.getByRole("link", { name: "Boards", exact: true })).toHaveAttribute(
                 "aria-current",
                 "page",
             );

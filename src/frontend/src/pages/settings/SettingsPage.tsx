@@ -36,7 +36,7 @@ const DEFAULT_API_KEY_EXPIRY_OPTION: APIKeyExpiryOption = "30d";
 const SUPPORTED_LANGUAGE_IDS = ["en", "ko"] as const;
 type SupportedLanguageId = (typeof SUPPORTED_LANGUAGE_IDS)[number];
 
-export function SettingsPage() {
+export function SettingsPage({ preview = false }: { preview?: boolean } = {}) {
     const { t, i18n } = useTranslation();
     const showToast = useToast();
     const navigate = useNavigate();
@@ -82,7 +82,7 @@ export function SettingsPage() {
     const [deactivateTarget, setDeactivateTarget] = useState<APIKeyRecord | null>(null);
     const loginEnabled = appConfig?.login_enabled === true;
 
-    const showDevelopers = activeMenu === "developers";
+    const showDevelopers = !preview && activeMenu === "developers";
     const {
         items: apiKeyItems,
         loading: apiKeyLoading,
@@ -195,7 +195,20 @@ export function SettingsPage() {
     return (
         <section className="settings-layout">
             <PrimaryCard key={activeMenu} className="settings-content-card">
-                {activeMenu === "account" ? (
+                {preview && (activeMenu === "support" || activeMenu === "developers") ? (
+                    <>
+                        <header className="settings-content-card__header">
+                            <h1>
+                                {t(
+                                    activeMenu === "support"
+                                        ? "support.title"
+                                        : "settings.developers.title",
+                                )}
+                            </h1>
+                        </header>
+                        <InlineMessage>{t("previewPages.liveOnly")}</InlineMessage>
+                    </>
+                ) : activeMenu === "account" ? (
                     <>
                         <header className="settings-content-card__header">
                             <h1>

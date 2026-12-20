@@ -1,5 +1,7 @@
 {
     "previewPages": {
+        "settings": "Settings",
+        "liveOnly": "Support and API key management are available in the live app.",
         "outside": "This menu is unavailable in the preview.",
         "badge": "Demo",
         "title": "Page previews",
@@ -1573,17 +1575,14 @@
         "tagline": "Space for every idea."
     },
     "plaza": {
+        "interestLimit": "You can select up to {{limit}} interests.",
+        "tagLimit": "You can select up to {{limit}} tags.",
         "noMatches": "No matching content",
         "all": "All",
         "filter": "Filter Plaza",
         "board": "Board",
         "canvas": "Canvas",
-        "boards": "Boards",
-        "canvases": "Canvases",
-        "interests": "Interests",
-        "navigation": "Explore Plaza",
-        "previous": "Previous section",
-        "next": "Next section"
+        "interests": "Interests"
     },
     "feed": {
         "boardPosts": "All board posts",

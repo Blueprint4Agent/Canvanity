@@ -58,7 +58,7 @@ test("Plaza combines interest and tag without following a second cursor", async 
     await page.route("**/api/v1/canvases?*", (route) => {
         const query = new URL(route.request().url()).searchParams;
         expect(query.has("cursor")).toBe(false);
-        expect(query.get("limit")).toBe("4");
+        expect(query.get("limit")).toBe("7");
         return route.fulfill({
             json: {
                 items:
@@ -71,7 +71,7 @@ test("Plaza combines interest and tag without following a second cursor", async 
     });
     // When: both filter types are selected.
     await page.goto("/home");
-    await expect(page.locator(".feed-card")).toHaveCount(4);
+    await expect(page.locator(".feed-card")).toHaveCount(6);
     await expect(page.locator(".explore-minimap img")).toBeVisible();
     await captureVisual(page, { path: info.outputPath("plaza.png") });
     await page.keyboard.press("/");
@@ -87,7 +87,7 @@ test("Plaza combines interest and tag without following a second cursor", async 
     // Then: removing just one filter keeps the other.
     await expect(page.locator(".feed-card")).toHaveText(/작은 정원/);
     await page.getByRole("button", { name: "여행 필터 해제" }).click();
-    await expect(page.locator(".feed-card")).toHaveCount(4);
+    await expect(page.locator(".feed-card")).toHaveCount(6);
 });
 
 test("hidden widgets and revoked shelf permissions do not reveal publications", async ({
