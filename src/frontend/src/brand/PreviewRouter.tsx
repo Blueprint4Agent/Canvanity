@@ -64,7 +64,8 @@ function href(to: To) {
         if (shelf && shelf !== defaultShelf) params.set("shelf", shelf);
     }
     for (const [key, value] of new URLSearchParams(search)) {
-        if (["tag_id", "interest_id", "shelf_id", "search"].includes(key)) params.set(key, value);
+        if (["tag_id", "interest_id", "shelf_id", "search", "kind"].includes(key))
+            params.append(key, value);
     }
     return publicPath("brand") + "?" + params.toString() + hash;
 }

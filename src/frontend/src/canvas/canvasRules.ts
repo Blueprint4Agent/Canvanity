@@ -2,10 +2,12 @@
 export type CanvasSurface = {
     kind: "ui" | "document";
     bounds: { width: number; height: number };
+    spread?: { left: number; top: number; height: number; header: number; controls: number };
 };
 export type CanvasCamera = { x: number; y: number; zoom: number };
 export const CANVAS_RULES = {
     minZoom: 0.25,
+    plazaZoom: 0.5,
     maxZoom: 2,
     zoomStep: 1.2,
     gridSize: 28,

@@ -57,13 +57,16 @@ export function MinimalHeader({
     const blocked = isDesktop && status !== "online";
     return (
         <header className="app-header app-header--minimal" aria-label={t("nav.brand")}>
-            <Link
-                to={communityReturnPath}
-                className="minimal-header__brand"
-                aria-label={t("community.backToSpace")}
-            >
-                <BrandBanner />
-            </Link>
+            <div className="minimal-header__identity">
+                <Link
+                    to={communityReturnPath}
+                    className="minimal-header__brand"
+                    aria-label={t("community.backToSpace")}
+                >
+                    <BrandBanner />
+                </Link>
+                <div className="minimal-header__canvas-tools" />
+            </div>
             {showCommunityNavigation ? (
                 <nav className="community-navigation" aria-label={t("community.navigation")}>
                     <NavLink to="/home">

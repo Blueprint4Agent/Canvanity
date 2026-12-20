@@ -1572,6 +1572,19 @@
         "retrySnapshot": "Refresh minimap",
         "tagline": "Space for every idea."
     },
+    "plaza": {
+        "noMatches": "No matching content",
+        "all": "All",
+        "filter": "Filter Plaza",
+        "board": "Board",
+        "canvas": "Canvas",
+        "boards": "Boards",
+        "canvases": "Canvases",
+        "interests": "Interests",
+        "navigation": "Explore Plaza",
+        "previous": "Previous section",
+        "next": "Next section"
+    },
     "feed": {
         "boardPosts": "All board posts",
         "loading": "Loading posts",

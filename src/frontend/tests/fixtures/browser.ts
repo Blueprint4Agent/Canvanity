@@ -1,5 +1,5 @@
 import { feedItems } from "./feed";
-import { interestCatalog } from "./interests";
+import { interestCatalog } from "../../src/brand/previewInterests";
 import { test as base, expect } from "@playwright/test";
 
 // Mocked browser suites must never reach a developer's configured backend.

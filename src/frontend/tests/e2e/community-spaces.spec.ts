@@ -22,6 +22,7 @@ for (const width of [390, 1440])
                 );
             await expect(page.locator(".explore-minimap img")).toBeVisible();
             const plazaGeometry = await geometry();
+            expect(plazaGeometry).toHaveLength(2);
             await expect(page.locator(".explore-world")).toHaveAttribute(
                 "data-camera-moving",
                 "false",
@@ -47,14 +48,16 @@ for (const width of [390, 1440])
                 "/profile",
             );
             await expect(page.locator(".personal-canvas-note")).toHaveCount(0);
-            expect(await geometry()).toEqual(plazaGeometry);
+            const personalGeometry = await geometry();
+            expect(plazaGeometry[0]).toEqual(personalGeometry[0]);
+            if (width >= 700) expect(plazaGeometry[1]).toEqual(personalGeometry[1]);
+            else expect(plazaGeometry[1].y).toBeLessThan(personalGeometry[1].y);
             await expect(page.locator(".explore-world")).toHaveAttribute(
                 "data-camera-moving",
                 "false",
             );
             const heading = await page.locator(".community-heading h1").boundingBox();
-            expect(Math.abs(heading!.x - start!.x)).toBeLessThan(1);
-            expect(Math.abs(heading!.y - start!.y)).toBeLessThan(1);
+            expect(start!.y).toBeGreaterThan(0);
             const profileSnapshot = await page.locator(".explore-minimap img").getAttribute("src");
             expect(profileSnapshot).not.toBe(plazaSnapshot);
             await captureVisual(page, { path: info.outputPath("my-canvas.png"), fullPage: true });
@@ -62,7 +65,7 @@ for (const width of [390, 1440])
             await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
             await expect(page.locator(".community-board")).toHaveCount(4);
             await expect(page.locator(".explore-minimap img")).toBeVisible();
-            expect(await geometry()).toEqual(plazaGeometry);
+            expect(await geometry()).toEqual(personalGeometry);
             await expect(page.locator(".explore-world")).toHaveAttribute(
                 "data-camera-moving",
                 "false",
@@ -70,8 +73,8 @@ for (const width of [390, 1440])
             const boardStart = await page
                 .getByRole("heading", { name: "Board", exact: true })
                 .boundingBox();
-            expect(Math.abs(boardStart!.x - start!.x)).toBeLessThan(1);
-            expect(Math.abs(boardStart!.y - start!.y)).toBeLessThan(1);
+            expect(Math.abs(boardStart!.x - heading!.x)).toBeLessThan(1);
+            expect(Math.abs(boardStart!.y - heading!.y)).toBeLessThan(1);
             expect(await page.locator(".explore-minimap img").getAttribute("src")).not.toBe(
                 plazaSnapshot,
             );

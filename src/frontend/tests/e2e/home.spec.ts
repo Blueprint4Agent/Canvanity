@@ -9,7 +9,7 @@ for (const width of [320, 390, 1440])
             await setup(page, "manager", "development");
             await page.goto("/home");
             await expect(page.locator("#home-project-title")).toBeVisible();
-            await expect(page.locator(".feed-card")).toHaveCount(6);
+            await expect(page.locator(".feed-card")).toHaveCount(4);
             await expect(page.locator(".app-sidebar")).toHaveCount(0);
             await expect(page.locator(".app-header--minimal")).toBeVisible();
             await expect(page.getByRole("link", { name: "GitHub", exact: true })).toBeVisible();
@@ -33,8 +33,11 @@ for (const width of [320, 390, 1440])
                 .evaluate((el) => getComputedStyle(el).backgroundImage);
             expect(grid).toContain("linear-gradient");
             expect(grid).not.toContain("radial-gradient");
+            await expect(page.locator(".explore-zoom")).toHaveText("50%");
+            const viewport = page.locator(".explore-viewport");
+            expect((await viewport.boundingBox())!.y).toBe(0);
             await page.keyboard.press("+");
-            await expect(page.locator(".explore-zoom")).not.toHaveText("25%");
+            await expect(page.locator(".explore-zoom")).toHaveText("60%");
             await page.keyboard.press("/");
             await expect(page.getByRole("searchbox")).toBeFocused();
             await page.getByRole("searchbox").fill("Travel");
@@ -70,10 +73,16 @@ test("camera limits, browser chord isolation, wheel and minimap use one bounded 
     await page.waitForTimeout(50);
     const bounded = await page.locator(".explore-world").evaluate((el) => {
         const m = new DOMMatrix(getComputedStyle(el).transform);
-        return { x: m.e, y: m.f };
+        const view = el.parentElement!;
+        return {
+            x: m.e,
+            y: m.f,
+            minX: view.clientWidth - el.clientWidth * m.a,
+            minY: view.clientHeight - el.clientHeight * m.a,
+        };
     });
-    expect(bounded.x).toBeGreaterThanOrEqual(-4960);
-    expect(bounded.y).toBeGreaterThanOrEqual(-3200);
+    expect(bounded.x).toBeGreaterThanOrEqual(bounded.minX - 10);
+    expect(bounded.y).toBeGreaterThanOrEqual(bounded.minY - 10);
     const image = page.locator(".explore-minimap img");
     await expect(image).toBeVisible();
     const src = await image.getAttribute("src");
@@ -82,7 +91,7 @@ test("camera limits, browser chord isolation, wheel and minimap use one bounded 
     for (let i = 0; i < 35; i++) await page.keyboard.press("-");
     await expect(page.locator(".explore-zoom")).toHaveText("25%");
     await expect(
-        page.locator(".feed-card strong").filter({ hasText: "The art of noticing" }),
+        page.locator(".plaza-title").filter({ hasText: "The art of noticing" }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Zoom out", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Zoom in", exact: true }).hover();
@@ -167,6 +176,20 @@ test("plain vertical zoom tools and post hover follow the minimal reference", as
     );
     await expect(page.locator(".explore-minimap")).toHaveCSS("border-top-width", "0px");
     await expect(page.locator(".explore-minimap")).toHaveCSS("box-shadow", "none");
+    for (const selector of [
+        ".explore-tools button",
+        ".explore-pan-hint",
+        ".minimal-header__resource",
+        ".explore-zoom-tools button",
+        ".plaza-switch button",
+    ]) {
+        const control = page.locator(selector).first();
+        await control.hover();
+        await expect(control).toHaveCSS("border-radius", "50%");
+        const box = (await control.boundingBox())!;
+        expect(box.width).toBe(box.height);
+        expect(box.width).toBeLessThanOrEqual(34);
+    }
     const topic = page.locator(".feed-card").first();
     await topic.hover();
     await expect
@@ -246,14 +269,13 @@ test("Space temporarily pans, release and blur restore clicks without native tex
     await expect(page.locator(".explore-page")).toHaveAttribute("data-tool", "select");
 });
 
-test("community feed uses publication metadata and stable staggered positions", async ({
-    page,
-}) => {
+test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) => {
     await setup(page, null);
     await page.goto("/home");
-    await expect(page.locator(".feed-card")).toHaveCount(6);
+    await expect(page.locator(".feed-card")).toHaveCount(4);
     await expect(page.locator(".feed-card").first()).toContainText("The art of noticing");
-    await expect(page.locator(".feed-card").first()).toContainText("#sketch");
+    await expect(page.locator(".plaza-heading button")).toHaveCount(0);
+    await expect(page.locator(".plaza-spread").first().locator(".feed-card")).toHaveCount(4);
     await expect(page.locator(".explore-tools button")).toHaveCount(1);
     const geometry = () =>
         page.locator(".feed-card").evaluateAll((els) =>
@@ -263,11 +285,56 @@ test("community feed uses publication metadata and stable staggered positions", 
             })),
         );
     const before = await geometry();
-    expect(new Set(before.map((p) => p.x)).size).toBe(6);
-    expect(new Set(before.map((p) => p.y)).size).toBe(6);
-    await expect(page.locator(".feed-card time")).toHaveCount(6);
+    expect(before[0].y).toBe(before[1].y);
+    expect(before[2].y).toBe(before[3].y);
+    expect(before[1].x).toBe(before[2].x);
+    expect(before[3].x).toBeGreaterThan(before[2].x);
+    const heading = page.locator(".plaza-heading");
+    const fixed = await heading.boundingBox();
+    await page.keyboard.press("+");
+    const glass = "blur(18px) saturate(1.2)";
+    await expect
+        .poll(() =>
+            page
+                .locator(".explore-map")
+                .evaluate((el) => getComputedStyle(el, "::before").backdropFilter),
+        )
+        .toBe(glass);
+    await expect(page.locator(".plaza-switch")).toHaveCSS("backdrop-filter", glass);
+    await page.mouse.move(500, 400);
+    await page.mouse.wheel(0, 350);
+    await expect(page.locator(".explore-world")).toHaveAttribute("data-camera-moving", "false");
+    expect(await heading.boundingBox()).toEqual(fixed);
+    await page.keyboard.press("0");
+    await expect(page.locator(".explore-world")).toHaveAttribute("data-camera-moving", "false");
+    await expect(page.locator(".explore-zoom")).toHaveText("50%");
+    const spread = await page.locator(".plaza-spread").first().boundingBox();
+    expect(spread!.x).toBeCloseTo(fixed!.x, 0);
+    expect(spread!.width).toBeCloseTo(fixed!.width, 0);
+    const navigation = page.locator(".community-navigation");
+    const navBox = await navigation.boundingBox();
+    await expect(navigation).toHaveCSS("backdrop-filter", "none");
+    // Panning through the rule must paint the story all the way behind the navbar.
+    await page.mouse.wheel(0, 3000);
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const panorama = document.querySelectorAll(".plaza-art")[1];
+                const { x, width } = panorama.getBoundingClientRect();
+                return document.elementsFromPoint(x + width / 2, 36).includes(panorama);
+            }),
+        )
+        .toBe(true);
+    expect(await heading.boundingBox()).toEqual(fixed);
+    await expect(navigation).toHaveCSS("backdrop-filter", glass);
+    await expect(page.locator(".minimal-header__identity")).toHaveCSS("backdrop-filter", glass);
+    await expect(page.locator(".minimal-header__actions")).toHaveCSS("backdrop-filter", glass);
+    await expect(navigation.locator("a").first()).toHaveCSS("text-shadow", "none");
+    expect(await navigation.boundingBox()).toEqual(navBox);
+    await page.keyboard.press("0");
+    await expect(navigation).toHaveCSS("backdrop-filter", "none");
     await page.reload();
-    await expect(page.locator(".feed-card")).toHaveCount(6);
+    await expect(page.locator(".feed-card")).toHaveCount(4);
     expect(await geometry()).toEqual(before);
 });
 
@@ -279,11 +346,10 @@ test("canvas edge gives a tiny smooth resistance then settles inside its bounds"
     await page.goto("/home");
     const world = page.locator(".explore-world");
     await expect(world).toHaveAttribute("data-camera-moving", "false");
-    for (let i = 0; i < 12; i++) await page.keyboard.press("-");
-    await expect(page.locator(".explore-zoom")).toHaveText("25%");
+    await expect(page.locator(".explore-zoom")).toHaveText("50%");
     await expect(world).toHaveAttribute("data-camera-moving", "false");
     await page.mouse.move(750, 500);
-    await page.mouse.wheel(0, 500);
+    await page.mouse.wheel(0, -500);
     await expect
         .poll(() => world.evaluate((el) => Math.abs(Number((el as HTMLElement).dataset.edgeY))))
         .toBeGreaterThan(0);
@@ -293,8 +359,70 @@ test("canvas edge gives a tiny smooth resistance then settles inside its bounds"
     await expect(world).toHaveAttribute("data-camera-moving", "false");
     await expect(world).toHaveAttribute("data-edge-y", "0");
     const logical = await world.evaluate((el) => Number((el as HTMLElement).dataset.logicalY));
-    expect(logical).toBe(237.5);
+    expect(logical).toBe(0);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.mouse.wheel(0, 500);
+    await page.mouse.wheel(0, -500);
     await expect(world).toHaveAttribute("data-edge-y", "0");
+});
+
+test("Plaza lifts the new stories in reading order on either arrow", async ({ page }) => {
+    // Given: the reader allows motion.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await setup(page, null);
+    await page.goto("/home");
+    await expect(page.locator(".explore-minimap img")).toBeVisible();
+    const controls = page.locator(".plaza-switch");
+    const position = await controls.boundingBox();
+    // When: turning the spread forwards and backwards.
+    for (const [name, section] of [
+        ["Next section", "Interests"],
+        ["Previous section", "Canvases"],
+    ]) {
+        await controls.getByRole("button", { name }).click();
+        await expect(controls.getByRole("button", { name: section })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        const cards = page.locator(".plaza-spread .feed-card");
+        await expect(cards).toHaveCount(4);
+        expect(
+            await cards.evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName)),
+        ).toEqual(Array(4).fill("plaza-rise"));
+        const delays = await cards.evaluateAll((els) =>
+            els.map((el) => parseFloat(getComputedStyle(el).animationDelay)),
+        );
+        expect(delays).toEqual([0, 0.045, 0.09, 0.135]);
+        expect(await controls.boundingBox()).toEqual(position);
+    }
+    // Then: reduced motion suppresses the entrance without disabling navigation.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await controls.getByRole("button", { name: "Interests" }).click();
+    await expect(page.locator(".plaza-spread .feed-card").first()).toHaveCSS(
+        "animation-name",
+        "none",
+    );
+    await expect(page.locator(".explore-minimap img")).toBeVisible();
+});
+
+test("empty Plaza centers the message between the rule and the navigation", async ({ page }) => {
+    // Given: no boards or posts are visible.
+    await setup(page, null);
+    await page.route("**/api/v1/canvases?*", (route) =>
+        route.fulfill({ json: { items: [], next_cursor: null } }),
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // When: opening the Plaza overview.
+    await page.goto("/home");
+    const message = page.getByRole("heading", { name: "No posts yet" });
+    await expect(message).toBeVisible();
+    // Then: the text sits at the center of the available reading space.
+    const rule = (await page.locator(".plaza-heading").boundingBox())!;
+    const nav = (await page.locator(".plaza-switch").boundingBox())!;
+    await expect(message).toHaveCSS("text-align", "center");
+    await expect
+        .poll(async () => {
+            const box = (await message.boundingBox())!;
+            return Math.abs(box.y + box.height / 2 - (rule.y + rule.height + nav.y) / 2);
+        })
+        .toBeLessThan(12);
 });

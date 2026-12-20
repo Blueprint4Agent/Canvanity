@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCanvasCamera } from "../../../hooks/useCanvasCamera";
 import { useCanvasPanMode } from "../../../hooks/useCanvasPanMode";
 import { useCanvasShortcuts } from "../../../hooks/useCanvasShortcuts";
@@ -13,6 +13,7 @@ const BOARD_INTRO = { x: 460, y: 120, width: 500, height: 760 };
 
 type Props = {
     boardDetail?: boolean;
+    expandable?: boolean;
     children: ReactNode;
     label: string;
     contentVersion?: string;
@@ -24,19 +25,68 @@ type Props = {
 export function CommunityCanvas({
     children,
     boardDetail = false,
+    expandable = false,
     label,
     contentVersion = label,
     onSearch,
     overlay,
 }: Props) {
     const spaceHeld = useCanvasPanMode();
+    const content = useRef<HTMLDivElement>(null);
+    const [surface, setSurface] = useState(EXPLORE_SURFACE);
+    useLayoutEffect(() => {
+        const node = content.current;
+        if (!expandable || !node) return;
+        const scene = node.closest(".community-canvas");
+        const tools = scene?.querySelector<HTMLElement>(".explore-map");
+        const heading = scene?.querySelector<HTMLElement>(".plaza-heading");
+        const measure = () => {
+            const minHeight = Math.max(
+                node.offsetTop + node.offsetHeight + 360,
+                window.innerHeight / CANVAS_RULES.plazaZoom + node.offsetTop,
+            );
+            // Keep the map and the camera in the same aspect ratio on every screen.
+            const ratio =
+                window.innerWidth < 700
+                    ? 4 / 5
+                    : EXPLORE_SURFACE.bounds.width / EXPLORE_SURFACE.bounds.height;
+            const width = Math.max(node.offsetWidth + 400, Math.ceil(minHeight * ratio));
+            const height = Math.round(width / ratio);
+            const spread = {
+                left: (width - node.offsetWidth) / 2,
+                top: node.offsetTop,
+                height: node.offsetHeight,
+                controls: tools?.offsetTop ?? window.innerHeight,
+                header: parseFloat(getComputedStyle(node).getPropertyValue("--plaza-top")) || 0,
+            };
+            setSurface((previous) =>
+                previous.bounds.width === width &&
+                previous.bounds.height === height &&
+                previous.spread?.left === spread.left &&
+                previous.spread.top === spread.top &&
+                previous.spread.header === spread.header &&
+                previous.spread.controls === spread.controls &&
+                previous.spread.height === spread.height
+                    ? previous
+                    : { ...EXPLORE_SURFACE, bounds: { width, height }, spread },
+            );
+        };
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        if (tools) observer.observe(tools);
+        if (heading) observer.observe(heading);
+        observer.observe(document.documentElement);
+        measure();
+        return () => observer.disconnect();
+    }, [expandable]);
     const camera = useCanvasCamera(
-        EXPLORE_SURFACE,
+        surface,
         boardDetail ? BOARD_INTRO : INTRO_RECT,
         boardDetail ? BOARD_OVERVIEW : EXPLORE_OVERVIEW,
         spaceHeld,
+        expandable ? content : undefined,
     );
-    const snapshot = useCanvasSnapshot(camera.worldRef, EXPLORE_SURFACE, contentVersion);
+    const snapshot = useCanvasSnapshot(camera.worldRef, surface, contentVersion);
     const { zoomAt, fit, viewportRef } = camera;
     const actions = useMemo(
         () => ({
@@ -71,7 +121,9 @@ export function CommunityCanvas({
                 }}
             >
                 <div ref={camera.worldRef} className="explore-world">
-                    <div className="community-canvas__content">{children}</div>
+                    <div ref={content} className="community-canvas__content" data-feed={expandable}>
+                        {children}
+                    </div>
                 </div>
             </div>
             <CanvasControls

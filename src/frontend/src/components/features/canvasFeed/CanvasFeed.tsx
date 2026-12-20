@@ -1,24 +1,75 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { ArrowUpRight, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CanvasFeed, FeedItem } from "../../../hooks/api/canvasFeed/useCanvasFeedApi";
+import { publicPath } from "../../../utils/basePath";
 import { formatDateYYYYMMDD } from "../../../utils/date";
 import { Button, ButtonLink, InlineMessage, Modal, Spinner } from "../../ui";
 
-function CanvasCard({ item }: { item: FeedItem }) {
+export const StaticFeed = createContext(false);
+
+const artwork = {
+    boards: ["plaza/seochon", "plaza/coast", "type", "plaza/reading"],
+    canvases: ["explore/ideas", "explore/agent", "explore/daily", "explore/learn"],
+    interests: ["plaza/seochon", "plaza/coast", "type", "plaza/reading"],
+};
+
+export function PlazaArt({ art }: { art: string }) {
+    return (
+        <span className="plaza-art" aria-hidden="true">
+            {art === "type" ? (
+                <span>글</span>
+            ) : (
+                <img src={publicPath(`images/${art}.webp`)} alt="" />
+            )}
+        </span>
+    );
+}
+
+type StoryProps = {
+    section: keyof typeof artwork;
+    index: number;
+    heading: string;
+    caption?: string | null;
+};
+
+export function PlazaStory({ section, index, heading, caption }: StoryProps) {
+    const example = useContext(StaticFeed);
+    const lead = index === 0;
+    const art = artwork[section][index];
+    return (
+        <>
+            <PlazaArt art={art} />
+            <span className="plaza-title" data-long={heading.length > 7}>
+                {!lead && <i aria-hidden="true">{String(index + 1).padStart(2, "0")}</i>}
+                <strong dir="auto">{heading}</strong>
+                {(!example || section === "interests") && <ArrowUpRight aria-hidden="true" />}
+            </span>
+            {lead && caption && (
+                <span className="plaza-caption" dir="auto">
+                    {caption}
+                </span>
+            )}
+        </>
+    );
+}
+
+function CanvasCard({ item, index }: { item: FeedItem; index?: number }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const { board, shelf, canvas, published_at } = item;
     const boardPath = `/b/${board.slug}`;
-    return (
-        <>
-            <Button
-                appearance="canvas-card"
-                className="feed-card"
-                aria-label={t("feed.preview", { title: canvas.title })}
-                aria-haspopup="dialog"
-                onClick={() => setOpen(true)}
-            >
+    const example = useContext(StaticFeed);
+    const body =
+        index !== undefined ? (
+            <PlazaStory
+                section="canvases"
+                heading={canvas.title}
+                caption={board.name}
+                index={index}
+            />
+        ) : (
+            <>
                 <span className="feed-card__meta">
                     {canvas.visibility === "members" && (
                         <Lock size={15} aria-label={t("feed.members")} />
@@ -39,6 +90,24 @@ function CanvasCard({ item }: { item: FeedItem }) {
                         {canvas.tags.map((tag) => "#" + tag.name).join("  ")}
                     </span>
                 )}
+            </>
+        );
+    if (example)
+        return (
+            <article className="feed-card">
+                <div className="feed-story">{body}</div>
+            </article>
+        );
+    return (
+        <>
+            <Button
+                appearance="canvas-card"
+                className="feed-card"
+                aria-label={t("feed.preview", { title: canvas.title })}
+                aria-haspopup="dialog"
+                onClick={() => setOpen(true)}
+            >
+                {body}
             </Button>
             {open && (
                 <Modal
@@ -98,7 +167,7 @@ export function CanvasCards({ items }: { items: FeedItem[] }) {
     const { t } = useTranslation();
     if (!items.length)
         return (
-            <div className="board-empty">
+            <div className="board-empty feed-empty">
                 <h3>{t("boards.noCanvas")}</h3>
             </div>
         );
@@ -111,7 +180,11 @@ export function CanvasCards({ items }: { items: FeedItem[] }) {
     );
 }
 
-export function FeedResults({ feed }: { feed: CanvasFeed }) {
+function FeedStatus({
+    feed,
+}: {
+    feed: Pick<CanvasFeed, "loading" | "available" | "error" | "retry">;
+}) {
     const { t } = useTranslation();
     if (feed.loading) return <Spinner label={t("feed.loading")} />;
     if (!feed.available) return <InlineMessage>{t("boards.offline")}</InlineMessage>;
@@ -124,7 +197,24 @@ export function FeedResults({ feed }: { feed: CanvasFeed }) {
                 </Button>
             </div>
         );
-    if (!feed.data) return null;
+    return null;
+}
+
+export function PlazaResults({ feed }: { feed: CanvasFeed }) {
+    if (!feed.data) return <FeedStatus feed={feed} />;
+    if (!feed.data.items.length) return <CanvasCards items={[]} />;
+    return (
+        <div className="plaza-spread">
+            {feed.data.items.slice(0, 4).map((item, index) => (
+                <CanvasCard key={item.canvas.id} item={item} index={index} />
+            ))}
+        </div>
+    );
+}
+
+export function FeedResults({ feed }: { feed: CanvasFeed }) {
+    const { t } = useTranslation();
+    if (!feed.data) return <FeedStatus feed={feed} />;
     return (
         <>
             <CanvasCards items={feed.data.items} />

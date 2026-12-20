@@ -1572,6 +1572,19 @@
         "retrySnapshot": "미니맵 다시 만들기",
         "tagline": "Space for every idea."
     },
+    "plaza": {
+        "noMatches": "조건에 맞는 콘텐츠가 없습니다",
+        "all": "전체",
+        "filter": "플라자 필터",
+        "board": "보드",
+        "canvas": "캔버스",
+        "boards": "보드",
+        "canvases": "캔버스",
+        "interests": "관심사",
+        "navigation": "플라자 둘러보기",
+        "previous": "이전 주제",
+        "next": "다음 주제"
+    },
     "feed": {
         "boardPosts": "보드 전체 글",
         "loading": "게시글을 불러오는 중",
