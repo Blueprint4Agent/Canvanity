@@ -1561,6 +1561,8 @@
         "tools": "Canvas tools",
         "select": "Select",
         "pan": "Pan",
+        "hideLayout": "Hide layout",
+        "restoreHint": "Press H or Esc to show the layout again.",
         "panHold": "Hold Space to pan",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
@@ -1575,10 +1577,13 @@
         "tagline": "Space for every idea."
     },
     "plaza": {
+        "recommended": "Recommended",
+        "popular": "Popular",
+        "subscriptions": "Subscriptions",
+        "latest": "New canvases",
         "interestLimit": "You can select up to {{limit}} interests.",
         "tagLimit": "You can select up to {{limit}} tags.",
         "noMatches": "No matching content",
-        "all": "All",
         "filter": "Filter Plaza",
         "board": "Board",
         "canvas": "Canvas",

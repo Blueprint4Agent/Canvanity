@@ -18,6 +18,8 @@ export const CANVAS_RULES = {
 } as const;
 export const CANVAS_SHORTCUTS = {
     select: "v",
+    toggleLayout: "h",
+    restoreLayout: "escape",
     search: "/",
     zoomIn: "+",
     zoomOut: "-",

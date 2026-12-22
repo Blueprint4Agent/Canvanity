@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { ToastCard } from "../../ui";
 import { useCanvasCamera } from "../../../hooks/useCanvasCamera";
 import { useCanvasPanMode } from "../../../hooks/useCanvasPanMode";
 import { useCanvasShortcuts } from "../../../hooks/useCanvasShortcuts";
@@ -14,6 +16,8 @@ const BOARD_INTRO = { x: 460, y: 120, width: 500, height: 760 };
 type Props = {
     boardDetail?: boolean;
     expandable?: boolean;
+    focusRequest?: { name: string } | null;
+    onResetFocus?: () => void;
     children: ReactNode;
     label: string;
     contentVersion?: string;
@@ -26,11 +30,15 @@ export function CommunityCanvas({
     children,
     boardDetail = false,
     expandable = false,
+    focusRequest,
+    onResetFocus,
     label,
     contentVersion = label,
     onSearch,
     overlay,
 }: Props) {
+    const { t } = useTranslation();
+    const [layoutHidden, setLayoutHidden] = useState(false);
     const spaceHeld = useCanvasPanMode();
     const content = useRef<HTMLDivElement>(null);
     const [surface, setSurface] = useState(EXPLORE_SURFACE);
@@ -41,20 +49,25 @@ export function CommunityCanvas({
         const tools = scene?.querySelector<HTMLElement>(".explore-map");
         const heading = scene?.querySelector<HTMLElement>(".plaza-heading");
         const measure = () => {
-            const minHeight = Math.max(
-                node.offsetTop + node.offsetHeight + 360,
-                window.innerHeight / CANVAS_RULES.plazaZoom + node.offsetTop,
-            );
+            const grouped = !!node.querySelector("[data-camera-focus]");
+            // In a multi-group scene each outer edge can be panned into the viewport.
+            const minHeight = grouped
+                ? node.offsetHeight + window.innerHeight / CANVAS_RULES.plazaZoom
+                : Math.max(
+                      node.offsetTop + node.offsetHeight + 360,
+                      window.innerHeight / CANVAS_RULES.plazaZoom + node.offsetTop,
+                  );
+            const minWidth = node.offsetWidth + (grouped ? window.innerWidth * 1.5 : 400);
             // Keep the map and the camera in the same aspect ratio on every screen.
             const ratio =
                 window.innerWidth < 700
                     ? 4 / 5
                     : EXPLORE_SURFACE.bounds.width / EXPLORE_SURFACE.bounds.height;
-            const width = Math.max(node.offsetWidth + 400, Math.ceil(minHeight * ratio));
+            const width = Math.ceil(Math.max(minWidth, minHeight * ratio));
             const height = Math.round(width / ratio);
             const spread = {
                 left: (width - node.offsetWidth) / 2,
-                top: node.offsetTop,
+                top: grouped ? (height - node.offsetHeight) / 2 : node.offsetTop,
                 height: node.offsetHeight,
                 controls: tools?.offsetTop ?? window.innerHeight,
                 header: heading ? heading.offsetTop + heading.offsetHeight : 0,
@@ -88,19 +101,40 @@ export function CommunityCanvas({
     );
     const snapshot = useCanvasSnapshot(camera.worldRef, surface, contentVersion);
     const { zoomAt, fit, viewportRef } = camera;
+    const lastRequest = useRef(focusRequest);
+    useLayoutEffect(() => {
+        if (focusRequest !== lastRequest.current) fit();
+        lastRequest.current = focusRequest;
+    }, [focusRequest, fit]);
+    const reset = onResetFocus ?? fit;
     const actions = useMemo(
         () => ({
             select: () => viewportRef.current?.focus({ preventScroll: true }),
-            search: onSearch,
+            toggleLayout: () => {
+                viewportRef.current?.focus({ preventScroll: true });
+                setLayoutHidden((hidden) => !hidden);
+            },
+            restoreLayout: layoutHidden ? () => setLayoutHidden(false) : undefined,
+            search:
+                onSearch &&
+                (() => {
+                    setLayoutHidden(false);
+                    onSearch();
+                }),
             zoomIn: () => zoomAt(CANVAS_RULES.zoomStep),
             zoomOut: () => zoomAt(1 / CANVAS_RULES.zoomStep),
-            fit,
+            fit: reset,
         }),
-        [zoomAt, fit, viewportRef, onSearch],
+        [zoomAt, reset, viewportRef, onSearch, layoutHidden],
     );
     useCanvasShortcuts(viewportRef, actions);
     return (
-        <div className="explore-page community-canvas" data-tool={spaceHeld ? "hand" : "select"}>
+        <div
+            className="explore-page community-canvas"
+            data-layout-hidden={layoutHidden}
+            data-tool={spaceHeld ? "hand" : "select"}
+        >
+            {layoutHidden && <ToastCard message={t("explore.restoreHint")} />}
             {overlay}
             <div
                 role="region"
@@ -110,7 +144,19 @@ export function CommunityCanvas({
                 tabIndex={0}
                 aria-label={label}
                 data-dragging={camera.dragging}
-                onClickCapture={camera.onClickCapture}
+                onClickCapture={(event) => {
+                    camera.onClickCapture(event);
+                    if (
+                        layoutHidden &&
+                        !event.defaultPrevented &&
+                        !spaceHeld &&
+                        event.target instanceof Element &&
+                        !event.target.closest(
+                            "button, a, input, textarea, select, [role=button], [contenteditable]",
+                        )
+                    )
+                        setLayoutHidden(false);
+                }}
                 onPointerDown={camera.onPointerDown}
                 onPointerMove={camera.onPointerMove}
                 onPointerUp={camera.onPointerUp}
@@ -130,7 +176,9 @@ export function CommunityCanvas({
                 camera={camera}
                 snapshot={snapshot}
                 spaceHeld={spaceHeld}
-                onReset={fit}
+                layoutHidden={layoutHidden}
+                onHideLayout={actions.toggleLayout}
+                onReset={reset}
             />
         </div>
     );

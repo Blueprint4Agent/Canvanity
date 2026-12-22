@@ -3,16 +3,21 @@ import { useMemo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { PlazaFilter, type Facet } from "../../components/features/canvasFeed/PlazaFilter";
-import { PlazaMagazine } from "../../components/features/canvasFeed/PlazaMagazine";
+import {
+    PlazaMagazine,
+    type PlazaGroups,
+    type PlazaSection,
+} from "../../components/features/canvasFeed/PlazaMagazine";
 import { plazaFilters } from "../../utils/plazaFilters";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";
 import { Button, InlineMessage, InputField, Spinner } from "../../components/ui";
-import { usePlazaFeed, type PlazaSpread } from "../../hooks/api/canvasFeed/usePlazaFeed";
+import type { PlazaSpread } from "../../utils/plazaSpread";
+import { usePlazaFeed } from "../../hooks/api/canvasFeed/usePlazaFeed";
 import { useTagSearch } from "../../hooks/api/canvasFeed/useCanvasFeedApi";
 import { useInterestCatalog } from "../../hooks/api/interests/useInterestCatalog";
 import { interestLabel } from "../../utils/profileInterests";
 
-export function HomePage({ preview }: { preview?: PlazaSpread }) {
+export function HomePage({ preview }: { preview?: PlazaSpread & { groups?: PlazaGroups } }) {
     const { t, i18n } = useTranslation();
     const language = i18n.resolvedLanguage ?? "ko";
     const [search, setParams] = useSearchParams();
@@ -20,8 +25,20 @@ export function HomePage({ preview }: { preview?: PlazaSpread }) {
     const { state } = useLocation();
     const feed = usePlazaFeed(params, !preview);
     const spread = preview ?? feed.data;
-    const knownTags = [...(spread?.stories ?? []), ...(spread?.more ?? [])].flatMap((story) =>
-        story.kind === "canvas" ? (story.item?.canvas.tags ?? []) : [],
+    const [destination, setDestination] = useState<{ name: PlazaSection } | null>(null);
+    const active = preview?.groups ? (destination?.name ?? "recommended") : undefined;
+    const goToSection = (name: PlazaSection) => {
+        if (!preview?.groups) {
+            const next = new URLSearchParams(params);
+            next.delete("interest_id");
+            next.delete("tag_id");
+            next.delete("search");
+            setParams(next);
+        }
+        setDestination({ name });
+    };
+    const knownTags = [...(spread?.stories ?? []), ...(spread?.more ?? [])].flatMap(
+        (story) => story.item?.canvas.tags ?? [],
     );
     for (const id of params.getAll("tag_id")) {
         const name = state?.tagNames?.[id] ?? state?.tagName;
@@ -59,7 +76,6 @@ export function HomePage({ preview }: { preview?: PlazaSpread }) {
     const apply = (key: "tag_id" | "interest_id", id?: string, name?: string) => {
         const next = new URLSearchParams(params);
         next.delete("search");
-        next.set("kind", "canvas");
         if (id) next.set(key, id);
         else next.delete(key);
         setParams(next, { state: { tagName: key === "tag_id" ? name : state?.tagName } });
@@ -70,6 +86,8 @@ export function HomePage({ preview }: { preview?: PlazaSpread }) {
     return (
         <CommunityCanvas
             expandable
+            focusRequest={preview?.groups ? destination : null}
+            onResetFocus={preview?.groups && destination ? () => setDestination(null) : undefined}
             label={t("explore.canvasLabel")}
             onSearch={() => setOpen(true)}
             contentVersion={JSON.stringify([
@@ -88,6 +106,8 @@ export function HomePage({ preview }: { preview?: PlazaSpread }) {
                             Plaza
                         </h1>
                         <PlazaFilter
+                            active={active}
+                            onSection={preview ? goToSection : undefined}
                             params={params}
                             knownTags={knownTags}
                             catalog={catalog}
@@ -201,13 +221,8 @@ export function HomePage({ preview }: { preview?: PlazaSpread }) {
                 {spread ? (
                     <PlazaMagazine
                         {...spread}
-                        label={label}
-                        filtered={
-                            !!preview ||
-                            params.has("kind") ||
-                            params.has("interest_id") ||
-                            params.has("tag_id")
-                        }
+                        active={active}
+                        filtered={!!preview || params.has("interest_id") || params.has("tag_id")}
                     />
                 ) : feed.loading ? (
                     <Spinner label={t("feed.loading")} />

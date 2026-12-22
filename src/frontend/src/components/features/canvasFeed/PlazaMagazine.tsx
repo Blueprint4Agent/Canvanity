@@ -1,26 +1,8 @@
-import { useState } from "react";
-import { getApiUrl } from "../../../utils/apiBase";
-import { ChevronRight, Palette, PanelsTopLeft } from "lucide-react";
+import { ChevronRight, Clock3, Flame, Palette, PanelsTopLeft, Rss, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { PlazaSpread, PlazaStory } from "../../../hooks/api/canvasFeed/usePlazaFeed";
+import type { PlazaSpread, PlazaStory } from "../../../utils/plazaSpread";
 import { publicPath } from "../../../utils/basePath";
-import { ButtonLink } from "../../ui";
 import { CanvasCard } from "./CanvasFeed";
-
-function PlazaArt({ art, cover }: { art: string; cover?: string }) {
-    const [failedCover, setFailedCover] = useState<string>();
-    return (
-        <span className="plaza-art" aria-hidden="true">
-            {cover && cover !== failedCover ? (
-                <img src={getApiUrl(cover)} alt="" onError={() => setFailedCover(cover)} />
-            ) : art === "type" ? (
-                <span>글</span>
-            ) : (
-                <img src={publicPath(`images/${art}.webp`)} alt="" />
-            )}
-        </span>
-    );
-}
 
 const illustrations: Record<string, string> = {
     sketch: "plaza/seochon",
@@ -36,36 +18,75 @@ const secondaryArt: Record<string, string> = {
     reading: "explore/agent",
 };
 
-type Label = { label: (id: string) => string };
+export const plazaSections = [
+    { name: "recommended", Icon: Sparkles },
+    { name: "popular", Icon: Flame },
+    { name: "subscriptions", Icon: Rss },
+    { name: "latest", Icon: Clock3 },
+] as const;
+export type PlazaSection = (typeof plazaSections)[number]["name"];
+export type PlazaGroups = Record<Exclude<PlazaSection, "recommended">, PlazaStory[]>;
+
 export function PlazaMagazine({
+    groups,
     stories,
     more,
     filtered,
-    label,
-}: PlazaSpread & Label & { filtered: boolean }) {
+    active = "recommended",
+}: PlazaSpread & { filtered: boolean; groups?: PlazaGroups; active?: PlazaSection }) {
     const { t } = useTranslation();
+    if (groups) {
+        return (
+            <div className="plaza-groups">
+                {plazaSections.map(({ name, Icon }) => (
+                    <section
+                        key={name}
+                        className="plaza-group"
+                        data-group={name}
+                        data-camera-focus={name === active || undefined}
+                        aria-labelledby={`plaza-${name}`}
+                    >
+                        <h2 id={`plaza-${name}`} className="plaza-group__title">
+                            <Icon aria-hidden="true" />
+                            {t(`plaza.${name}`)}
+                        </h2>
+                        <Magazine
+                            stories={name === "recommended" ? stories : groups[name]}
+                            more={name === "recommended" ? more : []}
+                            section={name}
+                        />
+                    </section>
+                ))}
+            </div>
+        );
+    }
     if (!stories.length)
         return (
             <div className="board-empty">
                 <h3>{t(filtered ? "plaza.noMatches" : "boards.noCanvas")}</h3>
             </div>
         );
+    return <Magazine stories={stories} more={more} />;
+}
+
+function Magazine({ stories, more, section }: PlazaSpread & { section?: PlazaSection }) {
     const used = new Set<string>();
     const render = (story: PlazaStory, secondary = false) => {
-        const pool = secondary ? secondaryArt : illustrations;
+        const pool = secondary || section === "popular" ? secondaryArt : illustrations;
         const art = [
-            pool[story.slug],
+            ...(section === "subscriptions"
+                ? ["explore/daily", "explore/play", "explore/agent"]
+                : []),
+            pool[story.slug] ?? illustrations.sketch,
             secondaryArt[story.slug],
             "explore/daily",
             "explore/play",
             ...Object.values(secondaryArt),
             ...Object.values(illustrations),
-        ].find((candidate) => !used.has(candidate))!;
+        ].find((candidate) => candidate && !used.has(candidate))!;
         used.add(art);
-        const id = story.kind === "board" ? story.board?.id : story.item?.canvas.id;
-        return (
-            <Story key={story.kind + (id ?? story.title)} story={story} art={art} label={label} />
-        );
+        const id = story.item?.canvas.id ?? story.title;
+        return <Story key={id} story={story} art={art} grouped={!!section} />;
     };
     return (
         <>
@@ -82,50 +103,35 @@ export function PlazaMagazine({
     );
 }
 
-function Story({ story, art, label }: Label & { story: PlazaStory; art: string }) {
+function Story({ story, art, grouped }: { story: PlazaStory; art: string; grouped: boolean }) {
+    const Heading = grouped ? "h3" : "h2";
     const { t } = useTranslation();
-    const topics = story.kind === "board" ? (story.board?.interest_ids ?? [story.interest]) : [];
     return (
         <article className="feed-card" data-subject={story.slug}>
-            <PlazaArt
-                art={art}
-                cover={story.kind === "board" ? story.board?.cover?.url : undefined}
-            />
+            <span className="plaza-art" aria-hidden="true">
+                {art === "type" ? (
+                    <span>글</span>
+                ) : (
+                    <img src={publicPath(`images/${art}.webp`)} alt="" />
+                )}
+            </span>
             <div className="plaza-copy">
                 <div className="plaza-byline">
                     <PanelsTopLeft role="img" aria-label={t("plaza.board")} />
-                    {story.kind === "board" ? (
-                        topics.map(label).join(" · ")
-                    ) : (
-                        <>
-                            <span>{story.board}</span>
-                            <ChevronRight aria-hidden="true" />
-                            <Palette role="img" aria-label={t("plaza.canvas")} />
-                        </>
-                    )}
+                    <span>{story.board}</span>
+                    <ChevronRight aria-hidden="true" />
+                    <Palette role="img" aria-label={t("plaza.canvas")} />
                 </div>
-                <h2 className="plaza-title" data-long={story.title.length > 7} dir="auto">
+                <Heading className="plaza-title" data-long={story.title.length > 7} dir="auto">
                     {story.title}
-                </h2>
-                {story.kind === "board" ? (
-                    <p dir="auto">{story.description}</p>
-                ) : (
-                    <p className="plaza-tags">
-                        {story.tags.map((tag) => (
-                            <span key={tag}>#{tag}</span>
-                        ))}
-                    </p>
-                )}
+                </Heading>
+                <p className="plaza-tags">
+                    {story.tags.map((tag) => (
+                        <span key={tag}>#{tag}</span>
+                    ))}
+                </p>
             </div>
-            {story.kind === "board" && story.board && (
-                <ButtonLink
-                    appearance="canvas-card"
-                    className="plaza-open"
-                    aria-label={story.title}
-                    to={`/b/${story.board.slug}`}
-                />
-            )}
-            {story.kind === "canvas" && story.item && <CanvasCard item={story.item} plaza />}
+            {story.item && <CanvasCard item={story.item} plaza />}
         </article>
     );
 }

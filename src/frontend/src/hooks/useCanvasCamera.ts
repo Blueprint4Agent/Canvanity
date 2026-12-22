@@ -247,11 +247,15 @@ export function useCanvasCamera(
             const width = viewport.clientWidth;
             const zoom = CANVAS_RULES.plazaZoom;
             // Reserve header space only for the initial composition, never as a clip.
-            const header = activeSurface.current.spread?.header ?? 0;
-            const top = header + (width < 700 ? 18 : 30);
+            const { header = 0, top = content.offsetTop } = activeSurface.current.spread ?? {};
+            const lead = content.querySelector<HTMLElement>("[data-camera-focus]");
+            const gap = lead ? (width < 700 ? 40 : 64) : width < 700 ? 18 : 30;
+            const center = lead
+                ? (WORLD.width - content.offsetWidth) / 2 + lead.offsetLeft + lead.offsetWidth / 2
+                : WORLD.width / 2;
             camera.current = {
-                x: width / 2 - (WORLD.width * zoom) / 2,
-                y: top - content.offsetTop * zoom,
+                x: width / 2 - center * zoom,
+                y: header + gap - (top + (lead?.offsetTop ?? 0)) * zoom,
                 zoom,
             };
             setZoom(zoom);
@@ -278,7 +282,8 @@ export function useCanvasCamera(
     useLayoutEffect(() => {
         const resized =
             activeSurface.current.bounds.width !== surface.bounds.width ||
-            activeSurface.current.spread?.header !== surface.spread?.header;
+            activeSurface.current.spread?.header !== surface.spread?.header ||
+            activeSurface.current.spread?.top !== surface.spread?.top;
         activeSurface.current = surface;
         if (resized && feedContent?.current) fit();
         else paint();

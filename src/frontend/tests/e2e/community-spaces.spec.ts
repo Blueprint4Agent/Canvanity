@@ -132,10 +132,13 @@ test("scene snapshots reuse cached pixels and navigation hover keeps the text in
     await expect(page.locator(".explore-minimap img")).toBeVisible();
     const originalImage = await page.locator(".explore-minimap img").getAttribute("src");
     const board = page.getByRole("link", { name: "Boards", exact: true });
-    await board.hover();
+    const beforeHover = await board.boundingBox();
     await expect(board).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await board.hover();
     await expect(board).toHaveCSS("transform", "none");
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(board).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    expect(await board.boundingBox()).toEqual(beforeHover);
     await expect(board).toHaveCSS("transform", "none");
     await board.click();
     await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();

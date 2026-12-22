@@ -1,4 +1,3 @@
-import { exampleBoard, exampleHome } from "../fixtures/boards";
 import { feedItems, tag } from "../fixtures/feed";
 import { captureVisual } from "../fixtures/visual";
 import { expect, test } from "../fixtures/browser";
@@ -274,9 +273,9 @@ test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) 
     await page.goto("/home");
     await expect(page.locator(".feed-card")).toHaveCount(6);
     await expect(page.locator(".feed-card").first()).toContainText("The art of noticing");
-    await expect(page.locator(".plaza-heading button")).toHaveCount(5);
+    await expect(page.locator(".plaza-heading button")).toHaveCount(2);
     await expect(page.locator(".plaza-spread").first().locator(".feed-card")).toHaveCount(4);
-    await expect(page.locator(".explore-tools button")).toHaveCount(1);
+    await expect(page.locator(".explore-tools button")).toHaveCount(2);
     const geometry = () =>
         page.locator(".plaza-spread .feed-card").evaluateAll((els) =>
             els.map((el) => ({
@@ -316,9 +315,13 @@ test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) 
     await expect(navigation).toHaveCSS("backdrop-filter", "none");
     // Panning through the rule must paint the story all the way behind the navbar.
     const header = page.locator(".app-header--minimal");
-    const rule = await header.evaluate((el) => getComputedStyle(el).borderBottom);
+    const divider = () => header.evaluate((el) => getComputedStyle(el, "::after").borderBottom);
+    const rule = await divider();
+    expect(rule).toContain("1px solid");
     const marker = navigation.locator('[aria-current="page"]');
-    const underline = await marker.evaluate((el) => getComputedStyle(el).boxShadow);
+    const selected = await marker.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(selected).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(marker).toHaveCSS("box-shadow", "none");
     await page.mouse.wheel(0, 180);
     await expect
         .poll(() =>
@@ -345,8 +348,8 @@ test("Plaza keeps four stories aligned below a fixed heading", async ({ page }) 
     await expect(page.locator(".app-header--minimal")).toHaveCSS("backdrop-filter", "none");
     await expect(navigation.locator("a").first()).toHaveCSS("text-shadow", "none");
     expect(await navigation.boundingBox()).toEqual(navBox);
-    await expect(header).toHaveCSS("border-bottom", rule);
-    await expect(marker).toHaveCSS("box-shadow", underline);
+    expect(await divider()).toBe(rule);
+    await expect(marker).toHaveCSS("background-color", selected);
     await page.keyboard.press("0");
     await expect
         .poll(() => navigation.evaluate((el) => getComputedStyle(el, "::before").backdropFilter))
@@ -383,19 +386,18 @@ test("canvas edge gives a tiny smooth resistance then settles inside its bounds"
     await expect(world).toHaveAttribute("data-edge-y", "0");
 });
 
-test("Plaza mixes live boards and posts and combines multiple facets without duplicates", async ({
+test("Plaza only loads canvases and combines multiple facets without duplicates", async ({
     page,
 }) => {
     // Given: the same records can match multiple interests and tags.
     await setup(page, null);
     const queries: string[] = [];
     const secondTag = { id: "60000000-0000-4000-8000-000000000002", name: "walk" };
-    await page.route("**/api/v1/boards?*", (route) =>
-        route.fulfill({ json: { items: [exampleBoard] } }),
-    );
-    await page.route("**/api/v1/boards/by-slug/*", (route) =>
-        route.fulfill({ json: exampleHome() }),
-    );
+    const directories: string[] = [];
+    page.on("request", (request) => {
+        if (new URL(request.url()).pathname.endsWith("/api/v1/boards"))
+            directories.push(request.url());
+    });
     await page.route("**/api/v1/canvases?*", (route) => {
         const query = new URL(route.request().url()).searchParams;
         queries.push(query.get("interest_id") + "/" + query.get("tag_id"));
@@ -405,23 +407,20 @@ test("Plaza mixes live boards and posts and combines multiple facets without dup
         route.fulfill({ json: { items: [tag, secondTag] } }),
     );
     await page.goto("/home");
-    // When: the mixed edition opens, both types appear without section navigation.
+    // When: the live feed opens, only published canvases are requested.
     const cards = page.locator(".plaza-feed .feed-card");
     const filters = page.locator(".plaza-filter");
-    await expect(page.locator(".plaza-more")).toBeVisible();
-    expect([5, 6, 7]).toContain(await cards.count());
-    await expect(page.locator(".plaza-section,.plaza-switch")).toHaveCount(0);
-    await expect(page.locator(".plaza-feed")).toContainText(exampleBoard.description);
+    await expect(cards).toHaveCount(feedItems.length);
+    await expect(cards.locator(".plaza-title")).toHaveText(
+        feedItems.map((item) => item.canvas.title),
+    );
+    await expect(cards.locator("a.plaza-open")).toHaveCount(0);
+    await expect(filters.getByRole("button")).toHaveCount(2);
+    expect(directories).toEqual([]);
     await expect(page.locator(".plaza-tags").first()).toContainText("#sketch");
-    for (const selector of ["button.plaza-open", "a.plaza-open"]) {
-        const label = page.locator(selector).first().locator(".ui-button__label");
-        await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-        await expect(label).toHaveCSS("padding", "0px");
-    }
-    await filters.getByRole("button", { name: "Board", exact: true }).click();
-    await expect(cards).toHaveCount(1);
-    await cards.click();
-    await expect(page).toHaveURL(/\/b\/agent-lab$/);
+    const label = page.locator("button.plaza-open").first().locator(".ui-button__label");
+    await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(label).toHaveCSS("padding", "0px");
     // Then: the bookmarked combination requests each pair and merges the results.
     await page.goto(
         "/home?interest_id=art&interest_id=travel&tag_id=" + tag.id + "&tag_id=" + secondTag.id,

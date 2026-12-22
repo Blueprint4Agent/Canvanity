@@ -1,4 +1,4 @@
-import { Hash, Heart, LayoutGrid, PanelsTopLeft, Palette, X } from "lucide-react";
+import { Hash, Heart, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -8,12 +8,8 @@ import { useToast } from "../../../hooks/useToast";
 import { PLAZA_FILTER_LIMIT } from "../../../utils/plazaFilters";
 import type { useInterestCatalog } from "../../../hooks/api/interests/useInterestCatalog";
 import type { useTagSearch, FeedTag } from "../../../hooks/api/canvasFeed/useCanvasFeedApi";
+import { plazaSections, type PlazaSection } from "./PlazaMagazine";
 
-const categories = [
-    { kind: "all", Icon: LayoutGrid },
-    { kind: "board", Icon: PanelsTopLeft },
-    { kind: "canvas", Icon: Palette },
-] as const;
 const facets = [
     { key: "interest_id", label: "plaza.interests", Icon: Heart },
     { key: "tag_id", label: "feed.tag", Icon: Hash },
@@ -78,7 +74,11 @@ export function PlazaFilter({
     tags,
     facet,
     setFacet,
+    active,
+    onSection,
 }: {
+    active?: PlazaSection;
+    onSection?: (name: PlazaSection) => void;
     catalog: ReturnType<typeof useInterestCatalog>;
     tags: ReturnType<typeof useTagSearch>;
     facet: Facet | null;
@@ -92,7 +92,6 @@ export function PlazaFilter({
     const panel = useId();
     const interests = catalog.items;
     const source = facet === "tag_id" ? tags : catalog;
-    const category = params.get("kind") ?? "all";
     const toast = useToast();
     const close = () => setFacet(null);
     useEffect(() => {
@@ -115,34 +114,24 @@ export function PlazaFilter({
             document.removeEventListener("keydown", escape);
         };
     }, [facet]);
-    const apply = (key: Facet | "kind", value: string) => {
+    const apply = (key: Facet, value: string) => {
         const next = new URLSearchParams(params);
         next.delete("search");
-        if (key === "kind" && value === "all") {
-            next.delete("kind");
-            next.delete("interest_id");
-            next.delete("tag_id");
-        } else {
-            if (key === "kind" && value === "board") next.delete("tag_id");
-            if (key === "tag_id" && category === "board") next.set("kind", "canvas");
-            if (key === "kind") next.set(key, value);
-            else if (params.getAll(key).includes(value)) next.delete(key, value);
-            else if (params.getAll(key).length >= PLAZA_FILTER_LIMIT) {
-                toast(
-                    t(key === "interest_id" ? "plaza.interestLimit" : "plaza.tagLimit", {
-                        limit: PLAZA_FILTER_LIMIT,
-                    }),
-                );
-                return;
-            } else next.append(key, value);
-        }
+        if (params.getAll(key).includes(value)) next.delete(key, value);
+        else if (params.getAll(key).length >= PLAZA_FILTER_LIMIT) {
+            toast(
+                t(key === "interest_id" ? "plaza.interestLimit" : "plaza.tagLimit", {
+                    limit: PLAZA_FILTER_LIMIT,
+                }),
+            );
+            return;
+        } else next.append(key, value);
         const tagNames = Object.fromEntries(
             options.tag_id
                 .filter((tag) => next.getAll("tag_id").includes(tag.id))
                 .map((tag) => [tag.id, tag.label.slice(1)]),
         );
         setParams(next, { state: { tagNames } });
-        if (key === "kind") close();
     };
     const options = {
         tag_id: [
@@ -163,20 +152,32 @@ export function PlazaFilter({
     }
     return (
         <div className="plaza-filter" ref={root} role="group" aria-label={t("plaza.filter")}>
-            {categories.map(({ kind, Icon }) => (
-                <Tooltip key={kind} content={t("plaza." + kind)} side="bottom">
-                    <Button
-                        appearance="canvas"
-                        iconOnly
-                        aria-label={t("plaza." + kind)}
-                        aria-pressed={category === kind}
-                        onClick={() => apply("kind", kind)}
-                    >
-                        <Icon size={17} />
-                    </Button>
-                </Tooltip>
-            ))}
-            <span className="plaza-filter__divider" aria-hidden="true" />
+            {onSection && (
+                <>
+                    {plazaSections.map(({ name, Icon }) => (
+                        <Tooltip
+                            key={name}
+                            content={t(`plaza.${name}`)}
+                            side="bottom"
+                            disabled={facet !== null}
+                        >
+                            <Button
+                                appearance="canvas"
+                                iconOnly
+                                aria-label={t(`plaza.${name}`)}
+                                aria-pressed={active === name}
+                                onClick={() => {
+                                    close();
+                                    onSection(name);
+                                }}
+                            >
+                                <Icon size={17} />
+                            </Button>
+                        </Tooltip>
+                    ))}
+                    <span className="plaza-filter__divider" aria-hidden="true" />
+                </>
+            )}
             <div className="plaza-filter__topics">
                 {facets.map(({ key, label, Icon }) => {
                     const selected = params.getAll(key);

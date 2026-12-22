@@ -1561,6 +1561,8 @@
         "tools": "캔버스 도구",
         "select": "선택",
         "pan": "화면 이동",
+        "hideLayout": "레이아웃 숨기기",
+        "restoreHint": "H 또는 Esc를 누르면 레이아웃이 다시 표시돼요.",
         "panHold": "Space를 누르는 동안 화면 이동",
         "zoomIn": "확대",
         "zoomOut": "축소",
@@ -1575,10 +1577,13 @@
         "tagline": "Space for every idea."
     },
     "plaza": {
+        "recommended": "추천",
+        "popular": "인기",
+        "latest": "새로 올라온 캔버스",
+        "subscriptions": "구독",
         "interestLimit": "관심사는 최대 {{limit}}개까지 선택할 수 있어요.",
         "tagLimit": "태그는 최대 {{limit}}개까지 선택할 수 있어요.",
         "noMatches": "조건에 맞는 콘텐츠가 없습니다",
-        "all": "전체",
         "filter": "플라자 필터",
         "board": "보드",
         "canvas": "캔버스",

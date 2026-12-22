@@ -18,8 +18,9 @@ for (const theme of ["light", "dark"] as const) {
             const trigger = page.getByRole("button", { name: "목업 · Plaza" });
             await expect(trigger).toBeVisible();
             await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-            await expect(page.locator(".plaza-magazine")).toBeVisible();
-            expect([5, 6, 7]).toContain(await page.locator(".feed-card").count());
+            const recommended = page.getByRole("region", { name: "추천", exact: true });
+            await expect(recommended).toBeVisible();
+            expect([5, 6, 7]).toContain(await recommended.locator(".feed-card").count());
             const foreground = await page
                 .locator("body")
                 .evaluate((el) => getComputedStyle(el).color);
@@ -79,12 +80,16 @@ test("sample pages keep real navigation and do not call account or community end
     const titles = await page.locator(".plaza-title").allTextContents();
     await first.click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect([5, 6, 7]).toContain(titles.length);
+    expect([15, 16, 17]).toContain(titles.length);
     expect(new Set(titles).size).toBe(titles.length);
-    const more = page.locator(".plaza-more .feed-card").last();
+    const subscriptions = page.locator('[data-group="subscriptions"]');
     await page.mouse.move(500, 400);
-    await page.mouse.wheel(0, 3000);
-    await expect(more).toBeInViewport({ ratio: 0.95 });
+    const target = (await subscriptions.boundingBox())!;
+    await page.mouse.wheel(
+        target.x + target.width / 2 - page.viewportSize()!.width / 2,
+        target.y - 150,
+    );
+    await expect(subscriptions).toBeInViewport({ ratio: 0.95 });
     await expect(page.locator(".plaza-title")).toHaveText(titles);
     // When: following links through the shared navigation, directory and publications.
     await nav.getByRole("link", { name: "Board" }).click();
@@ -137,20 +142,38 @@ test("Preview mixes distinct subjects without paging and stays centered across s
                 return [box?.x, box?.width];
             })
             .toEqual([inset, width - 2 * inset]);
+        const spacing = await page
+            .locator('[data-group="recommended"] article')
+            .evaluateAll((items) => {
+                const boxes = items.map((item) => item.getBoundingClientRect());
+                return Math.min(
+                    ...boxes.flatMap((a, i) =>
+                        boxes
+                            .slice(i + 1)
+                            .map((b) =>
+                                Math.max(
+                                    a.left - b.right,
+                                    b.left - a.right,
+                                    a.top - b.bottom,
+                                    b.top - a.bottom,
+                                ),
+                            ),
+                    ),
+                );
+            });
+        expect(spacing).toBeGreaterThan((width - 2 * inset) * 0.035);
     }
     const switcher = await page.locator(".brand-controls").boundingBox();
     const tools = await page.locator(".explore-map").boundingBox();
     expect(tools!.x).toBeGreaterThan(switcher!.x + switcher!.width);
-    // Then: each subject occurs once and both types have readable metadata.
+    // Then: each subject occurs once and every canvas shows its source.
     await expect(page.locator(".plaza-switch")).toHaveCount(0);
     const cards = spread.locator("article");
     const subjects = await cards.evaluateAll((items) => items.map((item) => item.dataset.subject));
     expect([3, 4]).toContain(subjects.length);
     expect(new Set(subjects).size).toBe(subjects.length);
     const canvases = cards.filter({ has: page.locator(".plaza-tags") });
-    const boards = cards.filter({ hasNot: page.locator(".plaza-tags") });
-    await expect(boards.first().locator(".plaza-byline")).toHaveText(/미술|디자인|여행|독서/);
-    await expect(boards.first().locator("p")).not.toBeEmpty();
+    await expect(canvases).toHaveCount(subjects.length);
     await expect(canvases.first().locator(".plaza-byline")).not.toBeEmpty();
     await expect(canvases.first().getByRole("img", { name: "캔버스" })).toBeVisible();
     await expect(canvases.first().locator(".plaza-tags")).toContainText("#");
@@ -182,12 +205,51 @@ test("Preview mixes distinct subjects without paging and stays centered across s
     await expect(page.locator(".plaza-switch")).toHaveCount(0);
 });
 
+test("Plaza opens on recommendations and keeps the other magazines within reach", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/brand?preview=home");
+    const groups = page.locator(".plaza-group");
+    await expect(groups.locator("h2")).toHaveText(["추천", "인기", "구독", "새로 올라온 캔버스"]);
+    await expect.poll(async () => (await groups.first().boundingBox())?.x).toBe(74);
+    const [recommended, popular, subscriptions, latest] = await groups.evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().toJSON()),
+    );
+    const world = (await page.locator(".explore-world").boundingBox())!;
+    const toolbar = (await page.locator(".community-filters").boundingBox())!;
+    expect(recommended.top - toolbar.y - toolbar.height).toBeCloseTo(64, 0);
+    expect(recommended.left - world.x).toBeGreaterThanOrEqual(540);
+    expect(world.x + world.width - popular.right).toBeGreaterThanOrEqual(540);
+    expect(recommended.top - world.y).toBeGreaterThanOrEqual(424);
+    expect(
+        world.y + world.height - Math.max(subscriptions.bottom, latest.bottom),
+    ).toBeGreaterThanOrEqual(424);
+    expect(recommended.x + recommended.width / 2).toBeCloseTo(720, 0);
+    expect(popular.left).toBeGreaterThan(recommended.right);
+    expect(popular.top).toBeGreaterThan(recommended.top);
+    expect(subscriptions.top).toBeGreaterThan(Math.max(recommended.bottom, popular.bottom));
+    expect(subscriptions.left).toBeGreaterThan(recommended.left);
+    expect(subscriptions.left).toBeLessThan(recommended.right);
+    expect(latest.left).toBeGreaterThan(subscriptions.right);
+    expect(latest.top).toBeGreaterThan(subscriptions.top);
+    expect(subscriptions.right).toBeGreaterThan(popular.left);
+    await page.mouse.move(640, 420);
+    await page.mouse.wheel(popular.left - 110, popular.top - 150);
+    await expect(groups.nth(1)).toBeInViewport({ ratio: 0.95 });
+    await page.keyboard.press("0");
+    await expect
+        .poll(async () => (await groups.first().boundingBox())!.x)
+        .toBeCloseTo(recommended.x, 0);
+});
+
 test("Plaza zoom keeps the lead below the fixed rule until the reader pans", async ({ page }) => {
     // Given: the first spread is fully visible.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1508, height: 827 });
     await page.goto("/brand?preview=home");
-    const spread = page.locator(".plaza-spread").first();
+    const spread = page.getByRole("region", { name: "추천", exact: true });
     await expect(spread).toBeVisible();
     const rule = (await page.locator(".plaza-heading").boundingBox())!;
     const lead = (await spread.boundingBox())!;
@@ -214,13 +276,13 @@ test("Plaza zoom keeps the lead below the fixed rule until the reader pans", asy
     await expect.poll(async () => (await spread.boundingBox())!.y).toBeCloseTo(lead.y, 0);
 });
 
-test("Plaza exposes five circular filters and combines interests with tags", async ({ page }) => {
+test("Plaza exposes six circular controls and combines interests with tags", async ({ page }) => {
     // Given: the row is visible immediately, including on a narrow phone.
     await page.setViewportSize({ width: 320, height: 820 });
     await page.goto("/brand?preview=home");
     const filters = page.getByRole("group", { name: "플라자 필터" });
     const filter = (name: string) => filters.getByRole("button", { name, exact: true });
-    await expect(filters.getByRole("button")).toHaveCount(5);
+    await expect(filters.getByRole("button")).toHaveCount(6);
     await expect(filters.locator(".plaza-filter__divider")).toBeVisible();
     const accent = await page
         .locator(".explore-tools [aria-pressed=true]")
@@ -230,18 +292,25 @@ test("Plaza exposes five circular filters and combines interests with tags", asy
     const row = (await filters.boundingBox())!;
     expect(heading.y + heading.height - 1 - row.y - row.height).toBeGreaterThanOrEqual(8);
     const original = await page.locator(".plaza-title").allTextContents();
-    for (const name of ["전체", "보드", "캔버스", "관심사", "태그"]) {
+    for (const name of ["추천", "인기", "구독", "새로 올라온 캔버스", "관심사", "태그"]) {
         await filter(name).hover();
         await expect(filter(name)).toHaveCSS("border-radius", "50%");
         await expect(filter(name)).toHaveCSS("color", accent);
         await expect(page.getByRole("tooltip")).toHaveText(name);
     }
-    // When: switching types and choosing both facets.
-    await filter("보드").click();
-    await expect(page.locator(".feed-card")).toHaveCount(4);
-    await expect(page.locator(".plaza-tags")).toHaveCount(0);
-    await filter("캔버스").click();
-    await expect(page.locator(".plaza-tags")).toHaveCount(7);
+    // Jump across the same scene and return to the original recommendations.
+    for (const name of ["인기", "구독", "새로 올라온 캔버스", "추천"]) {
+        await filter(name).click();
+        await expect(filter(name)).toHaveAttribute("aria-pressed", "true");
+        const section = page.getByRole("region", { name, exact: true });
+        await expect
+            .poll(async () => {
+                const box = (await section.boundingBox())!;
+                return Math.abs(box.x + box.width / 2 - 160) + Math.abs(box.y - 186);
+            })
+            .toBeLessThan(1);
+        await expect(page.locator(".plaza-title")).toHaveText(original);
+    }
     await filter("관심사").click();
     await expect(filters.locator(".plaza-filter__choices button")).toHaveCount(40);
     await filter("게임 개발").click();
@@ -263,9 +332,9 @@ test("Plaza exposes five circular filters and combines interests with tags", asy
     await expect(filter("#강릉 필터 해제")).toBeVisible();
     await expect(filter("여행 필터 해제")).toBeVisible();
     await expect(filter("태그")).toHaveAttribute("aria-expanded", "true");
-    // Then: the result survives a reload, and All restores a mixed selection.
+    // Then: the result survives a reload, and section navigation restores the original groups.
     await expect(page.locator(".plaza-title")).toHaveText("첫차를 타고 강릉으로");
-    await filter("전체").click();
+    await filter("추천").click();
     await expect(page.locator(".plaza-title")).toHaveText(original);
     await page.goBack();
     await page.reload();
@@ -299,7 +368,7 @@ test("Plaza hover enlarges the picture and type together without moving the adja
     await expect(cards.first()).toHaveCSS("scale", "none");
 });
 
-test("Plaza keeps each filter group below the brand and limits it to three selections", async ({
+test("Plaza aligns filters with the magazine and limits each group to three selections", async ({
     page,
 }) => {
     // Given: a compact row below the shared navigation.
@@ -314,8 +383,15 @@ test("Plaza keeps each filter group below the brand and limits it to three selec
     const before = await nav.boundingBox();
     const row = (await toolbar.boundingBox())!;
     const brand = (await header.locator(".minimal-header__brand").boundingBox())!;
-    expect(row.x).toBeCloseTo(brand.x, 0);
+    expect(brand.x).toBeLessThan(row.x);
+    await expect
+        .poll(async () => (await page.locator(".plaza-spread").first().boundingBox())?.x)
+        .toBe(row.x);
     expect(row.y).toBeGreaterThan(brand.y + brand.height);
+    const boards = nav.getByRole("link", { name: "Boards" });
+    await boards.hover();
+    await expect(boards).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(boards).toHaveCSS("border-radius", "999px");
     // When: a fourth choice in either group would exceed the limit.
     for (const [name, values] of [
         ["관심사", ["미술", "여행", "독서", "디자인"]],
@@ -388,4 +464,39 @@ test("preview profile menu opens settings and keeps navigation inside the previe
     await page.reload();
     await expect(page.locator(".settings-layout")).toContainText("실제 서비스에서");
     expect(requests).toEqual([]);
+});
+
+test("hide layout keeps the camera and restores controls by key or tap", async ({ page }) => {
+    // Given: the reader has moved to the newest canvases.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/brand?preview=home");
+    await page.getByRole("button", { name: "새로 올라온 캔버스" }).click();
+    const latest = page.locator('[data-group="latest"]');
+    await expect(latest).toBeInViewport();
+    const box = await latest.boundingBox();
+    // When: hiding the toolbar, everything surrounding the world disappears.
+    await page.getByRole("button", { name: "레이아웃 숨기기" }).click();
+    await expect(page.locator(".ui-toast-card")).toContainText("H 또는 Esc");
+    for (const selector of [
+        ".app-header--minimal",
+        ".explore-map",
+        ".community-filters",
+        ".brand-controls",
+    ]) {
+        await expect(page.locator(selector)).toBeHidden();
+    }
+    expect(await latest.boundingBox()).toEqual(box);
+    // Then: either shortcut or a tap on the background restores the same view.
+    const map = page.locator(".explore-map");
+    for (const key of ["Escape", "h"]) {
+        await page.keyboard.press(key);
+        await expect(map).toBeVisible();
+        await expect(page.locator(".ui-toast-card")).toHaveCount(0);
+        expect(await latest.boundingBox()).toEqual(box);
+        await page.keyboard.press("h");
+        await expect(map).toBeHidden();
+    }
+    await page.mouse.click(12, 12);
+    await expect(map).toBeVisible();
+    await expect(page.getByRole("button", { name: "레이아웃 숨기기" })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { plazaSpread, type PlazaSpread } from "../utils/plazaSpread";
 import { interestCatalog } from "./previewInterests";
 import type { User } from "../api/auth/authApi";
 import type { BoardCreateInput, BoardHome, BoardSummary } from "../api/boards/boardsApi";
@@ -211,30 +212,33 @@ const entries: [number, number, string, string, string][] = [
 export function createPreviewSpread(random = Math.random) {
     const pick = <T>(items: T[]) => items.splice(Math.floor(random() * items.length), 1)[0];
     const topics = descriptions.map((_, index) => index);
-    const posts = topics.map((topic) => entries.filter(([board]) => board === topic));
-    const canvas = (topic: number) => {
+    // createExamples assigns publication dates in descending entry order.
+    const story = ([topic, , title, , keywords]: (typeof entries)[number]) => {
         const [slug, board] = descriptions[topic];
-        const [, , title, , keywords] = pick(posts[topic]);
-        return { kind: "canvas" as const, slug, title, board, tags: keywords.split(" ") };
+        return { slug, title, board, tags: keywords.split(" ") };
+    };
+    const latest = entries.slice(0, 3).map(story);
+    const pool = entries.slice(latest.length);
+    const posts = topics.map((topic) => pool.filter(([board]) => board === topic));
+    const canvas = (topic: number) => {
+        const available = posts[topic].length ? posts[topic] : posts.find((items) => items.length)!;
+        return story(pick(available));
     };
     const total = 5 + Math.floor(random() * 3);
     const count = total === 5 || (total === 6 && random() < 0.5) ? 3 : 4;
-    let boardsLeft = 1 + Math.floor(random() * (count - 1));
-    const stories = Array.from({ length: count }, (_, index) => {
-        const topic = pick(topics);
-        if (random() * (count - index) >= boardsLeft) return canvas(topic);
-        boardsLeft--;
-        const [slug, title, description, interest] = descriptions[topic];
-        return { kind: "board" as const, slug, title, description, interest };
-    });
+    const subjects = Array.from({ length: count }, () => pick(topics));
     // Keep panoramas in one of the wide positions.
-    const coast = stories.findIndex(({ slug }) => slug === "weekend");
-    if (coast > 1) [stories[1], stories[coast]] = [stories[coast], stories[1]];
+    const coast = subjects.findIndex((topic) => descriptions[topic][0] === "weekend");
+    if (coast > 1) [subjects[1], subjects[coast]] = [subjects[coast], subjects[1]];
+    const stories = subjects.map(canvas);
     const remaining = descriptions.map((_, index) => index);
     const more: typeof stories = Array.from({ length: total - count }, () =>
         canvas(pick(remaining)),
     );
-    return { stories, more };
+    // Mock only. Draw from the remaining posts so no canvas appears twice.
+    const popular = (stories[0].slug === "weekend" ? [3, 1, 0, 2] : [1, 0, 2, 3]).map(canvas);
+    const subscriptions = [0, 3, 2].map(canvas);
+    return { stories, more, groups: { popular, subscriptions, latest } };
 }
 
 export const previewTags = [...new Set(entries.flatMap((entry) => entry[4].split(" ")))].map(
@@ -246,38 +250,23 @@ export const previewTags = [...new Set(entries.flatMap((entry) => entry[4].split
 
 type Spread = ReturnType<typeof createPreviewSpread>;
 
-export function filterPreviewSpread(spread: Spread, params: URLSearchParams): Spread {
-    const kind = params.get("kind");
+export function filterPreviewSpread(spread: Spread, params: URLSearchParams): Spread | PlazaSpread {
     const interests = params.getAll("interest_id");
     const tagIds = params.getAll("tag_id");
-    if (!kind && !interests.length && !tagIds.length) return spread;
+    if (!interests.length && !tagIds.length) return spread;
     const selectedTags = previewTags
         .filter((tag) => tagIds.includes(tag.id))
         .map((tag) => tag.name);
     const matches = (topic: number) =>
         !interests.length || interests.includes(descriptions[topic][3]);
-    const boards = descriptions.flatMap(([slug, title, description, interest], topic) =>
-        kind === "canvas" || tagIds.length || !matches(topic)
-            ? []
-            : [{ kind: "board" as const, slug, title, description, interest }],
-    );
     const canvases = entries.flatMap(([topic, , title, , keywords]) => {
         const tags = keywords.split(" ");
-        if (
-            kind === "board" ||
-            !matches(topic) ||
-            (tagIds.length && !tags.some((tag) => selectedTags.includes(tag)))
-        )
+        if (!matches(topic) || (tagIds.length && !tags.some((tag) => selectedTags.includes(tag))))
             return [];
         const [slug, board] = descriptions[topic];
-        return [{ kind: "canvas" as const, slug, title, board, tags }];
+        return [{ slug, title, board, tags }];
     });
-    const items =
-        boards.length && canvases.length
-            ? [canvases[0], ...boards, ...canvases.slice(1)].slice(0, 7)
-            : [...canvases, ...boards].slice(0, 7);
-    const count = items.length === 5 ? 3 : 4;
-    return { stories: items.slice(0, count), more: items.slice(count) };
+    return plazaSpread(canvases);
 }
 
 export function createExamples() {
