@@ -1577,6 +1577,8 @@
         "tagline": "Space for every idea."
     },
     "plaza": {
+        "suggestedBoards": "Suggested boards",
+        "moreBoards": "More boards",
         "recommended": "Recommended",
         "popular": "Popular",
         "subscriptions": "Subscriptions",

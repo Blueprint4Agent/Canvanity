@@ -21,8 +21,8 @@ export const author: User = {
 export const interests = interestCatalog.items;
 
 const descriptions = [
-    ["sketch", "도시 스케치", "같은 풍경을 서로 다른 선으로 기록해요.", "art"],
-    ["weekend", "주말 여행자", "기차로 다녀온 작은 도시와 걷기 좋은 길.", "travel"],
+    ["sketch", "골목 화첩", "산책하다 멈춰 선 풍경을 한 장씩 그려요.", "art"],
+    ["weekend", "기차로 하루 여행", "역에서 시작하는 당일치기 코스를 나눠요.", "travel"],
     ["type", "글자 수집실", "거리의 간판부터 책 표지까지, 눈에 남은 타이포그래피.", "design"],
     ["reading", "밤의 독서 모임", "잠들기 전 읽은 책을 함께 이야기하는 곳.", "reading"],
 ];
@@ -238,7 +238,23 @@ export function createPreviewSpread(random = Math.random) {
     // Mock only. Draw from the remaining posts so no canvas appears twice.
     const popular = (stories[0].slug === "weekend" ? [3, 1, 0, 2] : [1, 0, 2, 3]).map(canvas);
     const subscriptions = [0, 3, 2].map(canvas);
-    return { stories, more, groups: { popular, subscriptions, latest } };
+    // The two smaller covers share the middle column, one above the other.
+    const boards = [...descriptions];
+    const outer = [18, 23];
+    const inner = [10, 13];
+    const staggerLeft = random() < 0.5;
+    const suggestedBoards = [pick(outer), pick(inner), pick(inner), pick(outer)].map((base, i) => {
+        const [slug, name, description] = pick(boards);
+        return {
+            slug,
+            name,
+            description,
+            diameter: base + random() * 2,
+            offset: random() * 10,
+            alignStart: (i === 1) === staggerLeft,
+        };
+    });
+    return { stories, more, groups: { popular, subscriptions, latest, suggestedBoards } };
 }
 
 export const previewTags = [...new Set(entries.flatMap((entry) => entry[4].split(" ")))].map(

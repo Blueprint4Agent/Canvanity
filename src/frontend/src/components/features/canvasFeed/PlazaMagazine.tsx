@@ -1,6 +1,7 @@
-import { ChevronRight, Clock3, Flame, Palette, PanelsTopLeft, Rss, Sparkles } from "lucide-react";
+import { ChevronRight, Clock3, Flame, PanelsTopLeft, Rss, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { PlazaSpread, PlazaStory } from "../../../utils/plazaSpread";
+import { Link } from "react-router-dom";
+import type { PlazaBoard, PlazaSpread, PlazaStory } from "../../../utils/plazaSpread";
 import { publicPath } from "../../../utils/basePath";
 import { CanvasCard } from "./CanvasFeed";
 
@@ -20,12 +21,18 @@ const secondaryArt: Record<string, string> = {
 
 export const plazaSections = [
     { name: "recommended", Icon: Sparkles },
+    { name: "suggestedBoards", Icon: PanelsTopLeft },
     { name: "popular", Icon: Flame },
     { name: "subscriptions", Icon: Rss },
     { name: "latest", Icon: Clock3 },
 ] as const;
 export type PlazaSection = (typeof plazaSections)[number]["name"];
-export type PlazaGroups = Record<Exclude<PlazaSection, "recommended">, PlazaStory[]>;
+export type PlazaGroups = {
+    popular: PlazaStory[];
+    subscriptions: PlazaStory[];
+    latest: PlazaStory[];
+    suggestedBoards: PlazaBoard[];
+};
 
 export function PlazaMagazine({
     groups,
@@ -46,15 +53,27 @@ export function PlazaMagazine({
                         data-camera-focus={name === active || undefined}
                         aria-labelledby={`plaza-${name}`}
                     >
-                        <h2 id={`plaza-${name}`} className="plaza-group__title">
-                            <Icon aria-hidden="true" />
-                            {t(`plaza.${name}`)}
-                        </h2>
-                        <Magazine
-                            stories={name === "recommended" ? stories : groups[name]}
-                            more={name === "recommended" ? more : []}
-                            section={name}
-                        />
+                        <header className="plaza-group__heading">
+                            <h2 id={`plaza-${name}`} className="plaza-group__title">
+                                <Icon aria-hidden="true" />
+                                {t(`plaza.${name}`)}
+                            </h2>
+                            {name === "suggestedBoards" && (
+                                <Link className="plaza-boards-more" to="/board">
+                                    {t("plaza.moreBoards")}
+                                    <ChevronRight aria-hidden="true" />
+                                </Link>
+                            )}
+                        </header>
+                        {name === "suggestedBoards" ? (
+                            <SuggestedBoards boards={groups.suggestedBoards} />
+                        ) : (
+                            <Magazine
+                                stories={name === "recommended" ? stories : groups[name]}
+                                more={name === "recommended" ? more : []}
+                                section={name}
+                            />
+                        )}
                     </section>
                 ))}
             </div>
@@ -103,24 +122,65 @@ function Magazine({ stories, more, section }: PlazaSpread & { section?: PlazaSec
     );
 }
 
+function Artwork({ art }: { art: string }) {
+    return (
+        <span className="plaza-art" aria-hidden="true">
+            {art === "type" ? (
+                <span>글</span>
+            ) : (
+                <img src={publicPath(`images/${art}.webp`)} alt="" />
+            )}
+        </span>
+    );
+}
+
+function SuggestedBoards({ boards }: { boards: PlazaBoard[] }) {
+    return (
+        <div className="plaza-boards">
+            {boards.map(({ slug, name, description, diameter, offset, alignStart }) => (
+                <Link
+                    key={slug}
+                    to={`/b/${slug}`}
+                    className="plaza-board"
+                    data-cover={slug}
+                    data-start={alignStart}
+                    ref={(node) => {
+                        node?.style.setProperty("--diameter", diameter + "cqw");
+                        node?.style.setProperty("--offset", offset + "cqw");
+                    }}
+                >
+                    <Artwork art={illustrations[slug]} />
+                    <span>
+                        <strong>{name}</strong>
+                        {description}
+                    </span>
+                </Link>
+            ))}
+        </div>
+    );
+}
+
 function Story({ story, art, grouped }: { story: PlazaStory; art: string; grouped: boolean }) {
     const Heading = grouped ? "h3" : "h2";
     const { t } = useTranslation();
     return (
         <article className="feed-card" data-subject={story.slug}>
-            <span className="plaza-art" aria-hidden="true">
-                {art === "type" ? (
-                    <span>글</span>
-                ) : (
-                    <img src={publicPath(`images/${art}.webp`)} alt="" />
-                )}
-            </span>
+            <Artwork art={art} />
             <div className="plaza-copy">
                 <div className="plaza-byline">
-                    <PanelsTopLeft role="img" aria-label={t("plaza.board")} />
+                    <span
+                        className="plaza-board-icon"
+                        data-cover={story.slug}
+                        role="img"
+                        aria-label={t("plaza.board")}
+                    >
+                        {story.item ? (
+                            story.board.slice(0, 1)
+                        ) : (
+                            <Artwork art={illustrations[story.slug]} />
+                        )}
+                    </span>
                     <span>{story.board}</span>
-                    <ChevronRight aria-hidden="true" />
-                    <Palette role="img" aria-label={t("plaza.canvas")} />
                 </div>
                 <Heading className="plaza-title" data-long={story.title.length > 7} dir="auto">
                     {story.title}

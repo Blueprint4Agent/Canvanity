@@ -1577,6 +1577,8 @@
         "tagline": "Space for every idea."
     },
     "plaza": {
+        "suggestedBoards": "추천 보드",
+        "moreBoards": "보드 더 보기",
         "recommended": "추천",
         "popular": "인기",
         "latest": "새로 올라온 캔버스",

@@ -7,7 +7,18 @@ export type PlazaStory = {
     tags: string[];
     item?: FeedItem;
 };
-export type PlazaSpread = { stories: PlazaStory[]; more: PlazaStory[] };
+export type PlazaBoard = {
+    slug: string;
+    name: string;
+    description: string;
+    diameter: number;
+    offset: number;
+    alignStart: boolean;
+};
+export type PlazaSpread = {
+    stories: PlazaStory[];
+    more: PlazaStory[];
+};
 
 export function plazaSpread(canvases: PlazaStory[]): PlazaSpread {
     const split = canvases.length === 5 ? 3 : 4;
