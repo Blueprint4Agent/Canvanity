@@ -18,6 +18,7 @@ export function CurrentPlanRow({ plan, onOpen }: { plan: CurrentPlan; onOpen: ()
                 </Button>
             ) : plan.enabled ? (
                 <Button
+                    className="settings-row__open"
                     appearance="canvas"
                     iconOnly
                     onClick={onOpen}

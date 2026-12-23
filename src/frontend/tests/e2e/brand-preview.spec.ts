@@ -77,6 +77,10 @@ test("sample pages keep real navigation and do not call account or community end
     await expect(page.locator(".board-pagination")).toHaveCount(0);
     const first = page.locator(".feed-card").first();
     await expect(first).toBeVisible();
+    const createBoard = page.locator(".app-header").getByRole("button", { name: "보드 만들기" });
+    await createBoard.click();
+    await expect(page.getByRole("dialog", { name: "보드 만들기" })).toBeVisible();
+    await page.keyboard.press("Escape");
     const titles = await page.locator(".plaza-title").allTextContents();
     await first.click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -111,6 +115,7 @@ test("sample pages keep real navigation and do not call account or community end
     await expect(page.locator(".feed-card")).toHaveCount(3);
     await nav.getByRole("link", { name: "My Canvas" }).click();
     await expect(page.locator(".my-canvas-identity")).toContainText("@yoon.draws");
+    await expect(createBoard).toBeVisible();
     await page.locator(".profile-menu__trigger").click();
     await page.locator('.profile-menu__dropdown a[href*="preview=profile"]').click();
     await expect(page.locator(".personal-profile")).toContainText("서윤");

@@ -239,6 +239,7 @@ export function SettingsPage({ preview = false }: { preview?: boolean } = {}) {
                             <article className="settings-row">
                                 <h2>{t("settings.menu.profile")}</h2>
                                 <Button
+                                    className="settings-row__open"
                                     appearance="canvas"
                                     iconOnly
                                     aria-label={t("settings.account.editProfile")}
@@ -418,6 +419,7 @@ export function SettingsPage({ preview = false }: { preview?: boolean } = {}) {
                                 <h2>{t("settings.general.languageTitle")}</h2>
                                 <div className="settings-general-control">
                                     <DropdownMenu
+                                        selectedId={currentLanguageId}
                                         triggerLabel={currentLanguageLabel}
                                         label={t("settings.general.languageTitle")}
                                         items={SUPPORTED_LANGUAGE_IDS.map((languageId) => ({

@@ -3,6 +3,7 @@ import { Check, LogOut, Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { StaticFeed } from "../components/features/canvasFeed/CanvasFeed";
+import { BoardCreateAction } from "../pages/board/BoardCreateAction";
 import { AppLayout } from "../components/layout/AppLayout";
 import { DropdownMenu, Spinner } from "../components/ui";
 import { useTheme } from "../hooks/useTheme";
@@ -62,7 +63,7 @@ export default function BrandPreview() {
         <ToastProvider>
             <PreviewRouter>
                 <PreviewSession>
-                    <AppLayout persistCommunityPath={false}>
+                    <AppLayout communityAction={<BoardCreateAction />} persistCommunityPath={false}>
                         <StaticFeed.Provider value={true}>
                             <Routes>
                                 <Route path="/home" element={<PreviewHome />} />

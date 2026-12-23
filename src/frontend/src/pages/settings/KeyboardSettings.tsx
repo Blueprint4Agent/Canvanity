@@ -83,6 +83,7 @@ export function KeyboardSettings() {
                     ))}
                 <div className="settings-keyboard-footer">
                     <Button
+                        appearance="text"
                         disabled={disabled}
                         onClick={async () => {
                             const problem = await reset();

@@ -140,7 +140,10 @@ for (const width of [390, 1440])
                 .getByRole("dialog")
                 .getByRole("button", { name: "Cancel", exact: true })
                 .click();
-            await page.getByRole("button", { name: "Delete account", exact: true }).click();
+            const remove = page.getByRole("button", { name: "Delete account", exact: true });
+            await remove.hover();
+            await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+            await remove.click();
             expect(await modalGeometry()).toEqual(passwordGeometry);
             await page
                 .getByRole("dialog")
@@ -154,6 +157,31 @@ for (const width of [390, 1440])
             await captureVisual(page, { path: info.outputPath("general.png"), fullPage: true });
         });
     }
+
+test("account rows open from their labels and leave disabled actions alone", async ({ page }) => {
+    // Given: email is disabled, so password changes are unavailable.
+    await setup(page, false);
+    await page.goto("/settings?section=account");
+    const row = (name: string) =>
+        page
+            .locator(".settings-row")
+            .filter({ has: page.getByRole("button", { name, exact: true }) });
+    // When: the pointer is on the label side, away from the arrow.
+    const label = { position: { x: 15, y: 32 } };
+    await row("Change password").click(label);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Then: enabled rows navigate without highlighting the arrow background.
+    await row("Go to profile").hover(label);
+    await expect(row("Go to profile").getByRole("button")).toHaveCSS(
+        "background-color",
+        "rgba(0, 0, 0, 0)",
+    );
+    await row("Go to profile").click(label);
+    await expect(page).toHaveURL(/\/profile$/);
+    await page.goBack();
+    await row("Manage plan").click(label);
+    await expect(page).toHaveURL(/section=billing/);
+});
 
 test("profile edit saves once, synchronizes sidebar, keeps failed drafts and survives reload", async ({
     page,

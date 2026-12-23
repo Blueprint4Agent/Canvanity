@@ -497,7 +497,8 @@ for (const width of [390, 1440]) {
             return node.scrollHeight - node.clientHeight;
         });
         expect(overflow).toBeLessThanOrEqual(1);
-        // When: a taller signup form needs scrolling.
+        // When: a short viewport requires scrolling even with compact signup rules.
+        await page.setViewportSize({ width, height: 560 });
         await page.goto("/signup");
         const panel = page.locator(".ui-modal__panel");
         await expect(panel).toBeVisible();

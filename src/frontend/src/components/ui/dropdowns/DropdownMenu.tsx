@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Ellipsis } from "lucide-react";
+import { Check, ChevronDown, Ellipsis } from "lucide-react";
 
 type DropdownItem = {
     id: string;
@@ -18,6 +18,7 @@ type DropdownMenuProps = {
     items: DropdownItem[];
     label?: string;
     onSelect?: (id: string) => void;
+    selectedId?: string;
     triggerLabel: string;
 };
 
@@ -30,6 +31,7 @@ export function DropdownMenu({
     items,
     label = "Dropdown menu",
     onSelect,
+    selectedId,
     triggerLabel,
 }: DropdownMenuProps) {
     const [open, setOpen] = useState(false);
@@ -43,6 +45,7 @@ export function DropdownMenu({
     const nextClassName = [
         "ui-dropdown",
         compact && "ui-dropdown--compact",
+        selectedId !== undefined && "ui-dropdown--select",
         fieldLabel && "ui-dropdown--field",
         className,
     ]
@@ -138,6 +141,7 @@ export function DropdownMenu({
                 "ui-dropdown__menu",
                 portalRoot && "ui-dropdown__menu--floating",
                 compact && "ui-dropdown__menu--actions",
+                selectedId !== undefined && "ui-dropdown__menu--select",
             ]
                 .filter(Boolean)
                 .join(" ")}
@@ -155,6 +159,7 @@ export function DropdownMenu({
                         .filter(Boolean)
                         .join(" ")}
                     role="menuitem"
+                    aria-current={item.id === selectedId || undefined}
                     onClick={() => {
                         onSelect?.(item.id);
                         setOpen(false);
@@ -167,6 +172,7 @@ export function DropdownMenu({
                         </span>
                     )}
                     <span>{item.label}</span>
+                    {item.id === selectedId && <Check size={14} aria-hidden="true" />}
                 </button>
             ))}
         </div>

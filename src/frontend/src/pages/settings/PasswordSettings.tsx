@@ -262,6 +262,7 @@ export function PasswordSettings({
                     ) : null}
                 </div>
                 <Button
+                    className="settings-row__open"
                     appearance="canvas"
                     disabled={!hasPassword || !emailEnabled}
                     onClick={() => setOpen(true)}

@@ -82,7 +82,11 @@ function Compose({
                 disabled={busy}
             />
             <p className="admin-note">{t("support.privacy")}</p>
-            <Button type="submit" disabled={busy || !subject.trim() || !body.trim()}>
+            <Button
+                appearance="text"
+                type="submit"
+                disabled={busy || !subject.trim() || !body.trim()}
+            >
                 {t("support.send")}
             </Button>
         </form>
@@ -118,7 +122,7 @@ function Reply({
                 required
                 disabled={busy}
             />
-            <Button type="submit" disabled={busy || !body.trim()}>
+            <Button appearance="text" type="submit" disabled={busy || !body.trim()}>
                 {t(admin ? "support.reply" : "support.followUp")}
             </Button>
         </form>
@@ -180,23 +184,28 @@ export function InquirySettings({
                     )}
                 </p>
             </header>
-            <div className="inbox-toolbar">
+            <div className="inbox-toolbar inquiry-toolbar">
                 {(selected || composing) && (
-                    <Button disabled={busy} onClick={() => select(null)}>
+                    <Button appearance="text" disabled={busy} onClick={() => select(null)}>
                         {t("support.back")}
                     </Button>
                 )}
                 {!admin && !composing && !selected && (
-                    <Button onClick={() => setComposing(true)} disabled={!available}>
+                    <Button
+                        appearance="text"
+                        onClick={() => setComposing(true)}
+                        disabled={!available}
+                    >
                         {t("support.new")}
                     </Button>
                 )}
-                <Button onClick={reload} disabled={!available || loading || busy}>
+                <Button appearance="text" onClick={reload} disabled={!available || loading || busy}>
                     {t("admin.refresh")}
                 </Button>
                 {!selected && !composing && (
                     <DropdownMenu
                         label={t("support.filter")}
+                        selectedId={status ?? "all"}
                         triggerLabel={t(status ? `support.status.${status}` : "support.all")}
                         items={["all", "open", "in_progress", "closed"].map((id) => ({
                             id,
@@ -237,11 +246,12 @@ export function InquirySettings({
                             </p>
                         )}
                         {admin && !demo && (
-                            <div className="inbox-toolbar">
+                            <div className="inbox-toolbar inquiry-toolbar">
                                 {(["open", "in_progress", "closed"] as const)
                                     .filter((value) => value !== detail.status)
                                     .map((value) => (
                                         <Button
+                                            appearance="text"
                                             key={value}
                                             disabled={busy || !available}
                                             onClick={() => {

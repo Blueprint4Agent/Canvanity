@@ -101,12 +101,17 @@ for (const width of [1440])
                 if (!admin) {
                     await expect(page.getByText("No inquiries yet.")).toBeVisible();
                     await page.getByRole("button", { name: "New inquiry", exact: true }).click();
+                    const send = page.getByRole("button", { name: "Send inquiry", exact: true });
+                    await expect(send).toBeDisabled();
+                    await expect(send).toHaveCSS("background-image", "none");
                     await page.getByLabel("Subject", { exact: true }).fill("Plan question");
                     await page
                         .getByLabel("Message", { exact: true })
                         .fill("Please review my plan.");
                     state.fail = true;
-                    await page.getByRole("button", { name: "Send inquiry", exact: true }).click();
+                    await send.hover();
+                    await expect(send).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+                    await send.click();
                     await expect(
                         page.getByText(
                             "Could not load or update this inquiry. Check its status and try again.",
@@ -189,6 +194,13 @@ for (const width of [390, 1440])
                     }),
                 ).toBeVisible();
                 expect(await geometry()).toEqual(peer);
+                const actions = page.locator(".inquiry-toolbar").getByRole("button");
+                await expect(actions).toHaveCount(admin ? 2 : 3);
+                for (const action of await actions.all()) {
+                    await action.hover();
+                    await expect(action).toHaveCSS("background-image", "none");
+                    await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+                }
                 await page.getByRole("button", { name: "Plan question", exact: true }).click();
                 await expect(page.getByText("Confirmed reply", { exact: true })).toBeVisible();
                 if (admin) {

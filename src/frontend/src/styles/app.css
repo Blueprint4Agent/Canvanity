@@ -1342,7 +1342,7 @@ html[data-tauri-runtime="true"] .desktop-titlebar--app {
 }
 
 .ui-dropdown__trigger {
-    border: 1px solid color-mix(in oklab, var(--panel-border) 78%, transparent 22%);
+    border: 1px solid transparent;
     border-radius: var(--radius-control);
     min-width: 7.5rem;
     min-height: var(--dropdown-height, 2rem);
@@ -1352,12 +1352,20 @@ html[data-tauri-runtime="true"] .desktop-titlebar--app {
         system-ui,
         sans-serif;
     color: var(--text);
-    background: color-mix(in oklab, var(--input-bg) 85%, transparent 15%);
+    background: transparent;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+}
+
+.ui-dropdown__trigger:enabled:is(:hover, [aria-expanded="true"]) {
+    color: var(--accent-hover);
+}
+.ui-dropdown__trigger:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .ui-dropdown__trigger-icon {
@@ -3559,7 +3567,24 @@ input,
     font-size: 0.8125rem;
     line-height: 1.5;
 }
+.developer-create-modal .ui-modal__panel {
+    width: min(22.5rem, calc(100vw - 2rem));
+    padding: 18px 20px 12px;
+    gap: 10px;
+}
+.developer-create-modal .ui-modal__header p {
+    margin-top: 4px;
+}
+.developer-create-modal .ui-modal__body {
+    padding: 4px 8px;
+    scrollbar-gutter: auto;
+    gap: 8px;
+}
 .developer-create-modal__field-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
     text-transform: none;
     font-size: 0.8125rem;
     font-weight: 400;
@@ -3676,12 +3701,13 @@ input,
     background: color-mix(in oklab, var(--text) 12%, transparent);
 }
 .auth-dialog .ui-modal__panel {
-    width: min(420px, 100%);
+    width: min(380px, 100%);
     max-height: calc(100dvh - 32px);
     overflow: hidden;
     min-height: 0;
-    padding: 28px;
-    gap: 24px;
+    padding: 18px 24px;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
     border-radius: 20px;
     background: var(--popover-bg);
     outline: none;
@@ -3690,21 +3716,22 @@ input,
     position: relative;
     text-align: center;
     justify-content: center;
-    padding: 8px 20px 0;
+    padding: 4px 12px 0;
+    text-wrap: balance;
 }
 .auth-dialog .ui-modal__header h2 {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 500;
     line-height: 1.35;
 }
 .auth-dialog .ui-modal__header p {
     font-size: 13px;
     line-height: 1.5;
-    margin-top: 12px;
+    margin-top: 6px;
 }
 .auth-dialog .ui-modal__close {
     position: absolute;
-    top: -16px;
+    top: -12px;
     right: -16px;
     border: 0;
     background: transparent;
@@ -3726,7 +3753,7 @@ input,
 }
 .auth-dialog-content .form {
     margin: 0;
-    gap: 12px;
+    gap: 10px;
 }
 .auth-dialog-content .form-field,
 .auth-dialog-content .ui-inline-message,
@@ -3749,7 +3776,7 @@ input,
 }
 .auth-dialog-content .auth-footer,
 .auth-dialog-content .auth-panel > .muted {
-    margin: 16px 0 0;
+    margin: 10px 0 0;
     font-size: 12px;
     text-align: center;
     line-height: 1.5;
@@ -3771,7 +3798,7 @@ input,
     align-items: center;
     color: var(--text-soft);
     font-size: 12px;
-    margin: 20px 0;
+    margin: 12px 0;
 }
 .auth-dialog-divider::before,
 .auth-dialog-divider::after {
@@ -3786,7 +3813,7 @@ input,
 }
 @media (max-width: 480px) {
     .auth-dialog .ui-modal__panel {
-        padding: 24px 20px;
+        padding: 18px 20px;
     }
     .auth-dialog .ui-modal__close {
         right: -8px;
@@ -3964,6 +3991,17 @@ input,
 .auth-dialog-content .auth-panel .status-card,
 .auth-dialog-content .auth-panel .validation-card {
     max-width: none;
+}
+.auth-dialog-content .form-field {
+    gap: 5px;
+}
+.auth-dialog-content .auth-panel .validation-card {
+    padding: 7px 10px;
+    gap: 3px;
+}
+.auth-dialog-content .validation-card__list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+    gap: 3px 8px;
 }
 .auth-dialog-content .signup-email-sent__description {
     font-size: 13px;
@@ -9178,7 +9216,7 @@ body.public-discovery {
     bottom: 1.3rem;
     right: 1.3rem;
     display: flex;
-    gap: 0.65rem;
+    gap: 8px;
     align-items: end;
 }
 .explore-zoom-tools {
@@ -9209,8 +9247,7 @@ body.public-discovery {
     color: var(--text);
 }
 .explore-map .explore-minimap {
-    width: 164px;
-    height: 114px;
+    width: 136px;
     padding: 0;
     display: block;
     overflow: hidden;
@@ -9301,8 +9338,7 @@ body.public-discovery {
         gap: 0.4rem;
     }
     .explore-map .explore-minimap {
-        width: 116px;
-        height: 81px;
+        width: 88px;
     }
     .explore-zoom-tools {
         gap: 0;
@@ -9351,10 +9387,14 @@ body.public-discovery {
     background: transparent;
     box-shadow: none;
     padding: 0;
-    gap: 0.25rem;
+    gap: 2px;
 }
 .explore-zoom-tools .explore-zoom {
-    width: 2.5rem;
+    width: 2rem;
+    line-height: 28px;
+    font-size: 0.625rem;
+    font-weight: 500;
+    color: var(--text-soft);
 }
 .explore-map {
     align-items: center;
@@ -9393,6 +9433,8 @@ body.public-discovery {
     box-shadow: none;
 }
 .explore-map .ui-button.explore-minimap {
+    --action-wash: transparent;
+    transition: none;
     padding: 0;
     height: auto;
     aspect-ratio: 32 / 21;
@@ -9400,14 +9442,14 @@ body.public-discovery {
 
 /* Compact secondary pages and account menus share one density. */
 .app-header--minimal .profile-menu__dropdown {
-    width: min(16rem, calc(100vw - 1.5rem));
+    width: min(14rem, calc(100vw - 1.5rem));
     padding: 0.375rem;
     border-radius: 0.75rem;
     gap: 1px;
 }
 .app-header--minimal .profile-menu__identity {
-    padding: 0.375rem 0.5rem 0.625rem;
-    margin-bottom: 0.25rem;
+    padding: 0.25rem 0.5rem 0.5rem;
+    margin-bottom: 0.125rem;
     gap: 0.5rem;
 }
 .app-header--minimal .profile-menu__name {
@@ -9493,6 +9535,11 @@ body.public-discovery {
     transition:
         color 160ms ease,
         transform 160ms ease;
+}
+.explore-map .explore-minimap,
+.settings-row__open,
+.ui-button--text:not(.ui-button--icon, .settings-shortcut-trigger, .layout-option) {
+    --button-hover-surface: transparent;
 }
 .ui-button.ui-button--canvas {
     min-height: 32px;
@@ -9668,6 +9715,42 @@ body.public-discovery {
 .app-workspace .settings-row p {
     font-size: 0.8125rem;
 }
+/* Extend the single navigation button to the row without nesting controls. */
+.settings-row:has(> .settings-row__open:enabled) {
+    position: relative;
+    isolation: isolate;
+}
+.settings-row > .settings-row__open:enabled {
+    position: static;
+}
+.settings-row > .settings-row__open:enabled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+.settings-row:has(> .settings-row__open:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.settings-row > .settings-row__open.ui-button:focus-visible {
+    outline: none;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .settings-row:has(> .settings-row__open:enabled) > :first-child {
+        transform-origin: left center;
+        transition: scale 160ms ease;
+    }
+    .settings-row__open .ui-button__content {
+        transition: scale 160ms ease;
+    }
+    .settings-row:has(> .settings-row__open:enabled:hover) > :first-child {
+        scale: 1.04;
+    }
+    .settings-row__open:enabled:hover .ui-button__content {
+        scale: 1.1;
+    }
+}
 .app-workspace .settings-row--account-delete {
     margin-top: 16px;
     border-bottom: 0;
@@ -9761,6 +9844,11 @@ body.public-discovery {
     background: transparent;
     border-color: transparent;
 }
+.app-workspace .settings-row--account-delete > .modal-button--danger:enabled:hover {
+    color: color-mix(in srgb, var(--error-text) 65%, red);
+    background: transparent;
+    border-color: transparent;
+}
 /* Keep tool geometry independent of action state and camera zoom. */
 .explore-tools,
 .explore-zoom-tools {
@@ -9801,8 +9889,11 @@ body.public-discovery {
         padding: 3px;
     }
     .explore-zoom-tools .ui-button.ui-button--icon {
-        width: 32px;
-        height: 32px;
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+        min-height: 28px;
+        padding: 5px;
     }
 }
 @media (pointer: coarse) {
@@ -9942,22 +10033,20 @@ body.public-discovery {
     }
 }
 /* All standard button roles use one blue hover treatment. */
-.ui-button:not(:disabled):hover:not(.ui-button--canvas-card):not(.modal-button--danger):not(
-        .ui-action--pencil
-    ),
-.ui-dropdown__trigger:not(:disabled):hover,
+.ui-button:where(:not(.ui-modal__footer *)):not(:disabled):hover:not(.ui-button--canvas-card):not(
+        .modal-button--danger
+    ):not(.ui-action--pencil),
 .profile-menu__trigger:not(:disabled):hover {
-    background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+    background: var(--button-hover-surface, color-mix(in srgb, var(--accent) 10%, var(--bg)));
     color: var(--accent-hover);
     border-color: transparent;
     text-decoration: none;
     transform: none;
 }
-/* Outlined text controls share the same surface as dropdown triggers. */
-.ui-button:not(.ui-button--text):not(.ui-button--canvas):not(.ui-button--canvas-card):not(
-        .modal-button--danger
-    ):not(.ui-action--pencil),
-.ui-dropdown__trigger {
+/* Outlined controls retain their own surface. */
+.ui-button:where(:not(.ui-modal__footer *)):not(.ui-button--text):not(.ui-button--canvas):not(
+        .ui-button--canvas-card
+    ):not(.modal-button--danger):not(.ui-action--pencil) {
     --action-border: color-mix(in srgb, #5a8eff 45%, var(--panel-border));
     border: 0.5px solid var(--action-border);
     border-radius: var(--button-shape-radius, 8px);
@@ -9965,18 +10054,17 @@ body.public-discovery {
     color: var(--text);
     box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 5%, transparent);
 }
-.ui-button:not(.ui-button--text):not(.ui-button--canvas):not(.ui-button--canvas-card):not(
-        .modal-button--danger
-    ):not(.ui-action--pencil)[aria-pressed="true"],
+.ui-button:where(:not(.ui-modal__footer *)):not(.ui-button--text):not(.ui-button--canvas):not(
+        .ui-button--canvas-card
+    ):not(.modal-button--danger):not(.ui-action--pencil)[aria-pressed="true"],
 .ui-button[aria-current="page"] {
     background: color-mix(in srgb, var(--accent) 14%, var(--bg));
     border-color: var(--accent);
 }
-.ui-button:not(:disabled):hover:not(.ui-button--canvas-card):not(.modal-button--danger):not(
-        .ui-action--pencil
-    ),
-.ui-dropdown__trigger:not(:disabled):hover {
-    background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+.ui-button:where(:not(.ui-modal__footer *)):not(:disabled):hover:not(.ui-button--canvas-card):not(
+        .modal-button--danger
+    ):not(.ui-action--pencil) {
+    background: var(--button-hover-surface, color-mix(in srgb, var(--accent) 10%, var(--bg)));
     border-color: color-mix(in srgb, var(--accent) 60%, var(--panel-border));
     color: var(--accent-hover);
 }
@@ -9995,29 +10083,123 @@ body.public-discovery {
     --button-shape-radius: 999px;
 }
 /* Soft blue filled controls: both the existing capsule and rectangular shapes. */
-.ui-button:not(.ui-button--text):not(.ui-button--canvas):not(.ui-button--canvas-card):not(
-        .modal-button--danger
-    ):not(.ui-action--pencil),
-.ui-dropdown__trigger {
+.ui-button:where(:not(.ui-modal__footer *)):not(.ui-button--text):not(.ui-button--canvas):not(
+        .ui-button--canvas-card
+    ):not(.modal-button--danger):not(.ui-action--pencil) {
     background: linear-gradient(160deg, #83a3d7, #7598cf) #7da0d6;
     color: #fff;
     border-color: color-mix(in srgb, #79a4dd 70%, transparent);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
-.ui-button:not(.ui-button--text):not(.ui-button--canvas):not(.ui-button--canvas-card):not(
-        .modal-button--danger
-    ):not(.ui-action--pencil):where(:not(:disabled)):hover,
-.ui-dropdown__trigger:not(:disabled):hover {
+.ui-button:where(:not(.ui-modal__footer *)):not(.ui-button--text):not(.ui-button--canvas):not(
+        .ui-button--canvas-card
+    ):not(.modal-button--danger):not(.ui-action--pencil):where(:not(:disabled)):hover {
     background: linear-gradient(160deg, #7c9fd6, #6d91ca) #7598cf;
     color: #fff;
     border-color: #79a4dd;
 }
-.ui-button:not(.ui-button--text):not(.ui-button--canvas):not(.ui-button--canvas-card):not(
-        .modal-button--danger
-    ):not(.ui-action--pencil)[aria-pressed="true"],
+.ui-button:where(:not(.ui-modal__footer *)):not(.ui-button--text):not(.ui-button--canvas):not(
+        .ui-button--canvas-card
+    ):not(.modal-button--danger):not(.ui-action--pencil)[aria-pressed="true"],
 .ui-button[aria-current="page"] {
     background: linear-gradient(160deg, #7398d0, #6288bf) #6d91ca;
     color: #fff;
+}
+.inquiry-toolbar > .ui-button--text,
+.inquiry-toolbar .ui-dropdown__trigger {
+    padding-inline: 4px;
+    font-size: 0.8125rem;
+}
+.settings-row > .settings-row__open:enabled,
+.ui-modal__footer .ui-button,
+.ui-button.ui-button--text:where(
+        :not(.ui-button--icon, .layout-option, .settings-shortcut-trigger)
+    ),
+.ui-dropdown.ui-dropdown--select > .ui-dropdown__trigger {
+    font-weight: 600;
+    color: color-mix(in srgb, var(--accent) 65%, var(--text-soft));
+}
+.ui-modal__footer .ui-button,
+.ui-modal__footer .ui-button:enabled:hover {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    min-width: 3.5rem;
+    padding-inline: 10px;
+}
+.ui-modal__footer .ui-button:enabled:hover,
+.ui-button.ui-button--text:enabled:hover,
+.ui-dropdown.ui-dropdown--select
+    > .ui-dropdown__trigger:enabled:is(:hover, [aria-expanded="true"]) {
+    color: var(--accent-hover);
+}
+.ui-modal__footer
+    .ui-button:is(.modal-button--cancel, .modal-button--close, .ui-button--pill-secondary) {
+    color: var(--text-soft);
+}
+.ui-modal__footer
+    .ui-button:is(
+        .modal-button--cancel,
+        .modal-button--close,
+        .ui-button--pill-secondary
+    ):enabled:hover {
+    color: var(--text);
+}
+.ui-modal__footer .ui-button.modal-button--danger {
+    color: var(--error-text);
+}
+.ui-modal__footer .ui-button.modal-button--danger:enabled:hover {
+    color: color-mix(in srgb, var(--error-text) 65%, red);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    :is(
+            .ui-button--text,
+            .ui-modal__footer .ui-button,
+            .settings-row--account-delete .modal-button--danger
+        )
+        > .ui-button__content,
+    .ui-dropdown.ui-dropdown--select > .ui-dropdown__trigger > span:first-child {
+        transition: scale 160ms ease;
+    }
+    :is(
+            .ui-button--text,
+            .ui-modal__footer .ui-button,
+            .settings-row--account-delete .modal-button--danger
+        ):enabled:hover
+        > .ui-button__content,
+    .ui-dropdown.ui-dropdown--select > .ui-dropdown__trigger:enabled:hover > span:first-child {
+        scale: 1.05;
+    }
+}
+.inquiry-toolbar .ui-dropdown__trigger {
+    min-width: 0;
+}
+.ui-dropdown--select > .ui-dropdown__trigger {
+    min-width: 8.5rem;
+    padding-inline: 10px;
+    border: 1px solid color-mix(in srgb, var(--text-soft) 24%, transparent);
+    border-radius: 8px;
+}
+.ui-dropdown--select > .ui-dropdown__trigger:enabled:is(:hover, [aria-expanded="true"]) {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.ui-dropdown__menu--select {
+    border-radius: 10px;
+    background: linear-gradient(var(--panel), var(--panel)), var(--bg);
+    box-shadow: 0 5px 16px rgb(0 0 0 / 10%);
+}
+.ui-dropdown__menu--select .ui-dropdown__item {
+    justify-content: space-between;
+    gap: 4px;
+    border-radius: 6px;
+}
+.ui-dropdown__menu--select .ui-dropdown__item[aria-current="true"] {
+    color: var(--accent-hover);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-weight: 600;
+}
+.ui-dropdown__menu--select .ui-dropdown__item > svg {
+    flex-shrink: 0;
 }
 .ui-toast-card {
     --toast-paper: #fbf5e8;
@@ -10766,9 +10948,6 @@ html[data-theme="dark"] .ui-toast-card {
     font: 650 27px/1.35 var(--font-family);
     border-radius: var(--radius-pill);
 }
-.minimal-header__page-action:empty {
-    display: none;
-}
 .minimal-header__page-action .ui-button__label {
     display: flex;
     align-items: center;
@@ -10776,15 +10955,15 @@ html[data-theme="dark"] .ui-toast-card {
     white-space: nowrap;
     font-weight: 650;
 }
-.minimal-header__page-action .ui-button.ui-button--pill {
-    height: 32px;
-    padding-inline: 13px;
+.minimal-header__page-action .ui-button.ui-button--text {
+    min-height: 32px;
+    padding-inline: 6px;
 }
 @media (max-width: 980px) {
     .minimal-header__page-action .ui-button__label > span {
         display: none;
     }
-    .minimal-header__page-action .ui-button.ui-button--pill {
+    .minimal-header__page-action .ui-button.ui-button--text {
         min-height: 32px;
         width: 32px;
         min-width: 32px;
@@ -10792,19 +10971,19 @@ html[data-theme="dark"] .ui-toast-card {
     }
 }
 @media (max-width: 379px), (min-width: 581px) and (max-width: 650px) {
-    .app-shell--minimal .app-header--minimal:has(.minimal-header__page-action:not(:empty)) {
+    .app-shell--minimal .app-header--minimal:has(.minimal-header__page-action) {
         padding-inline: 6px;
         column-gap: 2px;
     }
-    .app-header--minimal:has(.minimal-header__page-action:not(:empty))
+    .app-header--minimal:has(.minimal-header__page-action)
         :is(
             .minimal-header__resource,
             .profile-menu__trigger,
             .explore-tools .ui-button,
             .explore-pan-hint
         ) {
-        min-width: 36px;
-        width: 36px;
+        min-width: 32px;
+        width: 32px;
     }
 }
 .board-interest {
@@ -11393,7 +11572,7 @@ body:has(.community-canvas[data-layout-hidden="true"]) :is(.app-header--minimal,
 .plaza-heading ~ .explore-map::before {
     content: "";
     position: absolute;
-    inset: -9px -12px;
+    inset: -8px -10px;
     z-index: -1;
     pointer-events: none;
 }

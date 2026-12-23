@@ -176,7 +176,11 @@ test("plain vertical zoom tools and post hover follow the minimal reference", as
         "rgba(0, 0, 0, 0)",
     );
     await expect(page.locator(".explore-minimap")).toHaveCSS("border-top-width", "0px");
-    await expect(page.locator(".explore-minimap")).toHaveCSS("box-shadow", "none");
+    const map = page.locator(".explore-minimap");
+    await expect(map).toBeEnabled();
+    await map.hover();
+    await expect(map).toHaveCSS("box-shadow", "none");
+    await expect(map).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     for (const selector of [
         ".explore-tools button",
         ".explore-pan-hint",

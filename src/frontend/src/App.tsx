@@ -6,7 +6,7 @@ import { InboxProvider, useInboxContext } from "./hooks/api/inbox/InboxProvider"
 import { useSubscription } from "./hooks/api/billing/useSubscription";
 import { tierFor } from "./utils/billingPlans";
 import { useTranslation } from "react-i18next";
-import { lazy, useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useSearchParams } from "react-router-dom";
 
 import { AppLayout } from "./components/layout/AppLayout";
@@ -80,6 +80,11 @@ const BoardHomePage = lazy(() =>
     import("./pages/board/BoardHomePage").then((module) => ({ default: module.BoardHomePage })),
 );
 
+const BoardCreateAction = lazy(() =>
+    import("./pages/board/BoardCreateAction").then((module) => ({
+        default: module.BoardCreateAction,
+    })),
+);
 const BoardPage = lazy(() =>
     import("./pages/board/BoardPage").then((module) => ({ default: module.BoardPage })),
 );
@@ -135,7 +140,15 @@ function InboxShell({
 }) {
     const { unread } = useInboxContext();
     return (
-        <AppLayout subscriptionTier={tier} inboxUnread={unread}>
+        <AppLayout
+            communityAction={
+                <Suspense fallback={null}>
+                    <BoardCreateAction />
+                </Suspense>
+            }
+            subscriptionTier={tier}
+            inboxUnread={unread}
+        >
             {children}
         </AppLayout>
     );
