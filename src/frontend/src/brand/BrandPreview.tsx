@@ -14,6 +14,7 @@ import { MyCanvasPage } from "../pages/canvas/MyCanvasPage";
 import { ProfilePage } from "../pages/profile/ProfilePage";
 import { publicPath } from "../utils/basePath";
 import { PreviewRouter, previews, previewName } from "./PreviewRouter";
+import { previewSubscriptions } from "./examples";
 import { PreviewHome } from "./PreviewMagazine";
 import { PreviewSession } from "./PreviewSession";
 
@@ -66,7 +67,12 @@ export default function BrandPreview() {
                             <Routes>
                                 <Route path="/home" element={<PreviewHome />} />
                                 <Route path="/my-canvas" element={<MyCanvasPage />} />
-                                <Route path="/board" element={<BoardPage />} />
+                                <Route
+                                    path="/board"
+                                    element={
+                                        <BoardPage previewSubscriptions={previewSubscriptions} />
+                                    }
+                                />
                                 <Route path="/b/:slug" element={<BoardHomePage />} />
                                 <Route path="/b/:slug/posts" element={<ShelfPage />} />
                                 <Route path="/b/:slug/s/:shelfSlug" element={<ShelfPage />} />

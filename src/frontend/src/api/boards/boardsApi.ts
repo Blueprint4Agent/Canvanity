@@ -40,6 +40,25 @@ export async function listBoards(
     if (error || !data) reject(error);
     return data;
 }
+export async function readBoardMedia(
+    board_id: string,
+    slot: "avatar" | "cover",
+    asset_id: string,
+    signal: AbortSignal,
+): Promise<Blob> {
+    const { data, error } = await apiClient.GET(
+        "/api/v1/boards/{board_id}/media/{slot}/{asset_id}",
+        {
+            headers: getAuthHeader(),
+            params: { path: { board_id, slot, asset_id } },
+            parseAs: "blob",
+            signal,
+            cache: "no-store",
+        },
+    );
+    if (error || !data) reject(error);
+    return data;
+}
 export async function getBoardHome(slug: string, signal: AbortSignal): Promise<BoardHome> {
     const { data, error } = await apiClient.GET("/api/v1/boards/by-slug/{slug}", {
         headers: getAuthHeader(),

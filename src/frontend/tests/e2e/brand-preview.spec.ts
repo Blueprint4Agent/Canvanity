@@ -586,3 +586,47 @@ test("hide layout keeps the camera and restores controls by key or tap", async (
     await expect(map).toBeVisible();
     await expect(page.getByRole("button", { name: "레이아웃 숨기기" })).toBeVisible();
 });
+
+test("board preview keeps subscriptions above the mobile directory and resets empty results", async ({
+    page,
+}) => {
+    // Given: a phone in the offline preview.
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto("/brand?preview=board");
+    const subscribed = page.getByRole("region", { name: "구독 중인 보드" });
+    const owned = page.getByRole("region", { name: "내가 만든 보드", exact: true });
+    await expect(owned.getByRole("link")).toHaveAccessibleName("골목 화첩");
+    const shortcuts = subscribed.getByRole("link");
+    await expect(shortcuts).toHaveCount(2);
+    await expect(shortcuts.first()).toHaveAccessibleName("밤의 독서 모임");
+    await expect(shortcuts.last()).toHaveAccessibleName("글자 수집실");
+    await expect(
+        page.locator(".app-header").getByRole("button", { name: "보드 만들기" }),
+    ).toBeVisible();
+    const rows = page.locator(".community-board");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.first().locator(".board-picture")).toHaveCSS("border-radius", "50%");
+    await expect(page.locator(".explore-minimap img")).toBeVisible();
+    const last = (await rows.last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThan(
+        (await page.locator(".explore-map").boundingBox())!.y,
+    );
+    // When: choosing an interest, only matching boards stay on the canvas.
+    const interest = page.getByRole("button", { name: "관심사", exact: true });
+    await interest.click();
+    await expect(page.locator(".board-interest .plaza-filter__choices button")).toHaveCount(40);
+    await page.keyboard.press("Escape");
+    await expect(interest).toBeFocused();
+    await interest.click();
+    await page.getByRole("button", { name: "여행", exact: true }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("기차로 하루 여행");
+    await expect(subscribed).toHaveCount(0);
+    await expect(owned).toHaveCount(0);
+    await page.getByRole("button", { name: "내가 만든 보드" }).click();
+    // Then: clearing the empty combination restores all boards and subscription links.
+    await page.getByRole("button", { name: "필터 초기화" }).click();
+    await expect(rows).toHaveCount(4);
+    await owned.getByRole("link", { name: "골목 화첩" }).click();
+    await expect(page.locator(".board-home-heading h1")).toHaveText("골목 화첩");
+});

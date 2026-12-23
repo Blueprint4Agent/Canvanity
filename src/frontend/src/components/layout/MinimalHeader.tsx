@@ -88,6 +88,7 @@ export function MinimalHeader({
             ) : null}
             <div className="minimal-header__actions">
                 <ConnectivityStatus placement="navbar" />
+                {showCommunityNavigation && <div className="minimal-header__page-action" />}
                 {resources.map(({ href, label, icon: Icon }) => (
                     <Tooltip key={href} content={label} side="bottom">
                         <a

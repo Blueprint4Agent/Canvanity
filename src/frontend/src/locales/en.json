@@ -1623,7 +1623,9 @@
         "backToSpace": "Back to community"
     },
     "boards": {
-        "subtitle": "Find your people. Build your board.",
+        "explore": "Explore boards",
+        "subscriptions": "Subscribed boards",
+        "clearFilters": "Clear filters",
         "createTitle": "Create a board",
         "createDescription": "Choose a name and a topic to share together.",
         "create": "Create board",
@@ -1646,6 +1648,7 @@
         "searchAction": "Search",
         "filter": "View boards",
         "all": "Explore",
+        "moreOwned": "View all",
         "mine": "My boards",
         "loading": "Loading boards…",
         "retry": "Try again",

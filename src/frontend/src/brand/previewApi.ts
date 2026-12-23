@@ -3,9 +3,9 @@ import { FeedRequestError } from "../api/canvasFeed/canvasFeedError";
 import type { CommunityApi } from "../hooks/api/useCommunityApi";
 import { author, createExamples, interests, makeBoard } from "./examples";
 
-function page<T>(rows: T[], cursor?: string | null) {
+function page<T>(rows: T[], cursor?: string | null, limit = 6) {
     const start = Number(cursor ?? 0);
-    const end = start + 6;
+    const end = start + limit;
     return { items: rows.slice(start, end), next_cursor: end < rows.length ? String(end) : null };
 }
 
@@ -21,15 +21,20 @@ export function createPreviewApi(): CommunityApi {
     return {
         interests: { getInterests: async () => interests },
         boards: {
-            async listBoards(q, mine, cursor) {
+            async readBoardMedia() {
+                throw new BoardRequestError("BOARD_NOT_FOUND");
+            },
+            async listBoards(q, mine, cursor, _signal, { interest_id, limit } = {}) {
                 return page(
                     homes
                         .filter((home) => !mine || home.board.owner_id === author.id)
                         .map((home) => home.board)
+                        .filter((board) => !interest_id || board.interest_ids.includes(interest_id))
                         .filter((board) =>
                             board.name.toLocaleLowerCase().includes(q.toLocaleLowerCase()),
                         ),
                     cursor,
+                    limit,
                 );
             },
             async getBoardHome(slug) {
