@@ -1623,7 +1623,9 @@
         "backToSpace": "커뮤니티로 돌아가기"
     },
     "boards": {
-        "subtitle": "Find your people. Build your board.",
+        "explore": "보드 탐색",
+        "subscriptions": "구독 중인 보드",
+        "clearFilters": "필터 초기화",
         "createTitle": "보드 만들기",
         "createDescription": "함께 나눌 주제와 보드의 이름을 정해 주세요.",
         "create": "보드 만들기",

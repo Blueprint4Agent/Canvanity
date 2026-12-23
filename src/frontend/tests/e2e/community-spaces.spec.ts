@@ -64,25 +64,35 @@ for (const width of [390, 1440])
                 "false",
             );
             const heading = await page.locator(".community-heading h1").boundingBox();
+            expect(heading!.y).toBeGreaterThan(0);
             expect(start!.y).toBeGreaterThan(0);
             const profileSnapshot = await page.locator(".explore-minimap img").getAttribute("src");
             expect(profileSnapshot).not.toBe(plazaSnapshot);
             await captureVisual(page, { path: info.outputPath("my-canvas.png"), fullPage: true });
             await nav.getByRole("link", { name: "Boards", exact: true }).click();
-            await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
+            await expect(
+                page.getByRole("heading", { name: "Explore boards", exact: true }),
+            ).toBeVisible();
             await expect(page.locator(".community-board")).toHaveCount(4);
             await expect(page.locator(".explore-minimap img")).toBeVisible();
             expect(await nav.boundingBox()).toEqual(navPosition);
-            expect(await geometry()).toEqual(personalGeometry);
+            expect(await geometry()).toEqual(plazaGeometry);
             await expect(page.locator(".explore-world")).toHaveAttribute(
                 "data-camera-moving",
                 "false",
             );
             const boardStart = await page
-                .getByRole("heading", { name: "Board", exact: true })
+                .getByRole("heading", { name: "Explore boards", exact: true })
                 .boundingBox();
-            expect(Math.abs(boardStart!.x - heading!.x)).toBeLessThan(1);
-            expect(Math.abs(boardStart!.y - heading!.y)).toBeLessThan(1);
+            const filters = (await page.locator(".board-list-tools").boundingBox())!;
+            expect(Math.abs(boardStart!.x - filters.x)).toBeLessThan(1);
+            expect(boardStart!.y).toBeGreaterThan(filters.y + filters.height);
+            const boardLinks = page.locator(".community-board");
+            const firstBoard = (await boardLinks.first().boundingBox())!;
+            const secondBoard = (await boardLinks.nth(1).boundingBox())!;
+            if (width < 800)
+                expect(secondBoard.y).toBeGreaterThan(firstBoard.y + firstBoard.height);
+            else expect(secondBoard.x).toBeGreaterThan(firstBoard.x + firstBoard.width);
             expect(await page.locator(".explore-minimap img").getAttribute("src")).not.toBe(
                 plazaSnapshot,
             );
@@ -141,7 +151,7 @@ test("scene snapshots reuse cached pixels and navigation hover keeps the text in
     expect(await board.boundingBox()).toEqual(beforeHover);
     await expect(board).toHaveCSS("transform", "none");
     await board.click();
-    await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Explore boards", exact: true })).toBeVisible();
     await expect(page.locator(".explore-minimap img")).toBeVisible();
     const captures = await page.evaluate(
         () => (window as unknown as { canvasEncodes: number }).canvasEncodes,
@@ -161,7 +171,7 @@ test("scene snapshots reuse cached pixels and navigation hover keeps the text in
 for (const [path, title] of [
     ["/home", "Plaza"],
     ["/my-canvas", "My Canvas"],
-    ["/board", "Board"],
+    ["/board", "Explore boards"],
 ])
     test(`settings hide space navigation and brand returns to ${title}`, async ({ page }) => {
         await setup(page, "manager", "development");
@@ -183,12 +193,12 @@ test("administrator hides community navigation and returns to the previous Board
 }) => {
     await setup(page, "manager", "development");
     await page.goto("/board");
-    await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Explore boards", exact: true })).toBeVisible();
     await page.goto("/admin");
     await expect(page.locator(".community-navigation")).toHaveCount(0);
     await expect(page.locator(".minimal-header__brand")).toHaveAttribute("href", "/board");
     await page.locator(".minimal-header__brand").click();
-    await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Explore boards", exact: true })).toBeVisible();
 });
 
 test("late authentication preserves the mounted page while replacing account-owned caches", async ({

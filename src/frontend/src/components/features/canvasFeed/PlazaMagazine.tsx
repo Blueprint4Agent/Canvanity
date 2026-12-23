@@ -2,15 +2,8 @@ import { ChevronRight, Clock3, Flame, PanelsTopLeft, Rss, Sparkles } from "lucid
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { PlazaBoard, PlazaSpread, PlazaStory } from "../../../utils/plazaSpread";
-import { publicPath } from "../../../utils/basePath";
+import { Artwork, illustrations } from "../board/BoardArtwork";
 import { CanvasCard } from "./CanvasFeed";
-
-const illustrations: Record<string, string> = {
-    sketch: "plaza/seochon",
-    weekend: "plaza/coast",
-    type: "type",
-    reading: "plaza/reading",
-};
 
 const secondaryArt: Record<string, string> = {
     sketch: "explore/ideas",
@@ -119,18 +112,6 @@ function Magazine({ stories, more, section }: PlazaSpread & { section?: PlazaSec
                 <div className="plaza-more">{more.map((story) => render(story, true))}</div>
             )}
         </>
-    );
-}
-
-function Artwork({ art }: { art: string }) {
-    return (
-        <span className="plaza-art" aria-hidden="true">
-            {art === "type" ? (
-                <span>글</span>
-            ) : (
-                <img src={publicPath(`images/${art}.webp`)} alt="" />
-            )}
-        </span>
     );
 }
 

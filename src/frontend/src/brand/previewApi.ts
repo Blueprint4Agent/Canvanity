@@ -21,11 +21,15 @@ export function createPreviewApi(): CommunityApi {
     return {
         interests: { getInterests: async () => interests },
         boards: {
-            async listBoards(q, mine, cursor) {
+            async readBoardMedia() {
+                throw new BoardRequestError("BOARD_NOT_FOUND");
+            },
+            async listBoards(q, mine, cursor, _signal, { interest_id } = {}) {
                 return page(
                     homes
                         .filter((home) => !mine || home.board.owner_id === author.id)
                         .map((home) => home.board)
+                        .filter((board) => !interest_id || board.interest_ids.includes(interest_id))
                         .filter((board) =>
                             board.name.toLocaleLowerCase().includes(q.toLocaleLowerCase()),
                         ),

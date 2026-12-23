@@ -214,3 +214,52 @@ test("guest Board login link preserves the same Board destination", async ({ pag
     );
     await expect(page.getByRole("button", { name: "보드 탈퇴", exact: true })).toHaveCount(0);
 });
+
+test("board directory combines search with one interest, resets cursors and loads board media", async ({
+    page,
+}) => {
+    // Given: existing board data with an avatar and a second page.
+    await setup(page, "user", "production");
+    const avatar = { id: "80000000-0000-4000-8000-000000000011" };
+    const requests: URLSearchParams[] = [];
+    await page.route("**/api/v1/boards?*", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        requests.push(params);
+        const next = params.has("cursor");
+        return route.fulfill({
+            json: {
+                items: [
+                    next ? { ...exampleBoard, name: "다음 보드" } : { ...exampleBoard, avatar },
+                ],
+                next_cursor: next ? null : "page2",
+            },
+        });
+    });
+    await page.route(`**/api/v1/boards/${exampleBoard.id}/media/avatar/${avatar.id}`, (route) =>
+        route.fulfill({ path: "public/images/plaza/seochon.webp", contentType: "image/webp" }),
+    );
+    await page.goto("/board");
+    const image = page.locator(".community-board img");
+    await expect(image).toHaveAttribute("src", /^blob:/);
+    await expect
+        .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+        .toBeGreaterThan(0);
+    await expect(page.locator(".board-subscriptions")).toHaveCount(0);
+    // When: applying an interest from a later page of a search.
+    const input = page.getByRole("searchbox", { name: "보드 검색" });
+    await input.fill("연구");
+    await input.press("Enter");
+    await expect.poll(() => requests.at(-1)?.get("q")).toBe("연구");
+    await page.getByRole("button", { name: "다음", exact: true }).click();
+    await expect(page.locator(".community-board")).toContainText("다음 보드");
+    await expect(page.locator(".board-picture")).toHaveText("다");
+    await page.getByRole("button", { name: "관심사", exact: true }).click();
+    await page.getByRole("button", { name: "미술", exact: true }).click();
+    // Then: the server receives both filters without the previous page cursor.
+    await expect(image).toBeVisible();
+    expect(requests.at(-1)?.get("q")).toBe("연구");
+    expect(requests.at(-1)?.get("interest_id")).toBe("art");
+    expect(requests.at(-1)?.has("cursor")).toBe(false);
+    await page.locator(".board-interest__clear").click();
+    await expect.poll(() => requests.at(-1)?.has("interest_id")).toBe(false);
+});

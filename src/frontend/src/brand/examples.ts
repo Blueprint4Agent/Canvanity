@@ -27,6 +27,12 @@ const descriptions = [
     ["reading", "밤의 독서 모임", "잠들기 전 읽은 책을 함께 이야기하는 곳.", "reading"],
 ];
 
+const subscribedTopics = [0, 3, 2];
+export const previewSubscriptions = subscribedTopics.map((index) => {
+    const [slug, name] = descriptions[index];
+    return { slug, name };
+});
+
 export const defaultBoard = descriptions[0][0];
 export const defaultShelf = "journal";
 const shelfInfo = [
@@ -237,7 +243,7 @@ export function createPreviewSpread(random = Math.random) {
     );
     // Mock only. Draw from the remaining posts so no canvas appears twice.
     const popular = (stories[0].slug === "weekend" ? [3, 1, 0, 2] : [1, 0, 2, 3]).map(canvas);
-    const subscriptions = [0, 3, 2].map(canvas);
+    const subscriptions = subscribedTopics.map(canvas);
     // The two smaller covers share the middle column, one above the other.
     const boards = [...descriptions];
     const outer = [18, 23];
