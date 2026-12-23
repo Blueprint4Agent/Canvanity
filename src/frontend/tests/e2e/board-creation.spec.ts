@@ -224,6 +224,8 @@ test("board directory combines search with one interest, resets cursors and load
     const requests: URLSearchParams[] = [];
     await page.route("**/api/v1/boards?*", (route) => {
         const params = new URL(route.request().url()).searchParams;
+        if (params.get("mine") === "true")
+            return route.fulfill({ json: { items: [], next_cursor: null } });
         requests.push(params);
         const next = params.has("cursor");
         return route.fulfill({
@@ -244,7 +246,7 @@ test("board directory combines search with one interest, resets cursors and load
     await expect
         .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
         .toBeGreaterThan(0);
-    await expect(page.locator(".board-subscriptions")).toHaveCount(0);
+    await expect(page.locator(".board-shortcuts")).toHaveCount(0);
     // When: applying an interest from a later page of a search.
     const input = page.getByRole("searchbox", { name: "보드 검색" });
     await input.fill("연구");
@@ -262,4 +264,53 @@ test("board directory combines search with one interest, resets cursors and load
     expect(requests.at(-1)?.has("cursor")).toBe(false);
     await page.locator(".board-interest__clear").click();
     await expect.poll(() => requests.at(-1)?.has("interest_id")).toBe(false);
+});
+
+test("the directory shows owned shortcuts independently of the public page and opens the full owner filter", async ({
+    page,
+}) => {
+    // Given: none of the first six boards in the directory are owned by this user.
+    await setup(page, "user", "production");
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+        ...exampleBoard,
+        slug: "board-" + i,
+        name: "보드 " + i,
+        id: "10000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+    }));
+    await page.route("**/api/v1/boards?*", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const boards = params.get("mine") === "true" ? rows.slice(6) : rows.slice(0, 6);
+        const limit = Number(params.get("limit"));
+        return route.fulfill({
+            json: {
+                items: boards.slice(0, limit),
+                next_cursor: boards.length > limit ? "more" : null,
+            },
+        });
+    });
+    await page.goto("/board");
+    const owned = page.getByRole("region", { name: "내가 만든 보드", exact: true });
+    const shortcuts = owned.getByRole("link");
+    await expect(shortcuts).toHaveCount(3);
+    for (const [index, name] of ["보드 6", "보드 7", "보드 8"].entries()) {
+        await expect(shortcuts.nth(index)).toHaveAccessibleName(name);
+    }
+    const cards = page.locator(".community-board");
+    await expect(cards).toHaveCount(6);
+    const order = await cards.allTextContents();
+    expect(new Set(order).size).toBe(6);
+    // When: typing does not shuffle the current results. More applies the existing owner scope.
+    const input = page.getByRole("searchbox", { name: "보드 검색" });
+    await input.fill("보드");
+    expect(await cards.allTextContents()).toEqual(order);
+    await input.clear();
+    await owned.getByRole("button", { name: "더 보기" }).click();
+    // Then: the owner filter includes all four, even those outside the shortcuts.
+    await expect(owned).toHaveCount(0);
+    await expect(cards).toHaveCount(4);
+    await expect(cards.last()).toContainText("보드 9");
+    await expect(page.getByRole("button", { name: "내가 만든 보드" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
 });

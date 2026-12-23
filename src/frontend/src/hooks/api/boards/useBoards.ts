@@ -14,18 +14,32 @@ export type { BoardCreateInput, BoardHome, BoardSummary } from "../../../api/boa
 function errorCode(error: unknown): string {
     return error instanceof BoardRequestError ? error.code : "BOARD_UNAVAILABLE";
 }
-export function useBoards(
-    q: string,
-    mine: boolean,
-    cursor: string | undefined,
-    interest_id?: string,
-) {
+export function useBoards({
+    q = "",
+    mine = false,
+    cursor,
+    interest_id,
+    enabled = true,
+    limit = 6,
+}: {
+    q?: string;
+    mine?: boolean;
+    cursor?: string;
+    interest_id?: string;
+    enabled?: boolean;
+    limit?: number;
+}) {
     const { listBoards } = useCommunityApi().boards;
     const load = useCallback(
-        (signal: AbortSignal) => listBoards(q, mine, cursor, signal, { interest_id }),
-        [q, mine, cursor, interest_id, listBoards],
+        (signal: AbortSignal) => listBoards(q, mine, cursor, signal, { interest_id, limit }),
+        [q, mine, cursor, interest_id, limit, listBoards],
     );
-    return useCommunityQuery(JSON.stringify([q, mine, cursor, interest_id]), load, errorCode);
+    return useCommunityQuery(
+        JSON.stringify([q, mine, cursor, interest_id, limit]),
+        load,
+        errorCode,
+        enabled,
+    );
 }
 export function useBoardHome(slug: string) {
     const { getBoardHome } = useCommunityApi().boards;

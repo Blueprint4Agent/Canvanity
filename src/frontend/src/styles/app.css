@@ -10161,7 +10161,7 @@ html[data-theme="dark"] .ui-toast-card {
 /* Board directory shares the 50% Plaza camera and its page margins. */
 .board-list-heading,
 .board-list-heading h1,
-.board-subscriptions h2 {
+.board-shortcuts h2 {
     display: flex;
     align-items: center;
     gap: 0.45em;
@@ -10173,29 +10173,48 @@ html[data-theme="dark"] .ui-toast-card {
     justify-content: space-between;
     flex-wrap: wrap;
 }
-:is(.board-list-heading h1, .board-subscriptions h2) svg {
+:is(.board-list-heading h1, .board-shortcuts h2) svg {
     width: 0.9em;
     height: 0.9em;
     color: var(--accent);
 }
-.board-subscriptions {
-    margin-bottom: clamp(62px, 4cqw, 110px);
-}
-.board-subscriptions > div {
+.board-shortcuts {
     display: flex;
-    gap: clamp(12px, 2cqw, 56px);
-    margin-top: 38px;
+    flex-wrap: wrap;
+    gap: 40px 8cqw;
+    margin-bottom: clamp(52px, 3cqw, 84px);
 }
-.board-subscriptions a {
+.board-shortcuts header,
+.board-shortcuts .ui-button__label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.board-shortcuts header .ui-button {
+    font: 600 26px/1.4 var(--font-family);
+    border-radius: var(--radius-pill);
+    color: var(--text-soft);
+}
+.board-shortcuts .ui-button__label svg {
+    width: 1em;
+    height: 1em;
+}
+.board-shortcuts section > div {
+    display: flex;
+    gap: clamp(14px, 1.8cqw, 48px);
+    margin-top: 30px;
+}
+.board-shortcuts a {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
-    gap: 16px;
-    width: min(30%, 210px);
+    gap: 14px;
+    width: clamp(130px, 12cqw, 208px);
     font: 650 27px/1.35 var(--font-family);
     letter-spacing: -0.03em;
     text-align: center;
 }
-.board-subscriptions a > span:last-child {
+.board-shortcuts a > span:last-child {
     max-width: 100%;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -10203,27 +10222,77 @@ html[data-theme="dark"] .ui-toast-card {
 }
 .community-boards {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(58px, 3.6cqw, 100px) 6cqw;
-    margin-top: clamp(42px, 2cqw, 68px);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: max(36px, 2.2cqw) 3cqw;
+    margin-top: max(32px, 1.4cqw);
 }
 .community-board,
-.board-subscriptions a {
+.board-shortcuts a {
     min-width: 0;
     color: var(--text);
     text-decoration: none;
 }
 .community-board {
     display: flex;
-    gap: clamp(30px, 1.7cqw, 48px);
+    width: 85%;
+    flex-direction: column;
+    text-align: center;
     align-items: center;
+    justify-self: start;
+    gap: max(13px, 0.8cqw);
+    margin-top: calc(1cqw + var(--shift) * 5cqw);
+    --diameter: calc(12cqw + var(--size) * 5cqw);
+}
+.community-board:nth-child(3n + 1) {
+    margin-top: calc(5cqw + var(--shift) * 6cqw);
+    --diameter: calc(16cqw + var(--size) * 4cqw);
+}
+.community-boards[data-mirror="true"] .community-board:nth-child(odd),
+.community-boards[data-mirror="false"] .community-board:nth-child(even) {
+    justify-self: end;
+}
+@media (min-width: 800px) {
+    /* Leave two independent tracks for the middle pair, just like Plaza. */
+    .community-boards[data-count="4"] {
+        --unit: min(1cqw, 2.2dvh);
+        row-gap: 36px;
+    }
+    .community-boards[data-count="4"] .community-board:first-child,
+    .community-boards[data-count="5"] .community-board:first-child {
+        grid-area: 1 / 1 / 3;
+        --diameter: calc((16 + var(--size) * 3) * var(--unit, 1cqw));
+        margin-top: calc((3 + var(--shift) * 3) * var(--unit, 1cqw));
+    }
+    .community-boards[data-count="4"] .community-board:last-child {
+        grid-area: 1 / 3 / 3;
+        margin-top: calc(var(--shift) * 2 * var(--unit));
+        --diameter: calc((12 + var(--size) * 2.5) * var(--unit));
+    }
+    .community-boards[data-count="4"] .community-board:is(:nth-child(2), :nth-child(3)) {
+        grid-column: 2;
+        width: 76%;
+        margin-top: 0;
+        --diameter: calc((7 + var(--size) * 1.5) * var(--unit));
+    }
+    .community-boards[data-count="4"] .community-board:nth-child(2) {
+        --diameter: calc((9 + var(--size) * 1.5) * var(--unit));
+    }
+    .community-boards[data-count="1"] .community-board {
+        grid-column: 2;
+        margin-top: 0;
+        justify-self: center;
+    }
+    .community-boards[data-count="2"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 .board-picture {
     position: relative;
     flex: none;
     display: grid;
     place-items: center;
-    width: clamp(146px, 9.6cqw, 252px);
+    width: var(--diameter);
     aspect-ratio: 1;
     overflow: hidden;
     border-radius: 50%;
@@ -10232,8 +10301,8 @@ html[data-theme="dark"] .ui-toast-card {
     font: 800 62px/1 var(--font-family);
     container-type: inline-size;
 }
-.board-subscriptions .board-picture {
-    width: clamp(104px, 5.6cqw, 150px);
+.board-shortcuts .board-picture {
+    width: clamp(96px, 5cqw, 134px);
 }
 .board-picture > :is(img, .plaza-art) {
     width: 100%;
@@ -10243,7 +10312,8 @@ html[data-theme="dark"] .ui-toast-card {
     inset: 0;
 }
 .community-board__caption {
-    min-width: 0;
+    width: 100%;
+    word-break: keep-all;
     overflow-wrap: anywhere;
 }
 .community-board h2 {
@@ -10264,6 +10334,7 @@ html[data-theme="dark"] .ui-toast-card {
 }
 .board-meta:not(:empty) {
     display: flex;
+    justify-content: center;
     gap: 8px 18px;
     flex-wrap: wrap;
     margin-top: 16px;
@@ -10276,35 +10347,67 @@ html[data-theme="dark"] .ui-toast-card {
     gap: 6px;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    :is(.community-board, .board-subscriptions a) {
+    :is(.community-board, .board-shortcuts a) {
         transition: scale 200ms ease;
     }
     .community-canvas[data-tool="select"]
-        :is(.community-board, .board-subscriptions a):is(:hover, :focus-visible) {
+        :is(.community-board, .board-shortcuts a):is(:hover, :focus-visible) {
         scale: 1.025;
     }
 }
 @media (max-width: 799px) {
+    .board-shortcuts {
+        gap: 28px 5cqw;
+        margin-bottom: 36px;
+    }
+    .board-shortcuts h2 {
+        font-size: 29px;
+        gap: 0.3em;
+    }
+    .board-shortcuts section > div {
+        margin-top: 20px;
+        gap: 2cqw;
+    }
+    .board-shortcuts a {
+        width: min(26cqw, 164px);
+        gap: 8px;
+        font-size: 23px;
+    }
+    .board-shortcuts .board-picture {
+        width: min(14cqw, 100px);
+    }
     .community-boards {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 36px;
-        margin-top: 32px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px 4cqw;
+        margin-top: 28px;
     }
-    .board-picture {
-        width: 134px;
+    .community-boards[data-count="1"] {
+        grid-template-columns: 1fr;
     }
-    .board-subscriptions {
-        margin-bottom: 48px;
+    .community-boards .community-board {
+        width: 96%;
+        margin-top: calc(var(--shift) * 14px);
+        --diameter: min((14 + var(--size) * 1.5) * 1dvh, 21cqw + var(--size) * 4cqw);
     }
-    .board-subscriptions > div {
-        margin-top: 26px;
+    .community-boards .community-board:is(:first-child, :nth-child(4), :nth-child(5)) {
+        margin-top: calc(20px + var(--shift) * 12px);
+        --diameter: min((17 + var(--size) * 2) * 1dvh, 26cqw + var(--size) * 4cqw);
+    }
+    .community-boards[data-count="1"] .community-board {
+        justify-self: center;
+        margin-top: 0;
+    }
+    .community-board h2 {
+        font-size: 30px;
     }
     .community-board p {
         -webkit-line-clamp: 1;
         margin-top: 6px;
+        font-size: 24px;
     }
     .board-meta:not(:empty) {
-        margin-top: 8px;
+        margin-top: 6px;
+        font-size: 23px;
     }
 }
 .community-example {
@@ -10657,21 +10760,52 @@ html[data-theme="dark"] .ui-toast-card {
 }
 
 /* Board creation reuses the community canvas and the shared modal/form controls. */
-.board-heading-actions .ui-button.ui-button--pill,
 .board-directory .ui-button {
     min-height: 64px;
     padding: 12px 26px;
     font: 650 27px/1.35 var(--font-family);
     border-radius: var(--radius-pill);
 }
-.board-heading-actions .ui-button__label {
+.minimal-header__page-action:empty {
+    display: none;
+}
+.minimal-header__page-action .ui-button__label {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 5px;
+    white-space: nowrap;
+    font-weight: 650;
 }
-.board-heading-actions .ui-button__label svg {
-    width: 30px;
-    height: 30px;
+.minimal-header__page-action .ui-button.ui-button--pill {
+    height: 32px;
+    padding-inline: 13px;
+}
+@media (max-width: 980px) {
+    .minimal-header__page-action .ui-button__label > span {
+        display: none;
+    }
+    .minimal-header__page-action .ui-button.ui-button--pill {
+        min-height: 32px;
+        width: 32px;
+        min-width: 32px;
+        padding: 0;
+    }
+}
+@media (max-width: 379px), (min-width: 581px) and (max-width: 650px) {
+    .app-shell--minimal .app-header--minimal:has(.minimal-header__page-action:not(:empty)) {
+        padding-inline: 6px;
+        column-gap: 2px;
+    }
+    .app-header--minimal:has(.minimal-header__page-action:not(:empty))
+        :is(
+            .minimal-header__resource,
+            .profile-menu__trigger,
+            .explore-tools .ui-button,
+            .explore-pan-hint
+        ) {
+        min-width: 36px;
+        width: 36px;
+    }
 }
 .board-interest {
     display: flex;

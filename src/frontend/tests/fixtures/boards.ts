@@ -64,7 +64,15 @@ export async function mockBoardDirectory(page: Page) {
         })),
     ];
     await page.route("**/api/v1/boards?*", (route) =>
-        route.fulfill({ json: { items: boards, next_cursor: null } }),
+        route.fulfill({
+            json: {
+                items:
+                    new URL(route.request().url()).searchParams.get("mine") === "true"
+                        ? boards.slice(0, 1)
+                        : boards,
+                next_cursor: null,
+            },
+        }),
     );
     await page.route("**/api/v1/boards/by-slug/*", (route) => {
         const slug = new URL(route.request().url()).pathname.split("/").at(-1);

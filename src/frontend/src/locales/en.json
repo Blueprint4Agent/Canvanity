@@ -1648,6 +1648,7 @@
         "searchAction": "Search",
         "filter": "View boards",
         "all": "Explore",
+        "moreOwned": "View all",
         "mine": "My boards",
         "loading": "Loading boards…",
         "retry": "Try again",

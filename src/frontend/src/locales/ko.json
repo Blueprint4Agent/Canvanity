@@ -1648,6 +1648,7 @@
         "searchAction": "검색",
         "filter": "보드 보기",
         "all": "둘러보기",
+        "moreOwned": "더 보기",
         "mine": "내가 만든 보드",
         "loading": "보드를 불러오는 중…",
         "retry": "다시 시도",

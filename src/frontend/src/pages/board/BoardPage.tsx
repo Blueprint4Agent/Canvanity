@@ -1,7 +1,8 @@
-import { Compass, Rss, Plus, Search, UserRound, LayoutGrid } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Compass, Plus, Search, UserRound, LayoutGrid } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";
 import { BoardCreateModal } from "../../components/features/board/BoardCreateModal";
 import {
@@ -16,9 +17,10 @@ import { useInterestCatalog } from "../../hooks/api/interests/useInterestCatalog
 import { useAuthContext } from "../../hooks/useAuth";
 import { BoardInterest } from "../../components/features/board/BoardInterest";
 import {
-    BoardPicture,
+    BoardShortcuts,
     BoardDirectoryItem,
 } from "../../components/features/board/BoardDirectoryItem";
+import { createBoardLayout } from "../../utils/boardLayout";
 import { useBoardImages } from "../../hooks/api/boards/useBoardImages";
 import { useBoardActions, useBoards, type BoardSummary } from "../../hooks/api/boards/useBoards";
 
@@ -30,16 +32,46 @@ export function BoardPage({
     const { t, i18n } = useTranslation();
     const navigate = useNavigate();
     const { user, loading: authLoading } = useAuthContext();
+    const [header, setHeader] = useState<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        setHeader(document.querySelector<HTMLElement>(".minimal-header__page-action"));
+    }, []);
     const [open, setOpen] = useState(false);
     const [input, setInput] = useState("");
     const [q, setQuery] = useState("");
     const [interest, setInterest] = useState<string>();
     const [mine, setMine] = useState(false);
     const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-    const boards = useBoards(q, mine && !!user, cursors[cursors.length - 1], interest);
-    const images = useBoardImages(boards.data?.items);
+    const [layout] = useState(createBoardLayout);
     const filtered = !!(q || mine || interest);
-    const subscriptions = !filtered && cursors.length === 1 ? previewSubscriptions : undefined;
+    const initial = !filtered && cursors.length === 1;
+    const boards = useBoards({
+        q,
+        mine: mine && !!user,
+        cursor: cursors.at(-1),
+        interest_id: interest,
+    });
+    const owned = useBoards({ mine: true, limit: 3, enabled: initial && !!user });
+    const shortcuts = owned.data?.items;
+    const subscriptions = initial
+        ? previewSubscriptions?.filter(
+              (board) => !shortcuts?.some((item) => item.slug === board.slug),
+          )
+        : undefined;
+    // Keep the image request set stable while typing, including boards shown in both places.
+    const pictures = useMemo(() => {
+        if (!shortcuts?.length) return boards.data?.items;
+        const items = boards.data?.items ?? [];
+        return [
+            ...items,
+            ...shortcuts.filter((board) => !items.some((item) => item.id === board.id)),
+        ];
+    }, [boards.data, shortcuts]);
+    const images = useBoardImages(pictures);
+    const results = boards.data?.items ?? [];
+    const spread = filtered
+        ? results
+        : layout.order.filter((i) => i < results.length).map((i) => results[i]);
     const actions = useBoardActions();
     const catalog = useInterestCatalog();
     useEffect(() => {
@@ -51,8 +83,42 @@ export function BoardPage({
         setOpen(false);
         actions.clearError();
     };
+    const createLabel = t(user ? "boards.create" : "boards.loginToCreate");
+    const createContent = (
+        <>
+            <Plus size={16} aria-hidden="true" />
+            <span>{createLabel}</span>
+        </>
+    );
     return (
         <>
+            {header &&
+                createPortal(
+                    user ? (
+                        <Button
+                            appearance="pill"
+                            aria-label={createLabel}
+                            title={createLabel}
+                            onClick={() => {
+                                actions.clearError();
+                                setOpen(true);
+                            }}
+                            disabled={!actions.available}
+                        >
+                            {createContent}
+                        </Button>
+                    ) : (
+                        <ButtonLink
+                            appearance="pill"
+                            aria-label={createLabel}
+                            title={createLabel}
+                            to="/login?next=%2Fboard"
+                        >
+                            {createContent}
+                        </ButtonLink>
+                    ),
+                    header,
+                )}
             <CommunityCanvas
                 label={t("boards.explore")}
                 expandable
@@ -135,6 +201,8 @@ export function BoardPage({
                     user?.id,
                     boards.data,
                     subscriptions,
+                    owned.data,
+                    layout,
                     interest,
                     mine,
                     q,
@@ -144,46 +212,27 @@ export function BoardPage({
                     boards.loading,
                 ])}
             >
-                {!!subscriptions?.length && (
-                    <section className="board-subscriptions" aria-labelledby="subscribed-heading">
-                        <h2 id="subscribed-heading">
-                            <Rss aria-hidden="true" />
-                            {t("boards.subscriptions")}
-                        </h2>
-                        <div>
-                            {subscriptions.map((board) => (
-                                <Link key={board.slug} to={`/b/${board.slug}`}>
-                                    <BoardPicture board={board} preview />
-                                    <span>{board.name}</span>
-                                </Link>
-                            ))}
-                        </div>
-                    </section>
+                {(!!shortcuts?.length || !!subscriptions?.length) && (
+                    <div className="board-shortcuts">
+                        {!!shortcuts?.length && (
+                            <BoardShortcuts
+                                owned
+                                boards={shortcuts}
+                                images={images}
+                                preview={!!previewSubscriptions}
+                                onMore={owned.data?.next_cursor ? () => setMine(true) : undefined}
+                            />
+                        )}
+                        {!!subscriptions?.length && (
+                            <BoardShortcuts boards={subscriptions} preview />
+                        )}
+                    </div>
                 )}
                 <header className="board-list-heading">
                     <h1>
                         <Compass aria-hidden="true" />
                         {t("boards.explore")}
                     </h1>
-                    <div className="board-heading-actions">
-                        {user ? (
-                            <Button
-                                appearance="pill"
-                                onClick={() => {
-                                    actions.clearError();
-                                    setOpen(true);
-                                }}
-                                disabled={!actions.available}
-                            >
-                                <Plus size={17} aria-hidden="true" />
-                                {t("boards.create")}
-                            </Button>
-                        ) : (
-                            <ButtonLink appearance="pill" to="/login?next=%2Fboard">
-                                {t("boards.loginToCreate")}
-                            </ButtonLink>
-                        )}
-                    </div>
                 </header>
                 <section className="board-directory" aria-label={t("boards.directory")}>
                     {authLoading || boards.loading ? <Spinner label={t("boards.loading")} /> : null}
@@ -220,11 +269,16 @@ export function BoardPage({
                             )}
                         </div>
                     ) : null}
-                    <div className="community-boards">
-                        {boards.data?.items.map((board) => (
+                    <div
+                        className="community-boards"
+                        data-count={spread.length}
+                        data-mirror={layout.mirror}
+                    >
+                        {spread.map((board, i) => (
                             <BoardDirectoryItem
                                 key={board.id}
                                 board={board}
+                                position={layout.slots[i]}
                                 preview={!!previewSubscriptions}
                                 image={images?.get(board.id)}
                                 interests={catalog.items}

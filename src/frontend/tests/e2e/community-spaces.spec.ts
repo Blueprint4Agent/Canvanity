@@ -88,11 +88,25 @@ for (const width of [390, 1440])
             expect(Math.abs(boardStart!.x - filters.x)).toBeLessThan(1);
             expect(boardStart!.y).toBeGreaterThan(filters.y + filters.height);
             const boardLinks = page.locator(".community-board");
-            const firstBoard = (await boardLinks.first().boundingBox())!;
-            const secondBoard = (await boardLinks.nth(1).boundingBox())!;
-            if (width < 800)
-                expect(secondBoard.y).toBeGreaterThan(firstBoard.y + firstBoard.height);
-            else expect(secondBoard.x).toBeGreaterThan(firstBoard.x + firstBoard.width);
+            const items = await boardLinks.evaluateAll((links) =>
+                links.map((link) => link.getBoundingClientRect().toJSON()),
+            );
+            for (const [index, a] of items.entries()) {
+                for (const b of items.slice(index + 1)) {
+                    expect(
+                        a.right <= b.left ||
+                            a.left >= b.right ||
+                            a.bottom <= b.top ||
+                            a.top >= b.bottom,
+                    ).toBeTruthy();
+                }
+            }
+            const pictures = await boardLinks
+                .locator(".board-picture")
+                .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().width));
+            expect(new Set(pictures).size).toBeGreaterThan(1);
+            const create = page.locator(".minimal-header__page-action .ui-button");
+            await expect(create).toBeVisible();
             expect(await page.locator(".explore-minimap img").getAttribute("src")).not.toBe(
                 plazaSnapshot,
             );
@@ -108,7 +122,8 @@ for (const width of [390, 1440])
                 await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
             ).toBe(true);
             await captureVisual(page, { path: info.outputPath("board.png"), fullPage: true });
-            await page.locator(".community-board").first().click();
+            await boardLinks.filter({ hasText: "에이전트 연구소" }).click();
+            await expect(create).toHaveCount(0);
             await expect(page).toHaveURL(/\/b\/agent-lab$/);
             await expect(
                 page.getByRole("heading", { name: "에이전트 연구소", exact: true }),
