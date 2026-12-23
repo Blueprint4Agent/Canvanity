@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { X } from "../../../design/icons";
 import { UserAvatar } from "../../ui";
 import { useTranslation } from "react-i18next";
 import { accountId, type RecentAccount } from "../../../utils/recentAccounts";

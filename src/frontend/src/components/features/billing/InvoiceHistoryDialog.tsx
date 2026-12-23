@@ -1,4 +1,4 @@
-import { ChevronRight, FileText } from "lucide-react";
+import { ChevronRight, FileText } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 import { Button, InlineMessage, Modal, Spinner, StatusBadge, Tooltip } from "../../ui";
 import type { BillingInvoices } from "../../../api/billing/billingApi";

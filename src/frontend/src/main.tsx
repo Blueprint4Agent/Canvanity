@@ -13,6 +13,7 @@ import { ServerConnectivityProvider } from "./hooks/connectivity/useServerConnec
 import { AppConfigProvider } from "./hooks/AppConfigProvider";
 import { AuthProvider } from "./hooks/useAuth";
 import { initializeDesktopRuntime } from "./utils/desktopRuntime";
+import { TextProvider } from "./design/TextProvider";
 import "./i18n";
 import "./styles/app.css";
 
@@ -24,28 +25,30 @@ const preview = window.location.pathname.replace(/\/$/, "") === publicPath("bran
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-        {preview ? (
-            <React.Suspense fallback={null}>
-                <BrandPreview />
-            </React.Suspense>
-        ) : (
-            <BrowserRouter basename={getBasePath() || "/"}>
-                <ServerConnectivityProvider>
-                    <DesktopTitleBar />
-                    <ToastProvider>
-                        <AppConfigProvider>
-                            <AuthProvider>
-                                <AccountSubscriptionProvider>
-                                    <ConnectivityRecovery />
-                                    <KeyboardShortcutsProvider>
-                                        <App />
-                                    </KeyboardShortcutsProvider>
-                                </AccountSubscriptionProvider>
-                            </AuthProvider>
-                        </AppConfigProvider>
-                    </ToastProvider>
-                </ServerConnectivityProvider>
-            </BrowserRouter>
-        )}
+        <TextProvider>
+            {preview ? (
+                <React.Suspense fallback={null}>
+                    <BrandPreview />
+                </React.Suspense>
+            ) : (
+                <BrowserRouter basename={getBasePath() || "/"}>
+                    <ServerConnectivityProvider>
+                        <DesktopTitleBar />
+                        <ToastProvider>
+                            <AppConfigProvider>
+                                <AuthProvider>
+                                    <AccountSubscriptionProvider>
+                                        <ConnectivityRecovery />
+                                        <KeyboardShortcutsProvider>
+                                            <App />
+                                        </KeyboardShortcutsProvider>
+                                    </AccountSubscriptionProvider>
+                                </AuthProvider>
+                            </AppConfigProvider>
+                        </ToastProvider>
+                    </ServerConnectivityProvider>
+                </BrowserRouter>
+            )}
+        </TextProvider>
     </React.StrictMode>,
 );

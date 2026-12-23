@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { X } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 

@@ -1,7 +1,7 @@
 import { Component, Suspense, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "../../design/icons";
 import { PageStateFrame } from "./PageStateFrame";
 import { Button } from "../ui";
 

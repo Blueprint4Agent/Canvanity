@@ -1,5 +1,7 @@
 {
     "previewPages": {
+        "useInk": "펜 아이콘으로 보기",
+        "useStickers": "스티커 아이콘으로 보기",
         "settings": "설정",
         "liveOnly": "문의와 API 키 관리는 실제 서비스에서 이용할 수 있어요.",
         "outside": "이 메뉴는 목업에서 제공되지 않습니다.",
@@ -1578,11 +1580,17 @@
     },
     "plaza": {
         "suggestedBoards": "추천 보드",
-        "moreBoards": "보드 더 보기",
         "recommended": "추천",
         "popular": "인기",
         "latest": "새로 올라온 캔버스",
-        "subscriptions": "구독",
+        "subscriptions": "핀",
+        "headings": {
+            "recommended": "당신을 위한 추천 캔버스",
+            "suggestedBoards": "추천 보드",
+            "popular": "지금 인기 있는 캔버스",
+            "subscriptions": "핀 보드 소식",
+            "latest": "새로 올라온 캔버스"
+        },
         "interestLimit": "관심사는 최대 {{limit}}개까지 선택할 수 있어요.",
         "tagLimit": "태그는 최대 {{limit}}개까지 선택할 수 있어요.",
         "noMatches": "조건에 맞는 콘텐츠가 없습니다",
@@ -1592,6 +1600,9 @@
         "interests": "관심사"
     },
     "feed": {
+        "views": "조회수",
+        "likes": "좋아요",
+        "author": "작성자",
         "boardPosts": "보드 전체 글",
         "loading": "게시글을 불러오는 중",
         "preview": "{{title}} 미리보기",
@@ -1624,7 +1635,7 @@
     },
     "boards": {
         "explore": "보드 탐색",
-        "subscriptions": "구독 중인 보드",
+        "subscriptions": "내 핀",
         "clearFilters": "필터 초기화",
         "createTitle": "보드 만들기",
         "createDescription": "함께 나눌 주제와 보드의 이름을 정해 주세요.",

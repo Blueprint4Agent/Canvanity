@@ -1,4 +1,4 @@
-import { Compass, Search, UserRound, LayoutGrid } from "lucide-react";
+import { Compass, Search, UserRound, LayoutGrid } from "../../design/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "../../design/icons";
 import { Link } from "react-router-dom";
 import { PrimaryCard } from "../ui";
 

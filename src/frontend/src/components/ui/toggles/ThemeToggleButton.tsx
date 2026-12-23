@@ -1,4 +1,4 @@
-import { Laptop, Moon, Sun } from "lucide-react";
+import { Laptop, Moon, Sun } from "../../../design/icons";
 import type { HTMLAttributes } from "react";
 import { useTranslation } from "react-i18next";
 

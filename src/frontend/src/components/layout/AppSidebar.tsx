@@ -4,7 +4,7 @@ import type { AppLayoutMode } from "../../service.config";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import type { SubscriptionTier } from "../../utils/billingPlans";
 import { useToast } from "../../hooks/useToast";
-import { Coffee, BookOpen, PanelLeftClose, PanelLeftOpen, Menu } from "lucide-react";
+import { Coffee, BookOpen, PanelLeftClose, PanelLeftOpen, Menu } from "../../design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useNavigate } from "react-router-dom";

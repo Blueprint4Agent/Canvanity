@@ -2,7 +2,7 @@ import { useAppConfig } from "../../hooks/useFeatures";
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "../../design/icons";
 import {
     Button,
     DropdownMenu,

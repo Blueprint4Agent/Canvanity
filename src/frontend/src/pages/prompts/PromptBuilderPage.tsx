@@ -22,7 +22,7 @@ import {
     TestTube2,
     CloudUpload,
     Cable,
-} from "lucide-react";
+} from "../../design/icons";
 import { useTranslation } from "react-i18next";
 import { MainPageTemplate } from "../../components/layout/MainPageTemplate";
 import {

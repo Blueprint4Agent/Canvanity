@@ -1,4 +1,4 @@
-import { RefreshCw, WifiOff } from "lucide-react";
+import { RefreshCw, WifiOff } from "../../design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

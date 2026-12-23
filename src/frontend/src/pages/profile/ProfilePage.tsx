@@ -7,7 +7,7 @@ import { ProfileInlineForm } from "../../components/features/profile/ProfileInli
 import { ProfileLocationFields } from "../../components/features/profile/ProfileLocationFields";
 import { profileLocationLabel, profileLocationOptions } from "../../utils/profileLocation";
 import { useId, useMemo } from "react";
-import { CalendarDays, MapPin, Sparkles, Plus, Tag } from "lucide-react";
+import { CalendarDays, MapPin, Sparkles, Plus, Tag } from "../../design/icons";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router-dom";
 import {

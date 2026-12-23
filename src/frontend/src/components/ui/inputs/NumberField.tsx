@@ -1,4 +1,4 @@
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 import { Button } from "../buttons/Button";
 import { InputField } from "./InputField";

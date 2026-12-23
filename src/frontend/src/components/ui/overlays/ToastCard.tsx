@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Info, CircleAlert } from "lucide-react";
+import { Check, Info, CircleAlert } from "../../../design/icons";
 
 export type ToastTone = "neutral" | "success" | "error";
 

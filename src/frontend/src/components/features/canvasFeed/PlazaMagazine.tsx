@@ -1,9 +1,19 @@
-import { ChevronRight, Clock3, Flame, PanelsTopLeft, Rss, Sparkles } from "lucide-react";
+import {
+    ChevronRight,
+    Clock3,
+    Flame,
+    BoardIcon,
+    Pin,
+    Eye,
+    Heart,
+    RecommendIcon,
+} from "../../../design/icons";
+import { formatDateYYYYMMDD } from "../../../utils/date";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { PlazaBoard, PlazaSpread, PlazaStory } from "../../../utils/plazaSpread";
 import { Artwork, illustrations } from "../board/BoardArtwork";
-import { CanvasCard } from "./CanvasFeed";
+import { CanvasAuthor, CanvasCard } from "./CanvasFeed";
 
 const secondaryArt: Record<string, string> = {
     sketch: "explore/ideas",
@@ -13,10 +23,10 @@ const secondaryArt: Record<string, string> = {
 };
 
 export const plazaSections = [
-    { name: "recommended", Icon: Sparkles },
-    { name: "suggestedBoards", Icon: PanelsTopLeft },
+    { name: "recommended", Icon: RecommendIcon },
+    { name: "suggestedBoards", Icon: BoardIcon },
     { name: "popular", Icon: Flame },
-    { name: "subscriptions", Icon: Rss },
+    { name: "subscriptions", Icon: Pin },
     { name: "latest", Icon: Clock3 },
 ] as const;
 export type PlazaSection = (typeof plazaSections)[number]["name"];
@@ -32,8 +42,14 @@ export function PlazaMagazine({
     stories,
     more,
     filtered,
+    interestLabel,
     active = "recommended",
-}: PlazaSpread & { filtered: boolean; groups?: PlazaGroups; active?: PlazaSection }) {
+}: PlazaSpread & {
+    filtered: boolean;
+    interestLabel: (id: string) => string;
+    groups?: PlazaGroups;
+    active?: PlazaSection;
+}) {
     const { t } = useTranslation();
     if (groups) {
         return (
@@ -49,17 +65,14 @@ export function PlazaMagazine({
                         <header className="plaza-group__heading">
                             <h2 id={`plaza-${name}`} className="plaza-group__title">
                                 <Icon aria-hidden="true" />
-                                {t(`plaza.${name}`)}
+                                <span>{t(`plaza.headings.${name}`)}</span>
                             </h2>
-                            {name === "suggestedBoards" && (
-                                <Link className="plaza-boards-more" to="/board">
-                                    {t("plaza.moreBoards")}
-                                    <ChevronRight aria-hidden="true" />
-                                </Link>
-                            )}
                         </header>
                         {name === "suggestedBoards" ? (
-                            <SuggestedBoards boards={groups.suggestedBoards} />
+                            <SuggestedBoards
+                                boards={groups.suggestedBoards}
+                                interestLabel={interestLabel}
+                            />
                         ) : (
                             <Magazine
                                 stories={name === "recommended" ? stories : groups[name]}
@@ -115,10 +128,16 @@ function Magazine({ stories, more, section }: PlazaSpread & { section?: PlazaSec
     );
 }
 
-function SuggestedBoards({ boards }: { boards: PlazaBoard[] }) {
+function SuggestedBoards({
+    boards,
+    interestLabel,
+}: {
+    boards: PlazaBoard[];
+    interestLabel: (id: string) => string;
+}) {
     return (
         <div className="plaza-boards">
-            {boards.map(({ slug, name, description, diameter, offset, alignStart }) => (
+            {boards.map(({ slug, name, description, interestId, diameter, offset, alignStart }) => (
                 <Link
                     key={slug}
                     to={`/b/${slug}`}
@@ -132,7 +151,12 @@ function SuggestedBoards({ boards }: { boards: PlazaBoard[] }) {
                 >
                     <Artwork art={illustrations[slug]} />
                     <span>
-                        <strong>{name}</strong>
+                        <span className="plaza-board-heading">
+                            <strong>{name}</strong>
+                            <span className="plaza-board-interest">
+                                {interestLabel(interestId)}
+                            </span>
+                        </span>
                         {description}
                     </span>
                 </Link>
@@ -161,7 +185,13 @@ function Story({ story, art, grouped }: { story: PlazaStory; art: string; groupe
                             <Artwork art={illustrations[story.slug]} />
                         )}
                     </span>
-                    <span>{story.board}</span>
+                    <span className="plaza-board-name" dir="auto">
+                        {story.board}
+                    </span>
+                    <ChevronRight aria-hidden="true" />
+                    <span className="plaza-shelf-name" dir="auto">
+                        {story.shelf}
+                    </span>
                 </div>
                 <Heading className="plaza-title" data-long={story.title.length > 7} dir="auto">
                     {story.title}
@@ -171,6 +201,27 @@ function Story({ story, art, grouped }: { story: PlazaStory; art: string; groupe
                         <span key={tag}>#{tag}</span>
                     ))}
                 </p>
+                <div className="plaza-details">
+                    <span className="plaza-credit">
+                        <CanvasAuthor id={story.authorId} />
+                        <time dateTime={story.publishedAt} title={t("feed.published")}>
+                            {formatDateYYYYMMDD(story.publishedAt).replaceAll("/", ".")}
+                        </time>
+                    </span>
+                    {story.stats && (
+                        <span className="plaza-stats">
+                            <Eye size="1.1em" aria-label={t("feed.views")} />
+                            {story.stats.views.toLocaleString()}
+                            <Heart size="1em" aria-label={t("feed.likes")} />
+                            {story.stats.likes.toLocaleString()}
+                        </span>
+                    )}
+                </div>
+                {story.summary && (
+                    <p className="plaza-excerpt" dir="auto">
+                        {story.summary}
+                    </p>
+                )}
             </div>
             {story.item && <CanvasCard item={story.item} plaza />}
         </article>

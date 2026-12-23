@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Ellipsis } from "lucide-react";
+import { Check, ChevronDown, Ellipsis } from "../../../design/icons";
 
 type DropdownItem = {
     id: string;

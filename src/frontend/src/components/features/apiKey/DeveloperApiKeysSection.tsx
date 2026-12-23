@@ -1,5 +1,5 @@
 import { useClientPagination } from "../../../hooks/collections/useClientPagination";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "../../../design/icons";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 

@@ -1,6 +1,6 @@
 import { useInterestCatalog } from "../../hooks/api/interests/useInterestCatalog";
 import { ProfileInterestTags } from "../../components/features/profile/ProfileInterestsField";
-import { Mail, ArrowUpRight } from "lucide-react";
+import { Mail, ArrowUpRight } from "../../design/icons";
 import { Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";

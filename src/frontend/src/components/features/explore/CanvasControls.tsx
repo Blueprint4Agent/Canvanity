@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { EyeOff, Hand, MousePointer2, Plus, Minus, Scan } from "lucide-react";
+import { EyeOff, Hand, MousePointer2, ZoomIn, ZoomOut, Scan } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 import { Button, Tooltip, KeyboardShortcut, Spinner } from "../../ui";
 import { CANVAS_RULES, CANVAS_SHORTCUTS, CANVAS_PAN_KEY } from "../../../canvas/canvasRules";
@@ -126,7 +126,7 @@ export function CanvasControls({
                             aria-keyshortcuts="+"
                             onClick={() => camera.zoomAt(CANVAS_RULES.zoomStep)}
                         >
-                            <Plus size={20} />
+                            <ZoomIn size={20} />
                         </Button>
                     </Tooltip>
                     <Tooltip
@@ -147,7 +147,7 @@ export function CanvasControls({
                             aria-keyshortcuts="-"
                             onClick={() => camera.zoomAt(1 / CANVAS_RULES.zoomStep)}
                         >
-                            <Minus size={20} />
+                            <ZoomOut size={20} />
                         </Button>
                     </Tooltip>
                     <Tooltip

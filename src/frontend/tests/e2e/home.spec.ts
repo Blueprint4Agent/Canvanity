@@ -197,7 +197,7 @@ test("plain vertical zoom tools and post hover follow the minimal reference", as
     }
     const topic = page.locator(".feed-card").first();
     await topic.hover();
-    await expect(topic).toHaveCSS("scale", "1.02");
+    await expect(topic).toHaveCSS("scale", "1.05");
     await expect(topic).toHaveCSS("text-decoration-line", "none");
     await expect(topic.locator(".plaza-title")).toHaveCSS("text-decoration-line", "none");
 });
@@ -415,6 +415,9 @@ test("Plaza only loads canvases and combines multiple facets without duplicates"
     const cards = page.locator(".plaza-feed .feed-card");
     const filters = page.locator(".plaza-filter");
     await expect(cards).toHaveCount(feedItems.length);
+    await expect(cards.locator(".plaza-shelf-name")).toHaveText(
+        feedItems.map((item) => item.shelf.name),
+    );
     await expect(cards.locator(".plaza-title")).toHaveText(
         feedItems.map((item) => item.canvas.title),
     );

@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "../../design/icons";
 import { useAppLayout } from "../../hooks/useAppLayout";
 import { InquirySettings } from "../support/InquirySettings";
 import { AccountNameSettings } from "./AccountNameSettings";

@@ -30,18 +30,18 @@ describe("Plaza preview", () => {
         expect(stories.findIndex((story) => story.slug === "weekend")).toBeLessThan(2);
     });
 
-    it("varies board order and places the smaller pair between the outer covers", () => {
+    it("varies board order and frames four smaller suggestions with two large covers", () => {
         const first = createPreviewSpread(() => 0);
         const next = createPreviewSpread(() => 0.999);
         const boards = first.groups.suggestedBoards;
-        expect(new Set(boards.map((board) => board.slug)).size).toBe(4);
+        expect(new Set(boards.map((board) => board.slug)).size).toBe(6);
         expect(next.groups.suggestedBoards.map((board) => board.slug)).not.toEqual(
             boards.map((board) => board.slug),
         );
         for (const sample of [first, next]) {
             const sizes = sample.groups.suggestedBoards.map((board) => board.diameter);
-            expect(new Set(sizes).size).toBe(4);
-            expect(Math.max(sizes[1], sizes[2])).toBeLessThan(Math.min(sizes[0], sizes[3]));
+            expect(new Set(sizes).size).toBe(6);
+            expect(Math.max(...sizes.slice(1, 5))).toBeLessThan(Math.min(sizes[0], sizes[5]));
             expect(filterPreviewSpread(sample, new URLSearchParams())).toBe(sample);
         }
     });

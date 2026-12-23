@@ -1,5 +1,6 @@
+import { GithubMark } from "../../design/IconProvider";
 import { Fragment, type ReactNode, useState } from "react";
-import { BookOpen, Coffee } from "lucide-react";
+import { BookOpen, Coffee } from "../../design/icons";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthContext } from "../../hooks/useAuth";
@@ -106,7 +107,7 @@ export function MinimalHeader({
                             {Icon ? (
                                 <Icon size={19} aria-hidden="true" />
                             ) : (
-                                <span className="app-sidebar__github-mark" aria-hidden="true" />
+                                <GithubMark size={19} />
                             )}
                         </a>
                     </Tooltip>

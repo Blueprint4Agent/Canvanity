@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus } from "../../design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";

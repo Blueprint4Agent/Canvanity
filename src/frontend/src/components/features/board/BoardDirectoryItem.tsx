@@ -1,4 +1,4 @@
-import { ChevronRight, Lock, Rss, UserRound } from "lucide-react";
+import { ChevronRight, Lock, Pin, UserRound } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { BoardSummary } from "../../../hooks/api/boards/useBoards";
@@ -42,7 +42,7 @@ export function BoardShortcuts({
     onMore?: () => void;
 }) {
     const { t } = useTranslation();
-    const Icon = owned ? UserRound : Rss;
+    const Icon = owned ? UserRound : Pin;
     const heading = owned ? "owned-heading" : "subscribed-heading";
     return (
         <section

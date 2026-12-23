@@ -7,7 +7,15 @@ import {
 import { useAppConfig } from "../../hooks/useFeatures";
 import { openSubscriptionPayment } from "../../utils/billingPlans";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, CreditCard, Plus, ReceiptText, Trash2, Wallet } from "lucide-react";
+import {
+    Check,
+    ChevronRight,
+    CreditCard,
+    Plus,
+    ReceiptText,
+    Trash2,
+    Wallet,
+} from "../../design/icons";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {

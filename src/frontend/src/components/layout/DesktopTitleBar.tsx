@@ -1,4 +1,4 @@
-import { Minus, Square, X } from "lucide-react";
+import { Minus, Square, X } from "../../design/icons";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
