@@ -1,4 +1,6 @@
-import { Hand, MousePointer2, Plus, Minus, Scan } from "lucide-react";
+import { useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { EyeOff, Hand, MousePointer2, Plus, Minus, Scan } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, Tooltip, KeyboardShortcut, Spinner } from "../../ui";
 import { CANVAS_RULES, CANVAS_SHORTCUTS, CANVAS_PAN_KEY } from "../../../canvas/canvasRules";
@@ -9,61 +11,105 @@ type Props = {
     camera: ReturnType<typeof useCanvasCamera>;
     snapshot: ReturnType<typeof useCanvasSnapshot>;
     spaceHeld: boolean;
+    layoutHidden: boolean;
+    onHideLayout: () => void;
     onReset: () => void;
 };
 
 /** Identical controls on every community space; only the scene snapshot changes. */
-export function CanvasControls({ camera, snapshot, spaceHeld, onReset }: Props) {
+export function CanvasControls({
+    camera,
+    snapshot,
+    spaceHeld,
+    layoutHidden,
+    onHideLayout,
+    onReset,
+}: Props) {
     const { t } = useTranslation();
     const tool = spaceHeld ? "hand" : "select";
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        setSlot(document.querySelector<HTMLElement>(".minimal-header__canvas-tools"));
+    }, []);
     return (
         <>
-            <nav className="explore-tools" aria-label={t("explore.tools")}>
-                <Tooltip
-                    content={
-                        <span className="ui-shortcut-hint">
-                            {t("explore.select")}
-                            <KeyboardShortcut keys={[CANVAS_SHORTCUTS.select.toUpperCase()]} />
-                        </span>
-                    }
-                    side="right"
-                >
-                    <Button
-                        appearance="canvas"
-                        iconOnly
-                        aria-label={t("explore.select")}
-                        aria-pressed={tool === "select"}
-                        onClick={() => camera.viewportRef.current?.focus({ preventScroll: true })}
-                    >
-                        <MousePointer2 size={20} />
-                    </Button>
-                </Tooltip>
-                <Tooltip
-                    content={
-                        <span className="ui-shortcut-hint">
-                            {t("explore.panHold")}
-                            <KeyboardShortcut keys={[CANVAS_PAN_KEY]} />
-                        </span>
-                    }
-                    side="right"
-                >
-                    <span
-                        className="explore-pan-hint"
-                        tabIndex={0}
-                        role="img"
-                        aria-label={t("explore.panHold")}
-                        data-active={spaceHeld}
-                    >
-                        <Hand size={20} />
-                    </span>
-                </Tooltip>
-            </nav>
+            {slot &&
+                createPortal(
+                    <nav className="explore-tools" aria-label={t("explore.tools")}>
+                        <Tooltip
+                            disabled={layoutHidden}
+                            content={
+                                <span className="ui-shortcut-hint">
+                                    {t("explore.select")}
+                                    <KeyboardShortcut
+                                        keys={[CANVAS_SHORTCUTS.select.toUpperCase()]}
+                                    />
+                                </span>
+                            }
+                            side="bottom"
+                        >
+                            <Button
+                                appearance="canvas"
+                                iconOnly
+                                aria-label={t("explore.select")}
+                                aria-pressed={tool === "select"}
+                                onClick={() =>
+                                    camera.viewportRef.current?.focus({ preventScroll: true })
+                                }
+                            >
+                                <MousePointer2 size={20} />
+                            </Button>
+                        </Tooltip>
+                        <Tooltip
+                            disabled={layoutHidden}
+                            content={
+                                <span className="ui-shortcut-hint">
+                                    {t("explore.panHold")}
+                                    <KeyboardShortcut keys={[CANVAS_PAN_KEY]} />
+                                </span>
+                            }
+                            side="bottom"
+                        >
+                            <span
+                                className="explore-pan-hint"
+                                tabIndex={0}
+                                role="img"
+                                aria-label={t("explore.panHold")}
+                                data-active={spaceHeld}
+                            >
+                                <Hand size={20} />
+                            </span>
+                        </Tooltip>
+                        <Tooltip
+                            disabled={layoutHidden}
+                            content={
+                                <span className="ui-shortcut-hint">
+                                    {t("explore.hideLayout")}
+                                    <KeyboardShortcut keys={[CANVAS_SHORTCUTS.toggleLayout]} />
+                                </span>
+                            }
+                            side="bottom"
+                        >
+                            <Button
+                                appearance="canvas"
+                                iconOnly
+                                aria-label={t("explore.hideLayout")}
+                                aria-keyshortcuts={CANVAS_SHORTCUTS.toggleLayout}
+                                onClick={onHideLayout}
+                            >
+                                <EyeOff size={20} />
+                            </Button>
+                        </Tooltip>
+                    </nav>,
+                    slot,
+                )}
             <div className="explore-map">
                 <div className="explore-zoom-tools">
                     <span className="explore-zoom" aria-label={t("explore.zoomLevel")}>
                         {Math.round(camera.zoom * 100)}%
                     </span>
                     <Tooltip
+                        disabled={layoutHidden}
                         content={
                             <span className="ui-shortcut-hint">
                                 {t("explore.zoomIn")}
@@ -84,6 +130,7 @@ export function CanvasControls({ camera, snapshot, spaceHeld, onReset }: Props) 
                         </Button>
                     </Tooltip>
                     <Tooltip
+                        disabled={layoutHidden}
                         content={
                             <span className="ui-shortcut-hint">
                                 {t("explore.zoomOut")}
@@ -104,6 +151,7 @@ export function CanvasControls({ camera, snapshot, spaceHeld, onReset }: Props) 
                         </Button>
                     </Tooltip>
                     <Tooltip
+                        disabled={layoutHidden}
                         content={
                             <span className="ui-shortcut-hint">
                                 {t("explore.fit")}

@@ -10,7 +10,7 @@ export function useCanvasShortcuts(
             if (
                 event.defaultPrevented ||
                 !viewport.current ||
-                document.querySelector('[role="dialog"], .profile-menu__dropdown')
+                document.querySelector('[role="dialog"], .profile-menu__dropdown, [role="menu"]')
             )
                 return;
             if (
@@ -19,6 +19,7 @@ export function useCanvasShortcuts(
             )
                 return;
             const action = canvasAction(event);
+            if (event.repeat && action === "toggleLayout") return;
             if (action && actions[action]) {
                 event.preventDefault();
                 actions[action]?.();

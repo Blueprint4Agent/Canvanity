@@ -15,20 +15,45 @@ type Camera = import("../canvas/canvasRules").CanvasCamera;
 type Point = { x: number; y: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
+// Preserve the visible top-left of a Plaza spread. After a manual pan past an
+// edge, zoom around the pointer on that axis so readers can inspect the rest.
+function zoomFrom(
+    surface: CanvasSurface,
+    previous: Camera,
+    zoom: number,
+    origin: Point,
+    midpoint = origin,
+): Camera {
+    const { spread } = surface;
+    const anchor = (position: number, offset: number | undefined, focus: number, end: number) => {
+        const edge = offset === undefined ? -1 : position + offset * previous.zoom;
+        const pin = edge >= 0 && Math.min(zoom, previous.zoom) >= CANVAS_RULES.plazaZoom;
+        const start = pin ? edge : focus;
+        return start + (end - focus) - ((start - position) * zoom) / previous.zoom;
+    };
+    return {
+        x: anchor(previous.x, spread?.left, origin.x, midpoint.x),
+        y: anchor(previous.y, spread?.top, origin.y, midpoint.y),
+        zoom,
+    };
+}
+
 /** High-frequency camera geometry stays outside React's content render loop. */
 export function useCanvasCamera(
     surface: CanvasSurface,
     initialFocus?: { x: number; y: number; width: number; height: number },
     initialOverview?: { x: number; y: number; width: number; height: number },
     panEnabled = false,
+    feedContent?: React.RefObject<HTMLDivElement>,
 ) {
     const positions = useCanvasPositions();
     const { key } = useLocation();
     validateSurface(surface);
-    const WORLD = surface.bounds;
+    const activeSurface = useRef(surface);
     const viewportRef = useRef<HTMLDivElement>(null);
     const worldRef = useRef<HTMLDivElement>(null);
     const mapWindowRef = useRef<HTMLSpanElement>(null);
+    const headerBounds = useRef({ top: 0, header: 0 });
     const camera = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
     const frame = useRef<number | null>(null);
     const rendered = useRef<Camera | null>(null);
@@ -44,99 +69,105 @@ export function useCanvasCamera(
     const edgeHeld = useRef(false);
     const edgeTimer = useRef<number | undefined>(undefined);
 
-    const paint = useCallback(
-        (smooth = false) => {
-            animate.current =
-                smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if (worldRef.current)
-                worldRef.current.dataset.cameraMoving = String(
-                    Boolean(
-                        animate.current ||
-                        edge.current.x ||
-                        edge.current.y ||
-                        (edgeHeld.current && (edgeTarget.current.x || edgeTarget.current.y)),
-                    ),
-                );
-            if (frame.current !== null) return;
-            const draw = (time: number) => {
-                frame.current = null;
-                const viewport = viewportRef.current;
-                const world = worldRef.current;
-                if (!viewport || !world) return;
-                const target = constrainCamera(camera.current, surface, {
-                    width: viewport.clientWidth,
-                    height: viewport.clientHeight,
-                });
-                camera.current = target;
-                const previous = rendered.current ?? target;
-                const progress = animate.current
-                    ? 1 - Math.exp(-Math.min(40, time - (lastFrame.current || time - 16)) / 65)
-                    : 1;
-                const interpolated = constrainCamera(
-                    {
-                        x: previous.x + (target.x - previous.x) * progress,
-                        y: previous.y + (target.y - previous.y) * progress,
-                        zoom: previous.zoom + (target.zoom - previous.zoom) * progress,
-                    },
-                    surface,
-                    { width: viewport.clientWidth, height: viewport.clientHeight },
-                );
-                const pending =
-                    Math.abs(interpolated.zoom - target.zoom) > 0.0001 ||
-                    Math.abs(interpolated.x - target.x) > 0.1 ||
-                    Math.abs(interpolated.y - target.y) > 0.1;
-                const next = pending ? interpolated : target;
-                rendered.current = next;
-                const dt = Math.min(40, time - (lastFrame.current || time - 16));
-                const desired = edgeHeld.current ? edgeTarget.current : { x: 0, y: 0 };
-                const edgeProgress = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-                    ? 1
-                    : 1 - Math.exp(-dt / CANVAS_RULES.edgeReturnMs);
-                const edgeAxis = (value: number, target: number) =>
-                    Math.abs(target - value) < 0.1
-                        ? target
-                        : value + (target - value) * edgeProgress;
-                edge.current = {
-                    x: edgeAxis(edge.current.x, desired.x),
-                    y: edgeAxis(edge.current.y, desired.y),
-                };
-                lastFrame.current = time;
-                const visual = { x: next.x + edge.current.x, y: next.y + edge.current.y };
-                world.dataset.edgeX = String(edge.current.x);
-                world.dataset.edgeY = String(edge.current.y);
-                world.dataset.logicalX = String(next.x);
-                world.dataset.logicalY = String(next.y);
-                world.style.transform = `translate3d(${visual.x}px, ${visual.y}px, 0) scale(${next.zoom})`;
-                world.style.width = `${WORLD.width}px`;
-                world.style.height = `${WORLD.height}px`;
-                viewport.style.backgroundSize = `${CANVAS_RULES.gridSize * next.zoom}px ${CANVAS_RULES.gridSize * next.zoom}px`;
-                viewport.style.backgroundPosition = `${visual.x}px ${visual.y}px`;
-                const mapWindow = mapWindowRef.current;
-                if (mapWindow) {
-                    mapWindow.hidden =
-                        viewport.clientWidth >= WORLD.width * next.zoom &&
-                        viewport.clientHeight >= WORLD.height * next.zoom;
-                    mapWindow.style.left = `${Math.max(0, -next.x / next.zoom / WORLD.width) * 100}%`;
-                    mapWindow.style.top = `${Math.max(0, -next.y / next.zoom / WORLD.height) * 100}%`;
-                    mapWindow.style.width = `${Math.min(1, viewport.clientWidth / next.zoom / WORLD.width) * 100}%`;
-                    mapWindow.style.height = `${Math.min(1, viewport.clientHeight / next.zoom / WORLD.height) * 100}%`;
-                }
-                const returning = Boolean(edge.current.x || edge.current.y);
-                const edgePending =
-                    Math.abs(edge.current.x - desired.x) > 0.1 ||
-                    Math.abs(edge.current.y - desired.y) > 0.1;
-                world.dataset.cameraMoving = String((animate.current && pending) || returning);
-                if ((animate.current && pending) || edgePending || (returning && !edgeHeld.current))
-                    frame.current = requestAnimationFrame(draw);
-                else {
-                    animate.current = false;
-                    lastFrame.current = 0;
-                }
+    const paint = useCallback((smooth = false) => {
+        animate.current = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (worldRef.current)
+            worldRef.current.dataset.cameraMoving = String(
+                Boolean(
+                    animate.current ||
+                    edge.current.x ||
+                    edge.current.y ||
+                    (edgeHeld.current && (edgeTarget.current.x || edgeTarget.current.y)),
+                ),
+            );
+        if (frame.current !== null) return;
+        const draw = (time: number) => {
+            frame.current = null;
+            const viewport = viewportRef.current;
+            const world = worldRef.current;
+            if (!viewport || !world) return;
+            const surface = activeSurface.current;
+            const WORLD = surface.bounds;
+            const target = constrainCamera(camera.current, surface, {
+                width: viewport.clientWidth,
+                height: viewport.clientHeight,
+            });
+            camera.current = target;
+            const previous = rendered.current ?? target;
+            const progress = animate.current
+                ? 1 - Math.exp(-Math.min(40, time - (lastFrame.current || time - 16)) / 65)
+                : 1;
+            const interpolated = constrainCamera(
+                {
+                    x: previous.x + (target.x - previous.x) * progress,
+                    y: previous.y + (target.y - previous.y) * progress,
+                    zoom: previous.zoom + (target.zoom - previous.zoom) * progress,
+                },
+                surface,
+                { width: viewport.clientWidth, height: viewport.clientHeight },
+            );
+            const pending =
+                Math.abs(interpolated.zoom - target.zoom) > 0.0001 ||
+                Math.abs(interpolated.x - target.x) > 0.1 ||
+                Math.abs(interpolated.y - target.y) > 0.1;
+            const next = pending ? interpolated : target;
+            rendered.current = next;
+            const dt = Math.min(40, time - (lastFrame.current || time - 16));
+            const desired = edgeHeld.current ? edgeTarget.current : { x: 0, y: 0 };
+            const edgeProgress = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                ? 1
+                : 1 - Math.exp(-dt / CANVAS_RULES.edgeReturnMs);
+            const edgeAxis = (value: number, target: number) =>
+                Math.abs(target - value) < 0.1 ? target : value + (target - value) * edgeProgress;
+            edge.current = {
+                x: edgeAxis(edge.current.x, desired.x),
+                y: edgeAxis(edge.current.y, desired.y),
             };
-            frame.current = requestAnimationFrame(draw);
-        },
-        [surface, WORLD.width, WORLD.height],
-    );
+            lastFrame.current = time;
+            const visual = { x: next.x + edge.current.x, y: next.y + edge.current.y };
+            const { top, header } = surface.spread ?? headerBounds.current;
+            const start = visual.y + top * next.zoom;
+            const overlap = String(start < header);
+            if (viewport.dataset.overlap !== overlap) viewport.dataset.overlap = overlap;
+            if (surface.spread) {
+                const { height, controls } = surface.spread;
+                const bottomOverlap = String(start + height * next.zoom > controls);
+                if (viewport.dataset.bottomOverlap !== bottomOverlap)
+                    viewport.dataset.bottomOverlap = bottomOverlap;
+            }
+            world.dataset.edgeX = String(edge.current.x);
+            world.dataset.edgeY = String(edge.current.y);
+            world.dataset.logicalX = String(next.x);
+            world.dataset.logicalY = String(next.y);
+            world.style.transform = `translate3d(${visual.x}px, ${visual.y}px, 0) scale(${next.zoom})`;
+            world.style.width = `${WORLD.width}px`;
+            world.style.height = `${WORLD.height}px`;
+            viewport.style.backgroundSize = `${CANVAS_RULES.gridSize * next.zoom}px ${CANVAS_RULES.gridSize * next.zoom}px`;
+            viewport.style.backgroundPosition = `${visual.x}px ${visual.y}px`;
+            const mapWindow = mapWindowRef.current;
+            if (mapWindow) {
+                mapWindow.hidden =
+                    viewport.clientWidth >= WORLD.width * next.zoom &&
+                    viewport.clientHeight >= WORLD.height * next.zoom;
+                mapWindow.style.left = `${Math.max(0, -next.x / next.zoom / WORLD.width) * 100}%`;
+                mapWindow.style.top = `${Math.max(0, -next.y / next.zoom / WORLD.height) * 100}%`;
+                mapWindow.style.width = `${Math.min(1, viewport.clientWidth / next.zoom / WORLD.width) * 100}%`;
+                mapWindow.style.height = `${Math.min(1, viewport.clientHeight / next.zoom / WORLD.height) * 100}%`;
+            }
+            const returning = Boolean(edge.current.x || edge.current.y);
+            const edgePending =
+                Math.abs(edge.current.x - desired.x) > 0.1 ||
+                Math.abs(edge.current.y - desired.y) > 0.1;
+            world.dataset.cameraMoving = String((animate.current && pending) || returning);
+            if ((animate.current && pending) || edgePending || (returning && !edgeHeld.current))
+                frame.current = requestAnimationFrame(draw);
+            else {
+                animate.current = false;
+                lastFrame.current = 0;
+            }
+        };
+        frame.current = requestAnimationFrame(draw);
+    }, []);
     const clearEdge = useCallback(() => {
         if (edgeTimer.current !== undefined) clearTimeout(edgeTimer.current);
         edge.current = { x: 0, y: 0 };
@@ -152,7 +183,7 @@ export function useCanvasCamera(
         (requested: Camera, accumulate = false) => {
             const viewport = viewportRef.current;
             if (!viewport) return;
-            const bounded = constrainCamera(requested, surface, {
+            const bounded = constrainCamera(requested, activeSurface.current, {
                 width: viewport.clientWidth,
                 height: viewport.clientHeight,
             });
@@ -171,7 +202,7 @@ export function useCanvasCamera(
             camera.current = bounded;
             paint();
         },
-        [surface, paint, clearEdge],
+        [paint, clearEdge],
     );
     useEffect(() => {
         if (!panEnabled) {
@@ -207,9 +238,30 @@ export function useCanvasCamera(
         [paint, clearEdge],
     );
     const fit = useCallback(() => {
+        const WORLD = activeSurface.current.bounds;
         const viewport = viewportRef.current;
         if (!viewport) return;
         clearEdge();
+        const content = feedContent?.current;
+        if (content) {
+            const width = viewport.clientWidth;
+            const zoom = CANVAS_RULES.plazaZoom;
+            // Reserve header space only for the initial composition, never as a clip.
+            const { header = 0, top = content.offsetTop } = activeSurface.current.spread ?? {};
+            const lead = content.querySelector<HTMLElement>("[data-camera-focus]");
+            const gap = lead ? (width < 700 ? 40 : 64) : width < 700 ? 18 : 30;
+            const center = lead
+                ? (WORLD.width - content.offsetWidth) / 2 + lead.offsetLeft + lead.offsetWidth / 2
+                : WORLD.width / 2;
+            camera.current = {
+                x: width / 2 - center * zoom,
+                y: header + gap - (top + (lead?.offsetTop ?? 0)) * zoom,
+                zoom,
+            };
+            setZoom(zoom);
+            paint(true);
+            return;
+        }
         const next = clampZoom(
             Math.min(
                 1,
@@ -224,7 +276,18 @@ export function useCanvasCamera(
         };
         setZoom(next);
         paint(true);
-    }, [paint, clearEdge]);
+    }, [paint, clearEdge, feedContent]);
+    // A resize can reach the camera before the measured world is committed.
+    // Reframe once the final bounds are available.
+    useLayoutEffect(() => {
+        const resized =
+            activeSurface.current.bounds.width !== surface.bounds.width ||
+            activeSurface.current.spread?.header !== surface.spread?.header ||
+            activeSurface.current.spread?.top !== surface.spread?.top;
+        activeSurface.current = surface;
+        if (resized && feedContent?.current) fit();
+        else paint();
+    }, [surface, paint, feedContent, fit]);
     const zoomAt = useCallback(
         (factor: number, point?: Point) => {
             const viewport = viewportRef.current;
@@ -233,11 +296,7 @@ export function useCanvasCamera(
             const origin = point ?? { x: viewport.clientWidth / 2, y: viewport.clientHeight / 2 };
             const previous = camera.current;
             const next = clampZoom(previous.zoom * factor);
-            camera.current = {
-                x: origin.x - ((origin.x - previous.x) * next) / previous.zoom,
-                y: origin.y - ((origin.y - previous.y) * next) / previous.zoom,
-                zoom: next,
-            };
+            camera.current = zoomFrom(activeSurface.current, previous, next, origin);
             setZoom(next);
             paint(true);
         },
@@ -266,6 +325,20 @@ export function useCanvasCamera(
         viewport.scrollTop = 0;
         const saved = positions?.get(key);
         const resize = () => {
+            if (!feedContent) {
+                const filters =
+                    viewport.parentElement?.querySelector<HTMLElement>(".community-filters");
+                headerBounds.current = {
+                    top:
+                        worldRef.current?.querySelector<HTMLElement>(".community-canvas__content")
+                            ?.offsetTop ?? 0,
+                    header: filters
+                        ? filters.offsetTop + filters.offsetHeight
+                        : parseFloat(
+                              getComputedStyle(viewport).getPropertyValue("--community-nav-height"),
+                          ) || 0,
+                };
+            }
             if (
                 saved &&
                 saved.width === viewport.clientWidth &&
@@ -274,6 +347,10 @@ export function useCanvasCamera(
                 camera.current = { ...saved.camera };
                 setZoom(saved.camera.zoom);
                 paint();
+                return;
+            }
+            if (feedContent?.current) {
+                fit();
                 return;
             }
             viewport.clientWidth < 700 && initialFocus
@@ -330,10 +407,10 @@ export function useCanvasCamera(
         viewport.addEventListener("wheel", wheel, { passive: false });
         resize();
         return () => {
-            if (positions) {
+            if (positions && rendered.current) {
                 if (positions.size >= 32) positions.delete(positions.keys().next().value!);
                 positions.set(key, {
-                    camera: { ...(rendered.current ?? camera.current) },
+                    camera: { ...rendered.current },
                     width: viewport.clientWidth,
                     height: viewport.clientHeight,
                 });
@@ -348,12 +425,30 @@ export function useCanvasCamera(
             pointers.current.clear();
             if (edgeTimer.current !== undefined) clearTimeout(edgeTimer.current);
         };
-    }, [fit, focus, move, zoomAt, initialFocus, initialOverview, positions, key, paint]);
+    }, [
+        fit,
+        focus,
+        move,
+        zoomAt,
+        initialFocus,
+        initialOverview,
+        positions,
+        key,
+        paint,
+        feedContent,
+    ]);
     const beginGesture = () => {
         gesture.current = { camera: { ...camera.current }, points: [...pointers.current.values()] };
     };
+    const selectionStart = useRef<Point | null>(null);
     const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-        if (event.button !== 0 || (event.pointerType !== "touch" && !panEnabled)) return;
+        if (event.button !== 0) return;
+        selectionStart.current = null;
+        if (event.pointerType !== "touch" && !panEnabled) {
+            suppressClick.current = false;
+            selectionStart.current = { x: event.clientX, y: event.clientY };
+            return;
+        }
         if (!pointers.current.size) suppressClick.current = false;
         if (rendered.current) camera.current = { ...rendered.current };
         animate.current = false;
@@ -392,11 +487,7 @@ export function useCanvasCamera(
                 x: (current[0].x + current[1].x) / 2 - bounds.left,
                 y: (current[0].y + current[1].y) / 2 - bounds.top,
             };
-            camera.current = {
-                x: midpoint.x - ((origin.x - start.camera.x) * next) / start.camera.zoom,
-                y: midpoint.y - ((origin.y - start.camera.y) * next) / start.camera.zoom,
-                zoom: next,
-            };
+            camera.current = zoomFrom(activeSurface.current, start.camera, next, origin, midpoint);
         } else
             camera.current = {
                 ...start.camera,
@@ -406,7 +497,10 @@ export function useCanvasCamera(
         applyPan(camera.current);
     };
     const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
-        if (suppressClick.current) {
+        const start = selectionStart.current;
+        selectionStart.current = null;
+        const dragged = start && distance(start, { x: event.clientX, y: event.clientY }) > 5;
+        if (event.detail !== 0 && (suppressClick.current || dragged)) {
             suppressClick.current = false;
             event.preventDefault();
             event.stopPropagation();
@@ -446,6 +540,7 @@ export function useCanvasCamera(
     };
     const mapDragging = useRef(false);
     const navigateMap = (element: HTMLButtonElement, clientX: number, clientY: number) => {
+        const WORLD = activeSurface.current.bounds;
         const rect = element.getBoundingClientRect();
         const viewport = viewportRef.current;
         if (!viewport) return;

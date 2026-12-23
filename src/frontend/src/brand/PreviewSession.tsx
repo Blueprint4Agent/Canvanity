@@ -4,6 +4,7 @@ import { AuthContext } from "../hooks/useAuth";
 import { CommunityApiProvider } from "../hooks/api/useCommunityApi";
 import { InterestCatalogProvider } from "../hooks/api/interests/useInterestCatalog";
 import { CanvasSnapshotCacheProvider } from "../hooks/useCanvasSnapshotCache";
+import { KeyboardShortcutsProvider } from "../hooks/useKeyboardShortcuts";
 import { author } from "./examples";
 import { createPreviewApi } from "./previewApi";
 
@@ -62,7 +63,7 @@ export function PreviewSession({ children }: { children: ReactNode }) {
                 <CommunityApiProvider value={api}>
                     <InterestCatalogProvider>
                         <CanvasSnapshotCacheProvider owner="preview">
-                            {children}
+                            <KeyboardShortcutsProvider>{children}</KeyboardShortcutsProvider>
                         </CanvasSnapshotCacheProvider>
                     </InterestCatalogProvider>
                 </CommunityApiProvider>

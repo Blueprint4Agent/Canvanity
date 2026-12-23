@@ -2,8 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { parsePath, Router, type Navigator, type To } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useToast } from "../hooks/useToast";
+import { PLAZA_FILTER_LIMIT } from "../utils/plazaFilters";
 import { publicPath } from "../utils/basePath";
-import { defaultBoard, defaultShelf } from "./examples";
+import { defaultBoard, defaultShelf, interests, previewTags } from "./examples";
 
 export const previews = {
     home: "/home",
@@ -13,6 +14,7 @@ export const previews = {
     posts: "/b/" + defaultBoard + "/posts",
     shelf: "/b/" + defaultBoard + "/s/" + defaultShelf,
     profile: "/profile",
+    settings: "/settings",
 };
 
 function slug(value: string | null, fallback: string) {
@@ -34,6 +36,17 @@ function readLocation() {
             ? paths[preview as keyof typeof paths]
             : paths.home;
     for (const key of ["preview", "board", "shelf"]) params.delete(key);
+    if (pathname === previews.home) {
+        // Older shared links can contain more filters than the toolbar accepts.
+        for (const key of ["interest_id", "tag_id"]) {
+            const catalog = key === "interest_id" ? interests : previewTags;
+            const ids = [...new Set(params.getAll(key))].filter((id) =>
+                catalog.some((item) => item.id === id),
+            );
+            params.delete(key);
+            for (const id of ids.slice(0, PLAZA_FILTER_LIMIT)) params.append(key, id);
+        }
+    }
     return {
         pathname,
         search: params.size ? "?" + params.toString() : "",
@@ -48,6 +61,7 @@ export function previewName(path: string) {
         if (path.includes("/s/")) return "shelf";
         return path.endsWith("/posts") ? "posts" : "board-home";
     }
+    if (path === "/settings") return "settings";
     if (path === "/profile") return "profile";
     if (path === "/board") return "board";
     if (path === "/my-canvas") return "my-canvas";
@@ -64,7 +78,8 @@ function href(to: To) {
         if (shelf && shelf !== defaultShelf) params.set("shelf", shelf);
     }
     for (const [key, value] of new URLSearchParams(search)) {
-        if (["tag_id", "interest_id", "shelf_id", "search"].includes(key)) params.set(key, value);
+        if (["tag_id", "interest_id", "shelf_id", "search", "kind", "section"].includes(key))
+            params.append(key, value);
     }
     return publicPath("brand") + "?" + params.toString() + hash;
 }

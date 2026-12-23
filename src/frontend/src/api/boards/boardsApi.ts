@@ -29,10 +29,11 @@ export async function listBoards(
     mine: boolean,
     cursor: string | undefined,
     signal: AbortSignal,
+    { interest_id, limit = 6 }: { interest_id?: string; limit?: number } = {},
 ): Promise<BoardPage> {
     const { data, error } = await apiClient.GET("/api/v1/boards", {
         headers: getAuthHeader(),
-        params: { query: { q, mine, cursor, limit: 6 } },
+        params: { query: { q, mine, cursor, interest_id, limit } },
         signal,
         cache: "no-store",
     });

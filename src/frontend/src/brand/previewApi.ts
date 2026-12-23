@@ -1,7 +1,7 @@
 import { BoardRequestError } from "../api/boards/boardsApi";
 import { FeedRequestError } from "../api/canvasFeed/canvasFeedError";
 import type { CommunityApi } from "../hooks/api/useCommunityApi";
-import { createExamples, interests, makeBoard } from "./examples";
+import { author, createExamples, interests, makeBoard } from "./examples";
 
 function page<T>(rows: T[], cursor?: string | null) {
     const start = Number(cursor ?? 0);
@@ -24,12 +24,10 @@ export function createPreviewApi(): CommunityApi {
             async listBoards(q, mine, cursor) {
                 return page(
                     homes
-                        .filter((home) => !mine || home.membership)
+                        .filter((home) => !mine || home.board.owner_id === author.id)
                         .map((home) => home.board)
                         .filter((board) =>
-                            (board.name + " " + board.description)
-                                .toLocaleLowerCase()
-                                .includes(q.toLocaleLowerCase()),
+                            board.name.toLocaleLowerCase().includes(q.toLocaleLowerCase()),
                         ),
                     cursor,
                 );

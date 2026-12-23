@@ -1,4 +1,4 @@
-import { ArrowUpRight, Lock, Plus } from "lucide-react";
+import { ArrowUpRight, Lock, Plus, Search, UserRound, LayoutGrid } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -9,7 +9,7 @@ import {
     ButtonLink,
     InputField,
     InlineMessage,
-    SegmentedControl,
+    Tooltip,
     Spinner,
 } from "../../components/ui";
 import { useInterestCatalog } from "../../hooks/api/interests/useInterestCatalog";
@@ -41,6 +41,65 @@ export function BoardPage() {
         <>
             <CommunityCanvas
                 label="Board"
+                overlay={
+                    <form
+                        className="community-filters board-list-tools"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            setQuery(input.trim());
+                            setCursors([undefined]);
+                        }}
+                    >
+                        <InputField
+                            label={t("boards.search")}
+                            type="search"
+                            placeholder={t("boards.search")}
+                            value={input}
+                            onValueChange={setInput}
+                            maxLength={200}
+                        />
+                        <Tooltip content={t("boards.searchAction")} side="bottom">
+                            <Button
+                                appearance="canvas"
+                                iconOnly
+                                type="submit"
+                                aria-label={t("boards.searchAction")}
+                                disabled={!boards.available}
+                            >
+                                <Search size={16} />
+                            </Button>
+                        </Tooltip>
+                        {user && (
+                            <div
+                                role="group"
+                                aria-label={t("boards.filter")}
+                                className="board-scope"
+                            >
+                                {[false, true].map((owned) => {
+                                    const Icon = owned ? UserRound : LayoutGrid;
+                                    const name = t(owned ? "boards.mine" : "boards.all");
+                                    return (
+                                        <Tooltip key={name} content={name} side="bottom">
+                                            <Button
+                                                appearance="canvas"
+                                                iconOnly
+                                                type="button"
+                                                aria-label={name}
+                                                aria-pressed={mine === owned}
+                                                onClick={() => {
+                                                    setMine(owned);
+                                                    setCursors([undefined]);
+                                                }}
+                                            >
+                                                <Icon size={16} />
+                                            </Button>
+                                        </Tooltip>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </form>
+                }
                 contentVersion={JSON.stringify([
                     "boards",
                     i18n.resolvedLanguage,
@@ -73,39 +132,6 @@ export function BoardPage() {
                     </div>
                 </header>
                 <section className="board-directory" aria-label={t("boards.directory")}>
-                    <form
-                        className="board-list-tools"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            setQuery(input.trim());
-                            setCursors([undefined]);
-                        }}
-                    >
-                        <InputField
-                            label={t("boards.search")}
-                            type="search"
-                            value={input}
-                            onValueChange={setInput}
-                            maxLength={200}
-                        />
-                        <Button type="submit" disabled={!boards.available}>
-                            {t("boards.searchAction")}
-                        </Button>
-                        {user ? (
-                            <SegmentedControl
-                                label={t("boards.filter")}
-                                options={[
-                                    { value: "all", label: t("boards.all") },
-                                    { value: "mine", label: t("boards.mine") },
-                                ]}
-                                value={mine ? "mine" : "all"}
-                                onChange={(value) => {
-                                    setMine(value === "mine");
-                                    setCursors([undefined]);
-                                }}
-                            />
-                        ) : null}
-                    </form>
                     {authLoading || boards.loading ? <Spinner label={t("boards.loading")} /> : null}
                     {boards.error ? (
                         <div className="board-feedback">

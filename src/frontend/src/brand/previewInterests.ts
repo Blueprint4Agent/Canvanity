@@ -1,4 +1,4 @@
-// Test fixture matching the approved migration catalog; runtime options come from the API.
+// Shared by the offline preview and browser fixtures. Live pages fetch the API catalog.
 export const interestCatalog = {
     items: [
         {

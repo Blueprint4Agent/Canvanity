@@ -49,19 +49,16 @@ test("board widget, shelf pagination, preview and back restore the correct feed"
     await expect(page.locator(".feed-card")).toContainText(feedItems[0].canvas.title);
 });
 
-test("Plaza combines interest and tag, clears stale responses and handles invalid cursors", async ({
+test("Plaza combines interest and tag without following a second cursor", async ({
     page,
 }, info) => {
-    // Given: a request for an expired cursor returns a typed error.
+    // Given: the server offers more results than fit on one spread.
     await setup(page, null);
     await page.route("**/tags?*", (route) => route.fulfill({ json: { items: [tag] } }));
     await page.route("**/api/v1/canvases?*", (route) => {
         const query = new URL(route.request().url()).searchParams;
-        if (query.has("cursor"))
-            return route.fulfill({
-                status: 422,
-                json: { detail: { error: "CANVAS_INVALID_CURSOR" } },
-            });
+        expect(query.has("cursor")).toBe(false);
+        expect(query.get("limit")).toBe("7");
         return route.fulfill({
             json: {
                 items:
@@ -86,9 +83,8 @@ test("Plaza combines interest and tag, clears stale responses and handles invali
     await page.getByRole("button", { name: "태그 검색", exact: true }).click();
     await page.getByRole("button", { name: "#sketch", exact: true }).click();
     await expect(page.locator(".feed-card")).toHaveCount(1);
-    await page.getByRole("button", { name: "다음", exact: true }).click();
-    // Then: reset the cursor without discarding filters.
-    await page.getByRole("button", { name: "첫 페이지로" }).click();
+    await expect(page.locator(".board-pagination")).toHaveCount(0);
+    // Then: removing just one filter keeps the other.
     await expect(page.locator(".feed-card")).toHaveText(/작은 정원/);
     await page.getByRole("button", { name: "여행 필터 해제" }).click();
     await expect(page.locator(".feed-card")).toHaveCount(6);

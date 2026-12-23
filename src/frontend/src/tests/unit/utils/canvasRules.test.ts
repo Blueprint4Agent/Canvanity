@@ -47,6 +47,7 @@ describe("finite shared canvas contract", () => {
         expect(canvasAction({ ...base, ctrlKey: true })).toBe("zoomIn");
         expect(canvasAction({ ...base, metaKey: true, key: "-" })).toBe("zoomOut");
         expect(canvasAction({ ...base, ctrlKey: true, key: "h" })).toBeNull();
-        expect(canvasAction({ ...base, key: "H" })).toBeNull();
+        expect(canvasAction({ ...base, key: "H" })).toBe("toggleLayout");
+        expect(canvasAction({ ...base, key: "Escape" })).toBe("restoreLayout");
     });
 });

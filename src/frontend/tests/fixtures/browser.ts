@@ -1,5 +1,5 @@
-import { feedItems } from "./feed";
-import { interestCatalog } from "./interests";
+import { feedItems, tag } from "./feed";
+import { interestCatalog } from "../../src/brand/previewInterests";
 import { test as base, expect } from "@playwright/test";
 
 // Mocked browser suites must never reach a developer's configured backend.
@@ -18,6 +18,9 @@ export const test = base.extend<{ languagePreference: "en" | "ko" | null }>({
         });
         await context.route("**/api/v1/interests", (route) =>
             route.fulfill({ json: interestCatalog }),
+        );
+        await context.route("**/api/v1/tags?*", (route) =>
+            route.fulfill({ json: { items: [tag] } }),
         );
         await context.route("**/api/v1/canvases?*", (route) =>
             route.fulfill({ json: { items: feedItems, next_cursor: null } }),

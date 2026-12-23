@@ -47,6 +47,18 @@ export function useCanvasSnapshot(
                         img.decode().catch(() => undefined),
                     ),
                 );
+                // Capture the settled spread even when a quick second turn cancels the first.
+                if (surface.spread) {
+                    const entrances = node
+                        .getAnimations({ subtree: true })
+                        .filter(
+                            (animation) =>
+                                "animationName" in animation &&
+                                animation.animationName === "plaza-rise",
+                        );
+                    await Promise.allSettled(entrances.map((animation) => animation.finished));
+                    if (disposed || current !== generation.current) return;
+                }
                 await document.fonts.ready;
                 const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
                 fontCSS ??= getFontEmbedCSS(document.body).catch((error) => {
@@ -63,14 +75,14 @@ export function useCanvasSnapshot(
                     canvasHeight: Math.round((288 * WORLD.height) / WORLD.width),
                     pixelRatio: 1,
                     fontEmbedCSS,
-                    backgroundColor: background.backgroundColor,
+                    backgroundColor: surface.spread ? "transparent" : background.backgroundColor,
                     style: {
                         ["--page-enter-animation" as string]: "none",
                         transform: "none",
                         transformOrigin: "0 0",
                         transition: "none",
                         willChange: "auto",
-                        backgroundImage: background.backgroundImage,
+                        backgroundImage: surface.spread ? "none" : background.backgroundImage,
                         backgroundSize: `${CANVAS_RULES.gridSize}px ${CANVAS_RULES.gridSize}px`,
                         backgroundPosition: "0 0",
                     },

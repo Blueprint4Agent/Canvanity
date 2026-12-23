@@ -1,23 +1,53 @@
-import { Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { useMemo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { FeedResults } from "../../components/features/canvasFeed/CanvasFeed";
+import { PlazaFilter, type Facet } from "../../components/features/canvasFeed/PlazaFilter";
+import {
+    PlazaMagazine,
+    type PlazaGroups,
+    type PlazaSection,
+} from "../../components/features/canvasFeed/PlazaMagazine";
+import { plazaFilters } from "../../utils/plazaFilters";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";
 import { Button, InlineMessage, InputField, Spinner } from "../../components/ui";
-import { useCanvasFeedApi, useTagSearch } from "../../hooks/api/canvasFeed/useCanvasFeedApi";
+import type { PlazaSpread } from "../../utils/plazaSpread";
+import { usePlazaFeed } from "../../hooks/api/canvasFeed/usePlazaFeed";
+import { useTagSearch } from "../../hooks/api/canvasFeed/useCanvasFeedApi";
 import { useInterestCatalog } from "../../hooks/api/interests/useInterestCatalog";
 import { interestLabel } from "../../utils/profileInterests";
 
-export function HomePage() {
+export function HomePage({ preview }: { preview?: PlazaSpread & { groups?: PlazaGroups } }) {
     const { t, i18n } = useTranslation();
     const language = i18n.resolvedLanguage ?? "ko";
-    const [params, setParams] = useSearchParams();
+    const [search, setParams] = useSearchParams();
+    const params = useMemo(() => plazaFilters(search), [search]);
     const { state } = useLocation();
-    const interest = params.get("interest_id") || undefined;
-    const tag = params.get("tag_id") || undefined;
-    const feed = useCanvasFeedApi({ kind: "plaza" }, interest, tag);
+    const feed = usePlazaFeed(params, !preview);
+    const spread = preview ?? feed.data;
+    const [destination, setDestination] = useState<{ name: PlazaSection } | null>(null);
+    const active = preview?.groups ? (destination?.name ?? "recommended") : undefined;
+    const goToSection = (name: PlazaSection) => {
+        if (!preview?.groups) {
+            const next = new URLSearchParams(params);
+            next.delete("interest_id");
+            next.delete("tag_id");
+            next.delete("search");
+            setParams(next);
+        }
+        setDestination({ name });
+    };
+    const knownTags = [...(spread?.stories ?? []), ...(spread?.more ?? [])].flatMap(
+        (story) => story.item?.canvas.tags ?? [],
+    );
+    for (const id of params.getAll("tag_id")) {
+        const name = state?.tagNames?.[id] ?? state?.tagName;
+        if (typeof name === "string" && !knownTags.some((tag) => tag.id === id))
+            knownTags.push({ id, name });
+    }
     const catalog = useInterestCatalog();
+    const [facet, setFacet] = useState<Facet | null>(null);
+    const filterTags = useTagSearch(facet === "tag_id" || params.has("tag_id") ? "" : null);
     const [open, setOpen] = useState(false);
     const [input, setInput] = useState("");
     const [submitted, setSubmitted] = useState<string | null>(null);
@@ -29,10 +59,6 @@ export function HomePage() {
         ),
     );
     const label = (id: string) => interestLabel(id, catalog.items, language);
-    const tagName =
-        state?.tagName ??
-        feed.data?.items[0]?.canvas.tags.find((item) => item.id === tag)?.name ??
-        t("feed.tag");
     const requested = params.get("search") === "1";
     useEffect(() => {
         if (requested) setOpen(true);
@@ -59,153 +85,157 @@ export function HomePage() {
     };
     return (
         <CommunityCanvas
+            expandable
+            focusRequest={preview?.groups ? destination : null}
+            onResetFocus={preview?.groups && destination ? () => setDestination(null) : undefined}
             label={t("explore.canvasLabel")}
             onSearch={() => setOpen(true)}
             contentVersion={JSON.stringify([
                 "plaza",
                 language,
-                interest && label(interest),
-                tag,
-                tagName,
-                feed.data,
-                feed.error,
+                spread,
+                catalog.items,
                 feed.loading,
+                feed.error,
                 feed.available,
-                !!feed.previous,
             ])}
             overlay={
-                open && (
-                    <section
-                        className="explore-search"
-                        aria-label={t("feed.filter")}
-                        onKeyDown={(event) => {
-                            if (event.key === "Escape") close();
-                        }}
-                    >
-                        <form
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                if (matches.length === 1 && needle && !catalog.error)
-                                    apply("interest_id", matches[0].id);
-                                else setSubmitted(input.trim());
+                <>
+                    <header className="plaza-heading community-filters">
+                        <h1 className="sr-only" id="home-project-title">
+                            Plaza
+                        </h1>
+                        <PlazaFilter
+                            active={active}
+                            onSection={preview ? goToSection : undefined}
+                            params={params}
+                            knownTags={knownTags}
+                            catalog={catalog}
+                            tags={filterTags}
+                            facet={facet}
+                            setFacet={setFacet}
+                        />
+                    </header>
+                    {open && (
+                        <section
+                            className="explore-search"
+                            aria-label={t("feed.filter")}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape") close();
                             }}
                         >
-                            <InputField
-                                autoFocus
-                                type="search"
-                                label={t("feed.filter")}
-                                placeholder={t("explore.searchPlaceholder")}
-                                value={input}
-                                maxLength={40}
-                                onValueChange={(value) => {
-                                    setInput(value);
-                                    setSubmitted(null);
+                            <form
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    if (matches.length === 1 && needle && !catalog.error)
+                                        apply("interest_id", matches[0].id);
+                                    else setSubmitted(input.trim());
                                 }}
-                            />
-                            <Button
-                                appearance="pill-secondary"
-                                onClick={() => setSubmitted(input.trim())}
                             >
-                                {t("feed.findTag")}
-                            </Button>
-                        </form>
-                        <h3>{t("feed.interests")}</h3>
-                        <div className="explore-search__results">
-                            {catalog.loading ? (
-                                <Spinner label={t("feed.loading")} />
-                            ) : catalog.error ? (
-                                <Button onClick={catalog.reload}>{t("boards.retry")}</Button>
-                            ) : matches.length ? (
-                                matches.map((item) => (
-                                    <Button
-                                        key={item.id}
-                                        appearance="canvas"
-                                        onClick={() => apply("interest_id", item.id)}
-                                    >
-                                        {label(item.id)}
-                                    </Button>
-                                ))
-                            ) : (
-                                <p>{t("explore.noResults")}</p>
+                                <InputField
+                                    autoFocus
+                                    type="search"
+                                    label={t("feed.filter")}
+                                    placeholder={t("explore.searchPlaceholder")}
+                                    value={input}
+                                    maxLength={40}
+                                    onValueChange={(value) => {
+                                        setInput(value);
+                                        setSubmitted(null);
+                                    }}
+                                />
+                                <Button
+                                    appearance="pill-secondary"
+                                    onClick={() => setSubmitted(input.trim())}
+                                >
+                                    {t("feed.findTag")}
+                                </Button>
+                            </form>
+                            <h3>{t("feed.interests")}</h3>
+                            <div className="explore-search__results">
+                                {catalog.loading ? (
+                                    <Spinner label={t("feed.loading")} />
+                                ) : catalog.error ? (
+                                    <Button onClick={catalog.reload}>{t("boards.retry")}</Button>
+                                ) : matches.length ? (
+                                    matches.map((item) => (
+                                        <Button
+                                            key={item.id}
+                                            appearance="canvas"
+                                            onClick={() => apply("interest_id", item.id)}
+                                        >
+                                            {label(item.id)}
+                                        </Button>
+                                    ))
+                                ) : (
+                                    <p>{t("explore.noResults")}</p>
+                                )}
+                            </div>
+                            {submitted !== null && (
+                                <>
+                                    <h3>{t("feed.tag")}</h3>
+                                    <div className="explore-search__results">
+                                        {tags.loading ? (
+                                            <Spinner label={t("feed.loading")} />
+                                        ) : tags.error || !tags.available ? (
+                                            <>
+                                                <InlineMessage>
+                                                    {t("feed.unavailable")}
+                                                </InlineMessage>
+                                                <Button onClick={tags.reload}>
+                                                    {t("boards.retry")}
+                                                </Button>
+                                            </>
+                                        ) : tags.data?.length ? (
+                                            tags.data.map((item) => (
+                                                <Button
+                                                    key={item.id}
+                                                    appearance="canvas"
+                                                    onClick={() =>
+                                                        apply("tag_id", item.id, item.name)
+                                                    }
+                                                >
+                                                    #{item.name}
+                                                </Button>
+                                            ))
+                                        ) : (
+                                            <p>{t("feed.noTags")}</p>
+                                        )}
+                                    </div>
+                                </>
                             )}
-                        </div>
-                        {submitted !== null && (
-                            <>
-                                <h3>{t("feed.tag")}</h3>
-                                <div className="explore-search__results">
-                                    {tags.loading ? (
-                                        <Spinner label={t("feed.loading")} />
-                                    ) : tags.error || !tags.available ? (
-                                        <>
-                                            <InlineMessage>{t("feed.unavailable")}</InlineMessage>
-                                            <Button onClick={tags.reload}>
-                                                {t("boards.retry")}
-                                            </Button>
-                                        </>
-                                    ) : tags.data?.length ? (
-                                        tags.data.map((item) => (
-                                            <Button
-                                                key={item.id}
-                                                appearance="canvas"
-                                                onClick={() => apply("tag_id", item.id, item.name)}
-                                            >
-                                                #{item.name}
-                                            </Button>
-                                        ))
-                                    ) : (
-                                        <p>{t("feed.noTags")}</p>
-                                    )}
-                                </div>
-                            </>
-                        )}
-                        <Button
-                            appearance="canvas"
-                            iconOnly
-                            aria-label={t("explore.closeSearch")}
-                            onClick={close}
-                        >
-                            <X size={16} />
-                        </Button>
-                    </section>
-                )
+                            <Button
+                                appearance="canvas"
+                                iconOnly
+                                aria-label={t("explore.closeSearch")}
+                                onClick={close}
+                            >
+                                <X size={16} />
+                            </Button>
+                        </section>
+                    )}
+                </>
             }
         >
             <div className="plaza-feed">
-                <header className="community-heading">
-                    <h1 id="home-project-title">Plaza</h1>
-                    <p className="explore-intro__tagline">{t("explore.tagline")}</p>
-                    <div className="feed-links">
-                        <Button
-                            appearance="pill-secondary"
-                            aria-expanded={open}
-                            onClick={() => (open ? close() : setOpen(true))}
-                        >
-                            <Search size={17} />
-                            {t("feed.filter")}
-                        </Button>
-                        {interest && (
-                            <Button
-                                appearance="canvas"
-                                onClick={() => apply("interest_id")}
-                                aria-label={t("feed.remove", { value: label(interest) })}
-                            >
-                                {label(interest)}
-                                <X size={16} />
-                            </Button>
-                        )}
-                        {tag && (
-                            <Button
-                                appearance="canvas"
-                                onClick={() => apply("tag_id")}
-                                aria-label={t("feed.remove", { value: tagName })}
-                            >
-                                #{tagName}
-                                <X size={16} />
-                            </Button>
-                        )}
+                {spread ? (
+                    <PlazaMagazine
+                        {...spread}
+                        active={active}
+                        filtered={!!preview || params.has("interest_id") || params.has("tag_id")}
+                    />
+                ) : feed.loading ? (
+                    <Spinner label={t("feed.loading")} />
+                ) : !feed.available ? (
+                    <InlineMessage>{t("boards.offline")}</InlineMessage>
+                ) : (
+                    <div className="board-feedback">
+                        <InlineMessage tone="error">
+                            {t(`feed.${feed.error ?? "unavailable"}`)}
+                        </InlineMessage>
+                        <Button onClick={feed.reload}>{t("boards.retry")}</Button>
                     </div>
-                </header>
-                <FeedResults feed={feed} />
+                )}
             </div>
         </CommunityCanvas>
     );

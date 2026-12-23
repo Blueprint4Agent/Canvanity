@@ -13,7 +13,7 @@ export async function listCanvases(
     filters: Pick<Query, "cursor" | "interest_id" | "tag_id">,
     signal: AbortSignal,
 ): Promise<FeedPage> {
-    const query = { ...filters, limit: 6, sort: "latest" as const };
+    const query = { ...filters, limit: source.kind === "plaza" ? 7 : 6, sort: "latest" as const };
     const options = { signal, cache: "no-store" as const, headers: getAuthHeader() };
     const { data, response, error } =
         source.kind === "shelf"

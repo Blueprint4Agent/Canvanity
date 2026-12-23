@@ -1,3 +1,5 @@
+import { plazaSpread, type PlazaSpread } from "../utils/plazaSpread";
+import { interestCatalog } from "./previewInterests";
 import type { User } from "../api/auth/authApi";
 import type { BoardCreateInput, BoardHome, BoardSummary } from "../api/boards/boardsApi";
 import type { FeedItem } from "../api/canvasFeed/canvasFeedApi";
@@ -9,25 +11,20 @@ export const author: User = {
     handle: "yoon.draws",
     bio: "서울의 오래된 건물과 골목을 그립니다. 주말에는 작은 드로잉 모임을 열어요.",
     location: "KR:11",
-    interests: ["drawing", "travel", "design"],
+    interests: ["art", "travel", "design"],
     email: "yoon@example.com",
     created_at: "2025-03-14T07:00:00Z",
     has_password: false,
     is_verified: true,
 };
 
-export const interests = [
-    { id: "drawing", name_ko: "드로잉", name_en: "Drawing", aliases: ["그림", "스케치"] },
-    { id: "travel", name_ko: "여행", name_en: "Travel" },
-    { id: "design", name_ko: "디자인", name_en: "Design" },
-    { id: "books", name_ko: "독서", name_en: "Books", aliases: ["책"] },
-];
+export const interests = interestCatalog.items;
 
 const descriptions = [
-    ["sketch", "도시 스케치", "같은 풍경을 서로 다른 선으로 기록해요.", "drawing"],
-    ["weekend", "주말 여행자", "기차로 다녀온 작은 도시와 걷기 좋은 길.", "travel"],
+    ["sketch", "골목 화첩", "산책하다 멈춰 선 풍경을 한 장씩 그려요.", "art"],
+    ["weekend", "기차로 하루 여행", "역에서 시작하는 당일치기 코스를 나눠요.", "travel"],
     ["type", "글자 수집실", "거리의 간판부터 책 표지까지, 눈에 남은 타이포그래피.", "design"],
-    ["reading", "밤의 독서 모임", "잠들기 전 읽은 책을 함께 이야기하는 곳.", "books"],
+    ["reading", "밤의 독서 모임", "잠들기 전 읽은 책을 함께 이야기하는 곳.", "reading"],
 ];
 
 export const defaultBoard = descriptions[0][0];
@@ -111,18 +108,18 @@ const entries: [number, number, string, string, string][] = [
         "서울 타이포그래피",
     ],
     [
-        0,
-        0,
-        "창가에 앉아 그린 오후",
-        "유리 너머로 겹쳐 보이는 풍경을 두 가지 색으로 나눠 그렸어요.",
-        "수채화 카페",
-    ],
-    [
         3,
         0,
         "한 문장을 오래 읽는 법",
         "같은 문장을 일주일 간격으로 다시 필사하며 달라진 생각들.",
         "필사 에세이",
+    ],
+    [
+        0,
+        0,
+        "창가에 앉아 그린 오후",
+        "유리 너머로 겹쳐 보이는 풍경을 두 가지 색으로 나눠 그렸어요.",
+        "수채화 카페",
     ],
     [
         0,
@@ -211,6 +208,83 @@ const entries: [number, number, string, string, string][] = [
     ],
 ];
 
+// Pick one story per subject so its illustration is never repeated on a spread.
+export function createPreviewSpread(random = Math.random) {
+    const pick = <T>(items: T[]) => items.splice(Math.floor(random() * items.length), 1)[0];
+    const topics = descriptions.map((_, index) => index);
+    // createExamples assigns publication dates in descending entry order.
+    const story = ([topic, , title, , keywords]: (typeof entries)[number]) => {
+        const [slug, board] = descriptions[topic];
+        return { slug, title, board, tags: keywords.split(" ") };
+    };
+    const latest = entries.slice(0, 3).map(story);
+    const pool = entries.slice(latest.length);
+    const posts = topics.map((topic) => pool.filter(([board]) => board === topic));
+    const canvas = (topic: number) => {
+        const available = posts[topic].length ? posts[topic] : posts.find((items) => items.length)!;
+        return story(pick(available));
+    };
+    const total = 5 + Math.floor(random() * 3);
+    const count = total === 5 || (total === 6 && random() < 0.5) ? 3 : 4;
+    const subjects = Array.from({ length: count }, () => pick(topics));
+    // Keep panoramas in one of the wide positions.
+    const coast = subjects.findIndex((topic) => descriptions[topic][0] === "weekend");
+    if (coast > 1) [subjects[1], subjects[coast]] = [subjects[coast], subjects[1]];
+    const stories = subjects.map(canvas);
+    const remaining = descriptions.map((_, index) => index);
+    const more: typeof stories = Array.from({ length: total - count }, () =>
+        canvas(pick(remaining)),
+    );
+    // Mock only. Draw from the remaining posts so no canvas appears twice.
+    const popular = (stories[0].slug === "weekend" ? [3, 1, 0, 2] : [1, 0, 2, 3]).map(canvas);
+    const subscriptions = [0, 3, 2].map(canvas);
+    // The two smaller covers share the middle column, one above the other.
+    const boards = [...descriptions];
+    const outer = [18, 23];
+    const inner = [10, 13];
+    const staggerLeft = random() < 0.5;
+    const suggestedBoards = [pick(outer), pick(inner), pick(inner), pick(outer)].map((base, i) => {
+        const [slug, name, description] = pick(boards);
+        return {
+            slug,
+            name,
+            description,
+            diameter: base + random() * 2,
+            offset: random() * 10,
+            alignStart: (i === 1) === staggerLeft,
+        };
+    });
+    return { stories, more, groups: { popular, subscriptions, latest, suggestedBoards } };
+}
+
+export const previewTags = [...new Set(entries.flatMap((entry) => entry[4].split(" ")))].map(
+    (name, i) => ({
+        id: id(300 + i),
+        name,
+    }),
+);
+
+type Spread = ReturnType<typeof createPreviewSpread>;
+
+export function filterPreviewSpread(spread: Spread, params: URLSearchParams): Spread | PlazaSpread {
+    const interests = params.getAll("interest_id");
+    const tagIds = params.getAll("tag_id");
+    if (!interests.length && !tagIds.length) return spread;
+    const selectedTags = previewTags
+        .filter((tag) => tagIds.includes(tag.id))
+        .map((tag) => tag.name);
+    const matches = (topic: number) =>
+        !interests.length || interests.includes(descriptions[topic][3]);
+    const canvases = entries.flatMap(([topic, , title, , keywords]) => {
+        const tags = keywords.split(" ");
+        if (!matches(topic) || (tagIds.length && !tags.some((tag) => selectedTags.includes(tag))))
+            return [];
+        const [slug, board] = descriptions[topic];
+        return [{ slug, title, board, tags }];
+    });
+    return plazaSpread(canvases);
+}
+
 export function createExamples() {
     const homes = descriptions.map(([slug, name, description, interest], i) => {
         const home = makeBoard(
@@ -223,15 +297,12 @@ export function createExamples() {
                 join_policy: "open",
             },
             i + 1,
-            i + 2,
+            i === 0 ? author.id : i + 2,
         );
         if (i % 2) home.membership = null;
         return home;
     });
-    const tags = [...new Set(entries.flatMap((entry) => entry[4].split(" ")))].map((name, i) => ({
-        id: id(300 + i),
-        name,
-    }));
+    const tags = previewTags;
     const posts: FeedItem[] = entries.map(([b, s, title, summary, keywords], i) => {
         const { board, shelves } = homes[b];
         const shelf = shelves[s];

@@ -103,8 +103,8 @@ test("shared card appearance preserves finite home card geometry", async ({ page
     await expect(topic).toBeVisible();
     await expect(page.locator(".explore-world")).toHaveAttribute("data-camera-moving", "false");
     const photo = (await topic.boundingBox())!;
-    const following = (await page.locator(".feed-card").nth(3).boundingBox())!;
-    expect(following.y).toBeGreaterThan(photo.y + photo.height + 20);
+    const following = (await page.locator(".feed-card").nth(1).boundingBox())!;
+    expect(following.x).toBeGreaterThan(photo.x + photo.width);
 });
 
 test("capsule variants keep their shape and shortcut hover paints one surface", async ({

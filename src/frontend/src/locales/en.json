@@ -1,5 +1,7 @@
 {
     "previewPages": {
+        "settings": "Settings",
+        "liveOnly": "Support and API key management are available in the live app.",
         "outside": "This menu is unavailable in the preview.",
         "badge": "Demo",
         "title": "Page previews",
@@ -1559,6 +1561,8 @@
         "tools": "Canvas tools",
         "select": "Select",
         "pan": "Pan",
+        "hideLayout": "Hide layout",
+        "restoreHint": "Press H or Esc to show the layout again.",
         "panHold": "Hold Space to pan",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
@@ -1571,6 +1575,21 @@
         "snapshotLoading": "Preparing minimap",
         "retrySnapshot": "Refresh minimap",
         "tagline": "Space for every idea."
+    },
+    "plaza": {
+        "suggestedBoards": "Suggested boards",
+        "moreBoards": "More boards",
+        "recommended": "Recommended",
+        "popular": "Popular",
+        "subscriptions": "Subscriptions",
+        "latest": "New canvases",
+        "interestLimit": "You can select up to {{limit}} interests.",
+        "tagLimit": "You can select up to {{limit}} tags.",
+        "noMatches": "No matching content",
+        "filter": "Filter Plaza",
+        "board": "Board",
+        "canvas": "Canvas",
+        "interests": "Interests"
     },
     "feed": {
         "boardPosts": "All board posts",

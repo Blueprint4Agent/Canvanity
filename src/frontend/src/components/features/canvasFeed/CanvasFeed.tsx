@@ -1,44 +1,58 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { ArrowUpRight, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CanvasFeed, FeedItem } from "../../../hooks/api/canvasFeed/useCanvasFeedApi";
 import { formatDateYYYYMMDD } from "../../../utils/date";
 import { Button, ButtonLink, InlineMessage, Modal, Spinner } from "../../ui";
 
-function CanvasCard({ item }: { item: FeedItem }) {
+export const StaticFeed = createContext(false);
+
+export function CanvasCard({ item, plaza = false }: { item: FeedItem; plaza?: boolean }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const { board, shelf, canvas, published_at } = item;
     const boardPath = `/b/${board.slug}`;
+    const example = useContext(StaticFeed);
+    const body = plaza ? null : (
+        <>
+            <span className="feed-card__meta">
+                {canvas.visibility === "members" && (
+                    <Lock size={15} aria-label={t("feed.members")} />
+                )}
+                <span>
+                    {board.name} · {shelf.name}
+                </span>
+                <time dateTime={published_at}>{formatDateYYYYMMDD(published_at)}</time>
+            </span>
+            <strong dir="auto">{canvas.title}</strong>
+            {canvas.summary && (
+                <span className="feed-card__summary" dir="auto">
+                    {canvas.summary}
+                </span>
+            )}
+            {canvas.tags.length > 0 && (
+                <span className="feed-card__tags">
+                    {canvas.tags.map((tag) => "#" + tag.name).join("  ")}
+                </span>
+            )}
+        </>
+    );
+    if (example)
+        return (
+            <article className="feed-card">
+                <div className="feed-story">{body}</div>
+            </article>
+        );
     return (
         <>
             <Button
                 appearance="canvas-card"
-                className="feed-card"
+                className={plaza ? "plaza-open" : "feed-card"}
                 aria-label={t("feed.preview", { title: canvas.title })}
                 aria-haspopup="dialog"
                 onClick={() => setOpen(true)}
             >
-                <span className="feed-card__meta">
-                    {canvas.visibility === "members" && (
-                        <Lock size={15} aria-label={t("feed.members")} />
-                    )}
-                    <span>
-                        {board.name} · {shelf.name}
-                    </span>
-                    <time dateTime={published_at}>{formatDateYYYYMMDD(published_at)}</time>
-                </span>
-                <strong dir="auto">{canvas.title}</strong>
-                {canvas.summary && (
-                    <span className="feed-card__summary" dir="auto">
-                        {canvas.summary}
-                    </span>
-                )}
-                {canvas.tags.length > 0 && (
-                    <span className="feed-card__tags">
-                        {canvas.tags.map((tag) => "#" + tag.name).join("  ")}
-                    </span>
-                )}
+                {body}
             </Button>
             {open && (
                 <Modal
@@ -98,7 +112,7 @@ export function CanvasCards({ items }: { items: FeedItem[] }) {
     const { t } = useTranslation();
     if (!items.length)
         return (
-            <div className="board-empty">
+            <div className="board-empty feed-empty">
                 <h3>{t("boards.noCanvas")}</h3>
             </div>
         );
@@ -111,7 +125,11 @@ export function CanvasCards({ items }: { items: FeedItem[] }) {
     );
 }
 
-export function FeedResults({ feed }: { feed: CanvasFeed }) {
+function FeedStatus({
+    feed,
+}: {
+    feed: Pick<CanvasFeed, "loading" | "available" | "error" | "retry">;
+}) {
     const { t } = useTranslation();
     if (feed.loading) return <Spinner label={t("feed.loading")} />;
     if (!feed.available) return <InlineMessage>{t("boards.offline")}</InlineMessage>;
@@ -124,7 +142,12 @@ export function FeedResults({ feed }: { feed: CanvasFeed }) {
                 </Button>
             </div>
         );
-    if (!feed.data) return null;
+    return null;
+}
+
+export function FeedResults({ feed }: { feed: CanvasFeed }) {
+    const { t } = useTranslation();
+    if (!feed.data) return <FeedStatus feed={feed} />;
     return (
         <>
             <CanvasCards items={feed.data.items} />
