@@ -1,4 +1,4 @@
-import { getBasePath } from "./utils/basePath";
+import { getBasePath, publicPath } from "./utils/basePath";
 import { AccountSubscriptionProvider } from "./hooks/api/billing/useSubscriptionSnapshot";
 import { KeyboardShortcutsProvider } from "./hooks/useKeyboardShortcuts";
 import { ToastProvider } from "./hooks/useToast";
@@ -18,24 +18,34 @@ import "./styles/app.css";
 
 initializeDesktopRuntime();
 
+// Standalone previews never mount the live session, config, inbox or recovery providers.
+const BrandPreview = React.lazy(() => import("./brand/BrandPreview"));
+const preview = window.location.pathname.replace(/\/$/, "") === publicPath("brand");
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-        <BrowserRouter basename={getBasePath() || "/"}>
-            <ServerConnectivityProvider>
-                <DesktopTitleBar />
-                <ToastProvider>
-                    <AppConfigProvider>
-                        <AuthProvider>
-                            <AccountSubscriptionProvider>
-                                <ConnectivityRecovery />
-                                <KeyboardShortcutsProvider>
-                                    <App />
-                                </KeyboardShortcutsProvider>
-                            </AccountSubscriptionProvider>
-                        </AuthProvider>
-                    </AppConfigProvider>
-                </ToastProvider>
-            </ServerConnectivityProvider>
-        </BrowserRouter>
+        {preview ? (
+            <React.Suspense fallback={null}>
+                <BrandPreview />
+            </React.Suspense>
+        ) : (
+            <BrowserRouter basename={getBasePath() || "/"}>
+                <ServerConnectivityProvider>
+                    <DesktopTitleBar />
+                    <ToastProvider>
+                        <AppConfigProvider>
+                            <AuthProvider>
+                                <AccountSubscriptionProvider>
+                                    <ConnectivityRecovery />
+                                    <KeyboardShortcutsProvider>
+                                        <App />
+                                    </KeyboardShortcutsProvider>
+                                </AccountSubscriptionProvider>
+                            </AuthProvider>
+                        </AppConfigProvider>
+                    </ToastProvider>
+                </ServerConnectivityProvider>
+            </BrowserRouter>
+        )}
     </React.StrictMode>,
 );

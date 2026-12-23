@@ -41,7 +41,7 @@ type AuthContextValue = {
     revalidateSession: (options?: { force?: boolean }) => Promise<void>;
 };
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 type RoleAwareUser = User & { role?: "admin" | "manager" | "user" };
 

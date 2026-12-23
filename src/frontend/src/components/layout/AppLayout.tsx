@@ -10,12 +10,18 @@ import { MinimalHeader } from "./MinimalHeader";
 
 type AppLayoutProps = {
     children: ReactNode;
+    persistCommunityPath?: boolean;
     subscriptionTier?: SubscriptionTier | null;
     inboxUnread?: number | null;
 };
-export function AppLayout({ children, subscriptionTier, inboxUnread }: AppLayoutProps) {
+export function AppLayout({
+    children,
+    subscriptionTier,
+    inboxUnread,
+    persistCommunityPath = true,
+}: AppLayoutProps) {
     const { hasSections } = useAppNavigation();
-    const communityReturnPath = useCommunityReturnPath();
+    const communityReturnPath = useCommunityReturnPath(persistCommunityPath);
     const navigate = useNavigate();
     const location = useLocation();
     const contentRef = useRef<HTMLDivElement>(null);
