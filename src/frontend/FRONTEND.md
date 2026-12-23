@@ -679,3 +679,7 @@ ToastCard의 tone은 neutral/success/error다. useToast의 두 번째 인자 { t
 `/board`의 실제 목록·공용 개설 모달과 `/b/{slug}` 기본 홈은 useBoards/useBoardActions → 생성 타입 기반 boardsApi를 사용한다. 계정별 조회 key·요청 취소로 이전 계정 응답을 숨기고 실패한 개설 입력을 유지한다. [개설 범위와 상태](../../notes/boards.md), notes/page-families.md를 따른다.
 
 공개/open/active 보드의 비회원은 가입하거나 같은 보드를 `next`로 지정해 로그인한다. active 일반 회원은 공용 확인창에서 탈퇴한다. 요청은 boardsApi/useBoardActions를 거쳐 현재 서버 정책을 적용하고 성공 후 home을 다시 읽는다. Owner는 탈퇴 버튼을 제공하지 않으며 실패 시 확인창을 유지한다. 보드/계정 변경은 확인 상태를 초기화하고 연결 불가·진행 중 요청은 동작을 잠근다.
+
+## 커뮤니티 게시글 탐색
+
+[탐색 흐름과 상태 복원](notes/canvas.md#커뮤니티-피드)을 따른다. HomePage와 ShelfPage에서 호출하는 `useCanvasFeedApi`는 생성 타입 기반 `canvasFeedApi`를 사용한다. BoardHomePage는 홈 위젯에 포함된 공개 글을 재사용한다. `useCommunityQuery`가 계정별 요청 취소와 연결 복구를 관리하고, 카드는 전달받은 공개 글과 미리보기 열림 상태만 다룬다. 게시글 자체를 별도 전역 저장소에 복제하지 않는다.

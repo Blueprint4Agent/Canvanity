@@ -14,8 +14,15 @@ export function useCanvasSnapshot(
 ) {
     const WORLD = surface.bounds;
     const cache = useCanvasSnapshotCache();
-    const [snapshot, setSnapshot] = useState<{ owner: typeof cache; image: string } | null>(null);
-    const image = snapshot?.owner === cache ? snapshot.image : null;
+    const [snapshot, setSnapshot] = useState<{
+        owner: typeof cache;
+        image: string;
+        contentVersion: string;
+    } | null>(null);
+    const image =
+        snapshot?.owner === cache && snapshot.contentVersion === contentVersion
+            ? snapshot.image
+            : null;
     const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [retry, setRetry] = useState(0);
@@ -29,7 +36,7 @@ export function useCanvasSnapshot(
             if (!node || disposed || current !== generation.current) return;
             const existing = cache.get(key);
             if (existing && retry === 0) {
-                setSnapshot({ owner: cache, image: existing });
+                setSnapshot({ owner: cache, contentVersion, image: existing });
                 setLoading(false);
                 return;
             }
@@ -72,7 +79,7 @@ export function useCanvasSnapshot(
                 const nextImage = canvas.toDataURL("image/png");
                 if (cache.size >= 8) cache.delete(cache.keys().next().value!);
                 cache.set(key, nextImage);
-                setSnapshot({ owner: cache, image: nextImage });
+                setSnapshot({ owner: cache, contentVersion, image: nextImage });
                 setFailed(false);
             } catch {
                 if (!disposed && current === generation.current) setFailed(true);
@@ -88,7 +95,7 @@ export function useCanvasSnapshot(
             const key = JSON.stringify([contentVersion, WORLD.width, WORLD.height, theme, scheme]);
             const cached = cache.get(key);
             if (cached && retry === 0) {
-                setSnapshot({ owner: cache, image: cached });
+                setSnapshot({ owner: cache, contentVersion, image: cached });
                 setLoading(false);
                 setFailed(false);
                 return;

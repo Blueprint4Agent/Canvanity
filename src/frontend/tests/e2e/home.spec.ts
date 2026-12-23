@@ -9,7 +9,7 @@ for (const width of [320, 390, 1440])
             await setup(page, "manager", "development");
             await page.goto("/home");
             await expect(page.locator("#home-project-title")).toBeVisible();
-            await expect(page.locator(".explore-cluster")).toHaveCount(4);
+            await expect(page.locator(".feed-card")).toHaveCount(6);
             await expect(page.locator(".app-sidebar")).toHaveCount(0);
             await expect(page.locator(".app-header--minimal")).toBeVisible();
             await expect(page.getByRole("link", { name: "GitHub", exact: true })).toBeVisible();
@@ -37,11 +37,15 @@ for (const width of [320, 390, 1440])
             await expect(page.locator(".explore-zoom")).not.toHaveText("25%");
             await page.keyboard.press("/");
             await expect(page.getByRole("searchbox")).toBeFocused();
-            await page.getByRole("searchbox").fill("people");
+            await page.getByRole("searchbox").fill("Travel");
             await page.keyboard.press("Enter");
-            await expect(page.locator(".explore-selection")).toContainText("people");
+            await expect(page).toHaveURL(/interest_id=travel/);
             await page.keyboard.press("0");
-            await expect(page.locator(".explore-selection")).toHaveCount(0);
+            await expect(page.getByRole("button", { name: "Remove Travel filter" })).toBeVisible();
+            await expect(page.locator(".explore-world")).toHaveAttribute(
+                "data-camera-moving",
+                "false",
+            );
             await captureVisual(page, { path: info.outputPath("canvas.png"), fullPage: true });
         });
     }
@@ -78,7 +82,7 @@ test("camera limits, browser chord isolation, wheel and minimap use one bounded 
     for (let i = 0; i < 35; i++) await page.keyboard.press("-");
     await expect(page.locator(".explore-zoom")).toHaveText("25%");
     await expect(
-        page.locator(".explore-topic__handwriting").filter({ hasText: "The art of noticing" }),
+        page.locator(".feed-card strong").filter({ hasText: "The art of noticing" }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Zoom out", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Zoom in", exact: true }).hover();
@@ -148,7 +152,7 @@ test("zoom controls animate the actual scene and respect reduced motion", async 
     await expect(page.locator(".explore-local-heading")).toHaveCount(0);
 });
 
-test("plain vertical zoom tools and photo hover follow the minimal reference", async ({ page }) => {
+test("plain vertical zoom tools and post hover follow the minimal reference", async ({ page }) => {
     await setup(page, null, "development");
     await page.goto("/home");
     await expect(page.locator(".explore-world")).toHaveAttribute("data-camera-moving", "false");
@@ -163,7 +167,7 @@ test("plain vertical zoom tools and photo hover follow the minimal reference", a
     );
     await expect(page.locator(".explore-minimap")).toHaveCSS("border-top-width", "0px");
     await expect(page.locator(".explore-minimap")).toHaveCSS("box-shadow", "none");
-    const topic = page.locator(".explore-cluster--daily .explore-topic");
+    const topic = page.locator(".feed-card").first();
     await topic.hover();
     await expect
         .poll(() => topic.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a))
@@ -232,8 +236,9 @@ test("Space temporarily pans, release and blur restore clicks without native tex
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await expect(page.locator(".explore-page")).toHaveAttribute("data-tool", "select");
     await page.keyboard.up("Space");
-    await page.locator(".explore-cluster--daily button").click();
-    await expect(page.locator(".explore-selection")).toContainText("spotlight");
+    await page.locator(".feed-card").first().click();
+    await expect(page.getByRole("dialog")).toContainText("The art of noticing");
+    await page.keyboard.press("Escape");
     await page.keyboard.press("/");
     await page.getByRole("searchbox").fill("people");
     await page.keyboard.press("Space");
@@ -241,32 +246,28 @@ test("Space temporarily pans, release and blur restore clicks without native tex
     await expect(page.locator(".explore-page")).toHaveAttribute("data-tool", "select");
 });
 
-test("community feed stays composed with author comment and like metadata", async ({ page }) => {
+test("community feed uses publication metadata and stable staggered positions", async ({
+    page,
+}) => {
     await setup(page, null);
     await page.goto("/home");
-    await expect(page.locator("#home-project-title")).toHaveText("Plaza");
-    await expect(page.locator(".explore-cluster")).toHaveCount(4);
-    await expect(page.locator(".explore-post-meta")).toHaveCount(7);
-    await expect(
-        page.getByRole("heading", { name: "Canvases from people you follow" }),
-    ).toBeVisible();
-    await expect(page.getByText("Where conversations grow", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".feed-card")).toHaveCount(6);
+    await expect(page.locator(".feed-card").first()).toContainText("The art of noticing");
+    await expect(page.locator(".feed-card").first()).toContainText("#sketch");
     await expect(page.locator(".explore-tools button")).toHaveCount(1);
     const geometry = () =>
-        page.locator(".explore-cluster").evaluateAll((els) =>
+        page.locator(".feed-card").evaluateAll((els) =>
             els.map((el) => ({
                 x: (el as HTMLElement).offsetLeft,
                 y: (el as HTMLElement).offsetTop,
             })),
         );
     const before = await geometry();
-    expect(new Set(before.map((p) => p.x)).size).toBe(4);
-    expect(new Set(before.map((p) => p.y)).size).toBe(4);
-    await expect(page.locator('.explore-post-meta [aria-label*="comments"]')).toHaveCount(7);
-    const author = page.locator(".explore-post-author").first();
-    await expect(author).not.toContainText("sample");
+    expect(new Set(before.map((p) => p.x)).size).toBe(6);
+    expect(new Set(before.map((p) => p.y)).size).toBe(6);
+    await expect(page.locator(".feed-card time")).toHaveCount(6);
     await page.reload();
-    await expect(page.locator(".explore-cluster")).toHaveCount(4);
+    await expect(page.locator(".feed-card")).toHaveCount(6);
     expect(await geometry()).toEqual(before);
 });
 

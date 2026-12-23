@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { useCanvasPositions } from "./useCanvasSnapshotCache";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, MouseEvent } from "react";
 import {
     clampZoom,
@@ -20,6 +22,8 @@ export function useCanvasCamera(
     initialOverview?: { x: number; y: number; width: number; height: number },
     panEnabled = false,
 ) {
+    const positions = useCanvasPositions();
+    const { key } = useLocation();
     validateSurface(surface);
     const WORLD = surface.bounds;
     const viewportRef = useRef<HTMLDivElement>(null);
@@ -68,7 +72,7 @@ export function useCanvasCamera(
                 const progress = animate.current
                     ? 1 - Math.exp(-Math.min(40, time - (lastFrame.current || time - 16)) / 65)
                     : 1;
-                const next = constrainCamera(
+                const interpolated = constrainCamera(
                     {
                         x: previous.x + (target.x - previous.x) * progress,
                         y: previous.y + (target.y - previous.y) * progress,
@@ -77,6 +81,11 @@ export function useCanvasCamera(
                     surface,
                     { width: viewport.clientWidth, height: viewport.clientHeight },
                 );
+                const pending =
+                    Math.abs(interpolated.zoom - target.zoom) > 0.0001 ||
+                    Math.abs(interpolated.x - target.x) > 0.1 ||
+                    Math.abs(interpolated.y - target.y) > 0.1;
+                const next = pending ? interpolated : target;
                 rendered.current = next;
                 const dt = Math.min(40, time - (lastFrame.current || time - 16));
                 const desired = edgeHeld.current ? edgeTarget.current : { x: 0, y: 0 };
@@ -112,10 +121,6 @@ export function useCanvasCamera(
                     mapWindow.style.width = `${Math.min(1, viewport.clientWidth / next.zoom / WORLD.width) * 100}%`;
                     mapWindow.style.height = `${Math.min(1, viewport.clientHeight / next.zoom / WORLD.height) * 100}%`;
                 }
-                const pending =
-                    Math.abs(next.zoom - target.zoom) > 0.0001 ||
-                    Math.abs(next.x - target.x) > 0.1 ||
-                    Math.abs(next.y - target.y) > 0.1;
                 const returning = Boolean(edge.current.x || edge.current.y);
                 const edgePending =
                     Math.abs(edge.current.x - desired.x) > 0.1 ||
@@ -253,15 +258,30 @@ export function useCanvasCamera(
         },
         [applyPan, releaseEdge],
     );
-    useEffect(() => {
+    useLayoutEffect(() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
-        const resize = () =>
+        // A focused control can scroll the clipped viewport independently of the camera.
+        viewport.scrollLeft = 0;
+        viewport.scrollTop = 0;
+        const saved = positions?.get(key);
+        const resize = () => {
+            if (
+                saved &&
+                saved.width === viewport.clientWidth &&
+                saved.height === viewport.clientHeight
+            ) {
+                camera.current = { ...saved.camera };
+                setZoom(saved.camera.zoom);
+                paint();
+                return;
+            }
             viewport.clientWidth < 700 && initialFocus
                 ? focus(initialFocus)
                 : initialOverview
                   ? focus(initialOverview)
                   : fit();
+        };
         const observer = new ResizeObserver(resize);
         observer.observe(viewport);
         let nativePinch = false;
@@ -310,6 +330,14 @@ export function useCanvasCamera(
         viewport.addEventListener("wheel", wheel, { passive: false });
         resize();
         return () => {
+            if (positions) {
+                if (positions.size >= 32) positions.delete(positions.keys().next().value!);
+                positions.set(key, {
+                    camera: { ...(rendered.current ?? camera.current) },
+                    width: viewport.clientWidth,
+                    height: viewport.clientHeight,
+                });
+            }
             observer.disconnect();
             viewport.removeEventListener("wheel", wheel);
             viewport.removeEventListener("gesturestart", nativeGesture);
@@ -320,7 +348,7 @@ export function useCanvasCamera(
             pointers.current.clear();
             if (edgeTimer.current !== undefined) clearTimeout(edgeTimer.current);
         };
-    }, [fit, focus, move, zoomAt, initialFocus, initialOverview]);
+    }, [fit, focus, move, zoomAt, initialFocus, initialOverview, positions, key, paint]);
     const beginGesture = () => {
         gesture.current = { camera: { ...camera.current }, points: [...pointers.current.values()] };
     };

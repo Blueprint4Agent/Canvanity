@@ -319,3 +319,7 @@ ToastCard 컴포넌트 테스트는 StrictMode 표시/퇴장, key 재생, 타이
 모의 Playwright 테스트는 tests/fixtures/browser.ts에서 모의 처리되지 않은 다른 출처 요청을 차단합니다. 개발 테스트 서버는 VITE_API_BASE_URL을 덮어써 로컬 .env에 지정된 실제 개발 서버로 테스트 인증 정보가 전송되지 않게 합니다. 페이지별 모의 응답이 공통 응답보다 우선합니다.
 
 공통 문구 검사는 영어 선택을 명시하고 프로덕션 브랜드 검사는 `languagePreference: null`로 신규 진입 기본값을 확인합니다. 저장된 영어 선택, 동일한 이름/짧은 이름, 설정된 프로젝트의 원본 공개 소개 미노출도 검증합니다.
+
+## 게시글 탐색
+
+`useCanvasFeedApi.test.tsx`에서 필터·계정 전환과 권한 회수를 검사한다. `tests/e2e/canvas-feed.spec.ts`는 모의 응답으로 보드 위젯, 공개·숨김 쉘프, 이전·다음 페이지, 미리보기, 뒤로가기와 Plaza 필터를 확인한다. 실제 게시·DB 저장을 검증하는 시나리오는 별도다.

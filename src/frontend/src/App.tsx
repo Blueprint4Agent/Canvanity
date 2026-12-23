@@ -72,6 +72,10 @@ const MyCanvasPage = lazy(() =>
     import("./pages/canvas/MyCanvasPage").then((module) => ({ default: module.MyCanvasPage })),
 );
 
+const ShelfPage = lazy(() =>
+    import("./pages/board/ShelfPage").then((module) => ({ default: module.ShelfPage })),
+);
+
 const BoardHomePage = lazy(() =>
     import("./pages/board/BoardHomePage").then((module) => ({ default: module.BoardHomePage })),
 );
@@ -280,6 +284,8 @@ function AppContent() {
                 <Route path="/my-canvas" element={<MyCanvasPage />} />
                 <Route path="/board" element={<BoardPage />} />
                 <Route path="/b/:slug" element={<BoardHomePage />} />
+                <Route path="/b/:slug/posts" element={<ShelfPage />} />
+                <Route path="/b/:slug/s/:shelfSlug" element={<ShelfPage />} />
                 <Route path="/dashboard" element={<Navigate to={homePath} replace />} />
                 <Route
                     path="/show-case"
