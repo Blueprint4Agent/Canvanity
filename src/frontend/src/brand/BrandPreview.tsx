@@ -73,7 +73,7 @@ function PreviewControls({
 
 export default function BrandPreview() {
     useTheme();
-    const [stickers, setStickers] = useState(true);
+    const [stickers, setStickers] = useState(false);
     return (
         <IconProvider icons={stickers ? stickerIcons : inkIcons}>
             <ToastProvider>

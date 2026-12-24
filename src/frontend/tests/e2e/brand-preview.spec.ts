@@ -13,6 +13,14 @@ test("preview uses editorial headlines and keeps the regular navigation typograp
     await expect(page.locator(".community-navigation a").first()).toHaveCSS("font-family", /Inter/);
     await expect(page.locator("svg.lucide")).toHaveCount(0);
     await expect(page.locator(".plaza-filter svg[data-icon]")).toHaveCount(7);
+    const switcher = page.getByRole("button", { name: "목업 · Plaza" });
+    const star = page.locator('.plaza-filter [data-icon="RecommendIcon"]');
+    await expect(star.locator("path")).toHaveCount(1);
+    await expect(page.locator("svg[data-sticker]")).toHaveCount(0);
+    const originalTitle = await title.textContent();
+    await switcher.click();
+    await page.getByRole("menuitem", { name: "스티커 아이콘으로 보기" }).click();
+    await expect(star.locator("image")).toHaveCount(1);
     for (const name of [
         "MousePointer2",
         "Hand",
@@ -30,17 +38,10 @@ test("preview uses editorial headlines and keeps the regular navigation typograp
     ]) {
         await expect(page.locator(`svg[data-icon="${name}"][data-sticker]`).first()).toBeVisible();
     }
-    const switcher = page.getByRole("button", { name: "목업 · Plaza" });
-    const star = page.locator('.plaza-filter [data-icon="RecommendIcon"]');
-    await expect(star.locator("image")).toHaveCount(1);
-    const originalTitle = await title.textContent();
     await switcher.click();
     await page.getByRole("menuitem", { name: "펜 아이콘으로 보기" }).click();
     await expect(star.locator("path")).toHaveCount(1);
     await expect(page.locator("svg[data-sticker]")).toHaveCount(0);
-    await switcher.click();
-    await page.getByRole("menuitem", { name: "스티커 아이콘으로 보기" }).click();
-    await expect(star.locator("image")).toHaveCount(1);
     await expect(title).toHaveText(originalTitle!);
     await setup(page, "manager", "development");
     await page.goto("/home");
