@@ -155,6 +155,7 @@ export function BoardPage({
                             })}
                         </div>
                     )}
+                    <span className="plaza-filter__divider" aria-hidden="true" />
                     <BoardInterest
                         catalog={catalog}
                         value={interest}
