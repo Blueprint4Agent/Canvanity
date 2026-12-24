@@ -28,15 +28,55 @@ function BoardPicture({ board, preview, image }: PictureProps) {
     );
 }
 
+type BoardLabel = PictureProps["board"] &
+    Pick<BoardSummary, "description" | "interest_ids"> &
+    Partial<Pick<BoardSummary, "id" | "visibility">>;
+
+function BoardCaption({
+    board,
+    interests,
+    shortcut,
+}: {
+    board: BoardLabel;
+    interests: InterestItem[];
+    shortcut?: boolean;
+}) {
+    const Name = shortcut ? "strong" : "h2";
+    const { t, i18n } = useTranslation();
+    return (
+        <div className="community-board__caption">
+            <div className="board-meta">
+                <Name className="board-meta__name">{board.name}</Name>
+                {board.visibility === "private" && (
+                    <span>
+                        <Lock size={24} aria-hidden="true" />
+                        {t("boards.private")}
+                    </span>
+                )}
+                {board.interest_ids.map((id) => (
+                    <span className="board-meta__interest" key={id}>
+                        {interestLabel(id, interests, i18n.resolvedLanguage ?? "ko")}
+                    </span>
+                ))}
+            </div>
+            <p>{board.description || t("boards.noDescription")}</p>
+        </div>
+    );
+}
+
 export function BoardShortcuts({
+    interests,
     boards,
     owned,
+    focused,
     preview,
     images,
     onMore,
 }: {
-    boards: (PictureProps["board"] & { id?: string })[];
+    boards: BoardLabel[];
+    interests: InterestItem[];
     owned?: boolean;
+    focused: boolean;
     preview: boolean;
     images?: Map<string, string>;
     onMore?: () => void;
@@ -48,28 +88,29 @@ export function BoardShortcuts({
         <section
             className={owned ? "board-owned" : "board-subscriptions"}
             aria-labelledby={heading}
+            data-camera-focus={focused || undefined}
         >
-            <header>
-                <h2 id={heading}>
+            <header className="plaza-group__heading">
+                <h2 className="plaza-group__title" id={heading}>
                     <Icon aria-hidden="true" />
                     {t(owned ? "boards.mine" : "boards.subscriptions")}
                 </h2>
-                {onMore && (
-                    <Button appearance="canvas" onClick={onMore}>
-                        {t("boards.moreOwned")}
-                        <ChevronRight aria-hidden="true" />
-                    </Button>
-                )}
             </header>
+            {onMore && (
+                <Button appearance="canvas" onClick={onMore}>
+                    {t("boards.moreOwned")}
+                    <ChevronRight aria-hidden="true" />
+                </Button>
+            )}
             <div>
                 {boards.map((board) => (
-                    <Link key={board.slug} to={`/b/${board.slug}`}>
+                    <Link aria-label={board.name} key={board.slug} to={`/b/${board.slug}`}>
                         <BoardPicture
                             board={board}
                             preview={preview}
                             image={board.id ? images?.get(board.id) : undefined}
                         />
-                        <span>{board.name}</span>
+                        <BoardCaption shortcut board={board} interests={interests} />
                     </Link>
                 ))}
             </div>
@@ -88,7 +129,6 @@ export function BoardDirectoryItem({
     interests: InterestItem[];
     position: BoardPosition;
 }) {
-    const { t, i18n } = useTranslation();
     return (
         <Link
             to={`/b/${board.slug}`}
@@ -99,23 +139,7 @@ export function BoardDirectoryItem({
             }}
         >
             <BoardPicture board={board} image={image} preview={preview} />
-            <div className="community-board__caption">
-                <h2>{board.name}</h2>
-                <p>{board.description || t("boards.noDescription")}</p>
-                <div className="board-meta">
-                    {board.visibility === "private" && (
-                        <span>
-                            <Lock size={24} aria-hidden="true" />
-                            {t("boards.private")}
-                        </span>
-                    )}
-                    {board.interest_ids.map((id) => (
-                        <span key={id}>
-                            {interestLabel(id, interests, i18n.resolvedLanguage ?? "ko")}
-                        </span>
-                    ))}
-                </div>
-            </div>
+            <BoardCaption board={board} interests={interests} />
         </Link>
     );
 }

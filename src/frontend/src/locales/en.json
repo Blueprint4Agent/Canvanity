@@ -1635,7 +1635,7 @@
     },
     "boards": {
         "explore": "Explore boards",
-        "subscriptions": "My pins",
+        "subscriptions": "Boards I pinned",
         "clearFilters": "Clear filters",
         "createTitle": "Create a board",
         "createDescription": "Choose a name and a topic to share together.",
@@ -1659,6 +1659,7 @@
         "searchAction": "Search",
         "filter": "View boards",
         "all": "Explore",
+        "mineOnly": "Search my boards only",
         "moreOwned": "View all",
         "mine": "My boards",
         "loading": "Loading boards…",

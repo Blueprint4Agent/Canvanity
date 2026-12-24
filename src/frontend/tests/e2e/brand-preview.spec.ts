@@ -623,7 +623,21 @@ test("Plaza aligns filters with the magazine and limits each group to three sele
     await nav.getByRole("link", { name: "Boards" }).click();
     await expect(toolbar).toHaveCount(0);
     await page.getByRole("button", { name: "내가 만든 보드" }).click();
-    await expect(page.locator(".community-board")).toHaveCount(1);
+    const directory = page.locator(".community-board");
+    await expect(directory).toHaveCount(6);
+    const original = await directory.allTextContents();
+    for (const name of ["내가 만든 보드", "내가 핀한 보드", "보드 탐색"]) {
+        await page.getByRole("button", { name, exact: true }).click();
+        const heading = page.getByRole("heading", { name, exact: true });
+        await expect
+            .poll(async () => {
+                const box = (await heading.boundingBox())!;
+                return box.x + box.width / 2;
+            })
+            .toBeCloseTo(160, 0);
+        await expect(directory).toHaveText(original);
+        await expect(page.locator(".board-shortcuts a")).toHaveCount(3);
+    }
     await page.getByRole("button", { name: "둘러보기", exact: true }).click();
     const search = page.getByRole("searchbox", { name: "보드 검색" });
     await search.fill("여행");
@@ -701,8 +715,13 @@ test("board preview keeps subscriptions above the mobile directory and resets em
     // Given: a phone in the offline preview.
     await page.setViewportSize({ width: 320, height: 844 });
     await page.goto("/brand?preview=board");
-    const subscribed = page.getByRole("region", { name: "내 핀" });
+    const subscribed = page.getByRole("region", { name: "내가 핀한 보드" });
     const owned = page.getByRole("region", { name: "내가 만든 보드", exact: true });
+    await expect(page.locator(".plaza-group__title")).toHaveText([
+        "내가 만든 보드",
+        "내가 핀한 보드",
+        "보드 탐색",
+    ]);
     await expect(owned.getByRole("link")).toHaveAccessibleName("골목 화첩");
     const shortcuts = subscribed.getByRole("link");
     await expect(shortcuts).toHaveCount(2);
@@ -731,7 +750,7 @@ test("board preview keeps subscriptions above the mobile directory and resets em
     await expect(rows).toContainText("기차로 하루 여행");
     await expect(subscribed).toHaveCount(0);
     await expect(owned).toHaveCount(0);
-    await page.getByRole("button", { name: "내가 만든 보드" }).click();
+    await page.getByRole("button", { name: "내 보드만 검색" }).click();
     // Then: clearing the empty combination restores all boards and subscription links.
     await page.getByRole("button", { name: "필터 초기화" }).click();
     await expect(rows).toHaveCount(6);

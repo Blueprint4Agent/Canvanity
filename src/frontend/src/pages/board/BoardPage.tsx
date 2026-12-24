@@ -1,4 +1,4 @@
-import { Compass, Search, UserRound, LayoutGrid } from "../../design/icons";
+import { Compass, Search, UserRound, LayoutGrid, Pin } from "../../design/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CommunityCanvas } from "../../components/features/explore/CommunityCanvas";
@@ -14,10 +14,18 @@ import { createBoardLayout } from "../../utils/boardLayout";
 import { useBoardImages } from "../../hooks/api/boards/useBoardImages";
 import { useBoards, type BoardSummary } from "../../hooks/api/boards/useBoards";
 
+const destinations = [
+    ["all", LayoutGrid],
+    ["mine", UserRound],
+    ["subscriptions", Pin],
+    ["explore", Compass],
+] as const;
+type Destination = (typeof destinations)[number][0];
+
 export function BoardPage({
     previewSubscriptions,
 }: {
-    previewSubscriptions?: Pick<BoardSummary, "slug" | "name">[];
+    previewSubscriptions?: Pick<BoardSummary, "slug" | "name" | "description" | "interest_ids">[];
 }) {
     const { t, i18n } = useTranslation();
     const { user, loading: authLoading } = useAuthContext();
@@ -26,6 +34,7 @@ export function BoardPage({
     const [interest, setInterest] = useState<string>();
     const [mine, setMine] = useState(false);
     const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+    const [destination, setDestination] = useState<{ name: Destination } | null>(null);
     const [layout] = useState(createBoardLayout);
     const filtered = !!(q || mine || interest);
     const initial = !filtered && cursors.length === 1;
@@ -36,12 +45,14 @@ export function BoardPage({
         interest_id: interest,
     });
     const owned = useBoards({ mine: true, limit: 3, enabled: initial && !!user });
-    const shortcuts = owned.data?.items;
+    const shortcuts = initial ? owned.data?.items : undefined;
     const subscriptions = initial
         ? previewSubscriptions?.filter(
               (board) => !shortcuts?.some((item) => item.slug === board.slug),
           )
         : undefined;
+    const grouped = !!(shortcuts?.length || subscriptions?.length);
+    const active = destination?.name ?? "all";
     // Keep the image request set stable while typing, including boards shown in both places.
     const pictures = useMemo(() => {
         if (!shortcuts?.length) return boards.data?.items;
@@ -58,6 +69,7 @@ export function BoardPage({
         : layout.order.filter((i) => i < results.length).map((i) => results[i]);
     const catalog = useInterestCatalog();
     useEffect(() => {
+        setDestination(null);
         setMine(false);
         setCursors([undefined]);
     }, [user?.id]);
@@ -65,11 +77,14 @@ export function BoardPage({
         <CommunityCanvas
             label={t("boards.explore")}
             expandable
+            focusRequest={grouped ? destination : null}
+            onResetFocus={grouped && destination ? () => setDestination(null) : undefined}
             overlay={
                 <form
                     className="community-filters plaza-heading board-list-tools"
                     onSubmit={(event) => {
                         event.preventDefault();
+                        setDestination(null);
                         setQuery(input.trim());
                         setCursors([undefined]);
                     }}
@@ -99,22 +114,38 @@ export function BoardPage({
                             <Search size={16} />
                         </Button>
                     </Tooltip>
-                    {user && (
+                    {(grouped || user) && (
                         <div role="group" aria-label={t("boards.filter")} className="board-scope">
-                            {[false, true].map((owned) => {
-                                const Icon = owned ? UserRound : LayoutGrid;
-                                const name = t(owned ? "boards.mine" : "boards.all");
+                            {destinations.map(([name, Icon]) => {
+                                if (grouped) {
+                                    if (name === "mine" && !shortcuts?.length) return null;
+                                    if (name === "subscriptions" && !subscriptions?.length)
+                                        return null;
+                                } else if (name !== "all" && name !== "mine") return null;
+                                const label = t(
+                                    name === "mine" && !grouped
+                                        ? "boards.mineOnly"
+                                        : `boards.${name}`,
+                                );
                                 return (
-                                    <Tooltip key={name} content={name} side="bottom">
+                                    <Tooltip key={name} content={label} side="bottom">
                                         <Button
                                             appearance="canvas"
                                             iconOnly
                                             type="button"
-                                            aria-label={name}
-                                            aria-pressed={mine === owned}
+                                            aria-label={label}
+                                            aria-pressed={
+                                                grouped
+                                                    ? active === name
+                                                    : mine === (name === "mine")
+                                            }
                                             onClick={() => {
-                                                setMine(owned);
-                                                setCursors([undefined]);
+                                                if (grouped) {
+                                                    setDestination({ name });
+                                                } else {
+                                                    setMine(name === "mine");
+                                                    setCursors([undefined]);
+                                                }
                                             }}
                                         >
                                             <Icon size={16} />
@@ -128,6 +159,7 @@ export function BoardPage({
                         catalog={catalog}
                         value={interest}
                         onChange={(id) => {
+                            setDestination(null);
                             setInterest(id);
                             setCursors([undefined]);
                         }}
@@ -151,22 +183,34 @@ export function BoardPage({
                 boards.loading,
             ])}
         >
-            {(!!shortcuts?.length || !!subscriptions?.length) && (
-                <div className="board-shortcuts">
+            {grouped && (
+                <div className="board-shortcuts" data-camera-focus={active === "all" || undefined}>
                     {!!shortcuts?.length && (
                         <BoardShortcuts
                             owned
+                            focused={active === "mine"}
                             boards={shortcuts}
+                            interests={catalog.items}
                             images={images}
                             preview={!!previewSubscriptions}
                             onMore={owned.data?.next_cursor ? () => setMine(true) : undefined}
                         />
                     )}
-                    {!!subscriptions?.length && <BoardShortcuts boards={subscriptions} preview />}
+                    {!!subscriptions?.length && (
+                        <BoardShortcuts
+                            focused={active === "subscriptions"}
+                            boards={subscriptions}
+                            interests={catalog.items}
+                            preview
+                        />
+                    )}
                 </div>
             )}
-            <header className="board-list-heading">
-                <h1>
+            <header
+                data-camera-focus={(grouped && active === "explore") || undefined}
+                className="board-list-heading plaza-group__heading"
+            >
+                <h1 className="plaza-group__title">
                     <Compass aria-hidden="true" />
                     {t("boards.explore")}
                 </h1>

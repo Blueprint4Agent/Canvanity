@@ -85,7 +85,7 @@ for (const width of [390, 1440])
                 .getByRole("heading", { name: "Explore boards", exact: true })
                 .boundingBox();
             const filters = (await page.locator(".board-list-tools").boundingBox())!;
-            expect(Math.abs(boardStart!.x - filters.x)).toBeLessThan(1);
+            expect(Math.abs(boardStart!.x + boardStart!.width / 2 - width / 2)).toBeLessThan(1);
             expect(boardStart!.y).toBeGreaterThan(filters.y + filters.height);
             const boardLinks = page.locator(".community-board");
             const items = await boardLinks.evaluateAll((links) =>

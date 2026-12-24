@@ -42,8 +42,8 @@ export const previewAuthors = new Map([
 
 const subscribedTopics = [0, 3, 2];
 export const previewSubscriptions = subscribedTopics.map((index) => {
-    const [slug, name] = descriptions[index];
-    return { slug, name };
+    const [slug, name, description, interest] = descriptions[index];
+    return { slug, name, description, interest_ids: [interest] };
 });
 
 export const defaultBoard = descriptions[0][0];
