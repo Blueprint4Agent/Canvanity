@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "../../design/icons";
 import { Button } from "../ui";
 import { useAppNavigation } from "../../hooks/useAppNavigation";
 import { NavLink, useLocation } from "react-router-dom";

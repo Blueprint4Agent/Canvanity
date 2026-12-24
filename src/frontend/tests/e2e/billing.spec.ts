@@ -667,8 +667,12 @@ for (const width of [390, 1440]) {
                 fullPage: true,
             });
             await row.getByRole("button", { name: "구독 취소" }).click();
-            await expectDangerAction(
-                page.getByRole("dialog").getByRole("button", { name: "변경 확인" }),
+            const confirm = page.getByRole("dialog").getByRole("button", { name: "변경 확인" });
+            await expect(confirm).toBeEnabled();
+            await expect(confirm).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+            await expect(confirm).toHaveCSS(
+                "color",
+                theme === "dark" ? "rgb(255, 196, 196)" : "rgb(127, 32, 32)",
             );
             await captureVisual(page, {
                 path: info.outputPath("billing-cancel-style.png"),
@@ -1133,6 +1137,15 @@ for (const width of [390, 1440]) {
             }),
         );
         await page.goto("/settings?section=billing");
+        for (const name of ["Add new", "View all"]) {
+            const action = page.getByRole("button", { name, exact: true });
+            await expect(action).toBeEnabled();
+            await page.mouse.move(0, 0);
+            const color = await action.evaluate((node) => getComputedStyle(node).color);
+            await action.hover();
+            await expect(action).not.toHaveCSS("color", color);
+            await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        }
         await page.getByRole("button", { name: "View all" }).click();
         const dialog = page.getByRole("dialog");
         await expect(dialog).toContainText("INV-1");

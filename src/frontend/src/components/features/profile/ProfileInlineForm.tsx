@@ -1,4 +1,4 @@
-import { Check, X } from "lucide-react";
+import { Check, X } from "../../../design/icons";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../ui";

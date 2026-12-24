@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil } from "../../../design/icons";
 import { Button } from "../buttons/Button";
 import { UserAvatar } from "../display/UserAvatar";
 

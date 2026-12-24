@@ -1,4 +1,4 @@
-import { Hash, Heart, X } from "lucide-react";
+import { Hash, InterestIcon, X } from "../../../design/icons";
 import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -11,7 +11,7 @@ import type { useTagSearch, FeedTag } from "../../../hooks/api/canvasFeed/useCan
 import { plazaSections, type PlazaSection } from "./PlazaMagazine";
 
 const facets = [
-    { key: "interest_id", label: "plaza.interests", Icon: Heart },
+    { key: "interest_id", label: "plaza.interests", Icon: InterestIcon },
     { key: "tag_id", label: "feed.tag", Icon: Hash },
 ] as const;
 export type Facet = (typeof facets)[number]["key"];

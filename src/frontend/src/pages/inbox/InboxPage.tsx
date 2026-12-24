@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CheckCheck, Eye, RefreshCw, Trash2 } from "lucide-react";
+import { CheckCheck, Eye, RefreshCw, Trash2 } from "../../design/icons";
 import { useAuthContext } from "../../hooks/useAuth";
 import { useInbox, type InboxItem } from "../../hooks/api/inbox/useInbox";
 import {

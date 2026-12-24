@@ -12,7 +12,7 @@ import {
     Sun,
     UserRound,
     Keyboard,
-} from "lucide-react";
+} from "../design/icons";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useAuthContext } from "./useAuth";

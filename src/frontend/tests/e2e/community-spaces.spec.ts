@@ -85,7 +85,7 @@ for (const width of [390, 1440])
                 .getByRole("heading", { name: "Explore boards", exact: true })
                 .boundingBox();
             const filters = (await page.locator(".board-list-tools").boundingBox())!;
-            expect(Math.abs(boardStart!.x - filters.x)).toBeLessThan(1);
+            expect(Math.abs(boardStart!.x + boardStart!.width / 2 - width / 2)).toBeLessThan(1);
             expect(boardStart!.y).toBeGreaterThan(filters.y + filters.height);
             const boardLinks = page.locator(".community-board");
             const items = await boardLinks.evaluateAll((links) =>
@@ -123,7 +123,7 @@ for (const width of [390, 1440])
             ).toBe(true);
             await captureVisual(page, { path: info.outputPath("board.png"), fullPage: true });
             await boardLinks.filter({ hasText: "에이전트 연구소" }).click();
-            await expect(create).toHaveCount(0);
+            await expect(create).toBeVisible();
             await expect(page).toHaveURL(/\/b\/agent-lab$/);
             await expect(
                 page.getByRole("heading", { name: "에이전트 연구소", exact: true }),

@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "../../design/icons";
 import {
     PasswordRequirements,
     PasswordConfirmationRequirements,
@@ -262,6 +262,7 @@ export function PasswordSettings({
                     ) : null}
                 </div>
                 <Button
+                    className="settings-row__open"
                     appearance="canvas"
                     disabled={!hasPassword || !emailEnabled}
                     onClick={() => setOpen(true)}

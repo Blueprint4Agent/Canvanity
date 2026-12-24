@@ -1,4 +1,4 @@
-import { Heart, X } from "lucide-react";
+import { InterestIcon, X } from "../../../design/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { useInterestCatalog } from "../../../hooks/api/interests/useInterestCatalog";
@@ -59,7 +59,7 @@ export function BoardInterest({
                     data-active={!!value}
                     onClick={() => setOpen(!open)}
                 >
-                    <Heart size={16} />
+                    <InterestIcon size={16} />
                 </Button>
             </Tooltip>
             {value && (

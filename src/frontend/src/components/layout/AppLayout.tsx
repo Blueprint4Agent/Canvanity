@@ -10,12 +10,14 @@ import { MinimalHeader } from "./MinimalHeader";
 
 type AppLayoutProps = {
     children: ReactNode;
+    communityAction?: ReactNode;
     persistCommunityPath?: boolean;
     subscriptionTier?: SubscriptionTier | null;
     inboxUnread?: number | null;
 };
 export function AppLayout({
     children,
+    communityAction,
     subscriptionTier,
     inboxUnread,
     persistCommunityPath = true,
@@ -56,6 +58,7 @@ export function AppLayout({
             <MinimalHeader
                 subscriptionTier={subscriptionTier}
                 inboxUnread={inboxUnread}
+                communityAction={communityAction}
                 showCommunityNavigation={!hasSections}
                 communityReturnPath={communityReturnPath}
             />

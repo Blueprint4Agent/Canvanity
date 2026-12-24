@@ -17,7 +17,7 @@ import {
     SlidersHorizontal,
     Trash2,
     UserRound,
-} from "lucide-react";
+} from "../../design/icons";
 import { useToast } from "../../hooks/useToast";
 import { lazy, Suspense, useRef, useState } from "react";
 import {

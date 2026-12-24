@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useStyleStudioApi, type StyleScope } from "../../hooks/api/styleStudio/useStyleStudioApi";
-import { SlidersHorizontal, PanelRightClose, RotateCcw } from "lucide-react";
+import { SlidersHorizontal, PanelRightClose, RotateCcw } from "../../design/icons";
 import { createPortal } from "react-dom";
 import {
     Button,

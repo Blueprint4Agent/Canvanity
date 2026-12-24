@@ -30,7 +30,11 @@ export function usePlazaFeed(params: URLSearchParams, enabled: boolean) {
                 posts.map((item) => ({
                     item,
                     title: item.canvas.title,
+                    summary: item.canvas.summary,
                     board: item.board.name,
+                    shelf: item.shelf.name,
+                    authorId: item.canvas.author_id,
+                    publishedAt: item.published_at,
                     tags: item.canvas.tags.map((tag) => tag.name),
                     slug: item.board.slug,
                 })),

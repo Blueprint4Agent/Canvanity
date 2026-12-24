@@ -1,8 +1,12 @@
-import { lazy, Suspense } from "react";
-import { Check, LogOut, Layers } from "lucide-react";
+import { IconProvider } from "../design/IconProvider";
+import { inkIcons } from "./inkIcons";
+import { stickerIcons } from "./stickerIcons";
+import { lazy, Suspense, useState } from "react";
+import { Check, LogOut, Layers } from "../design/icons";
 import { useTranslation } from "react-i18next";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { StaticFeed } from "../components/features/canvasFeed/CanvasFeed";
+import { BoardCreateAction } from "../pages/board/BoardCreateAction";
 import { AppLayout } from "../components/layout/AppLayout";
 import { DropdownMenu, Spinner } from "../components/ui";
 import { useTheme } from "../hooks/useTheme";
@@ -14,7 +18,7 @@ import { MyCanvasPage } from "../pages/canvas/MyCanvasPage";
 import { ProfilePage } from "../pages/profile/ProfilePage";
 import { publicPath } from "../utils/basePath";
 import { PreviewRouter, previews, previewName } from "./PreviewRouter";
-import { previewSubscriptions } from "./examples";
+import { previewAuthors, previewSubscriptions } from "./examples";
 import { PreviewHome } from "./PreviewMagazine";
 import { PreviewSession } from "./PreviewSession";
 
@@ -24,7 +28,13 @@ const SettingsPage = lazy(() =>
     })),
 );
 
-function PreviewControls() {
+function PreviewControls({
+    stickers,
+    toggleIcons,
+}: {
+    stickers: boolean;
+    toggleIcons: () => void;
+}) {
     const { t } = useTranslation();
     const { pathname } = useLocation();
     const navigate = useNavigate();
@@ -45,10 +55,15 @@ function PreviewControls() {
                         label: t("previewPages." + name),
                         icon: name === current ? <Check /> : undefined,
                     })),
+                    {
+                        id: "icons",
+                        label: t(stickers ? "previewPages.useInk" : "previewPages.useStickers"),
+                    },
                     { id: "exit", label: t("previewPages.exit"), icon: <LogOut /> },
                 ]}
                 onSelect={(path) => {
-                    if (path === "exit") window.location.assign(publicPath("home"));
+                    if (path === "icons") toggleIcons();
+                    else if (path === "exit") window.location.assign(publicPath("home"));
                     else navigate(path);
                 }}
             />
@@ -58,39 +73,50 @@ function PreviewControls() {
 
 export default function BrandPreview() {
     useTheme();
+    const [stickers, setStickers] = useState(false);
     return (
-        <ToastProvider>
-            <PreviewRouter>
-                <PreviewSession>
-                    <AppLayout persistCommunityPath={false}>
-                        <StaticFeed.Provider value={true}>
-                            <Routes>
-                                <Route path="/home" element={<PreviewHome />} />
-                                <Route path="/my-canvas" element={<MyCanvasPage />} />
-                                <Route
-                                    path="/board"
-                                    element={
-                                        <BoardPage previewSubscriptions={previewSubscriptions} />
-                                    }
-                                />
-                                <Route path="/b/:slug" element={<BoardHomePage />} />
-                                <Route path="/b/:slug/posts" element={<ShelfPage />} />
-                                <Route path="/b/:slug/s/:shelfSlug" element={<ShelfPage />} />
-                                <Route path="/profile" element={<ProfilePage />} />
-                                <Route
-                                    path="/settings"
-                                    element={
-                                        <Suspense fallback={<Spinner />}>
-                                            <SettingsPage preview />
-                                        </Suspense>
-                                    }
-                                />
-                            </Routes>
-                        </StaticFeed.Provider>
-                    </AppLayout>
-                    <PreviewControls />
-                </PreviewSession>
-            </PreviewRouter>
-        </ToastProvider>
+        <IconProvider icons={stickers ? stickerIcons : inkIcons}>
+            <ToastProvider>
+                <PreviewRouter>
+                    <PreviewSession>
+                        <AppLayout
+                            communityAction={<BoardCreateAction />}
+                            persistCommunityPath={false}
+                        >
+                            <StaticFeed.Provider value={previewAuthors}>
+                                <Routes>
+                                    <Route path="/home" element={<PreviewHome />} />
+                                    <Route path="/my-canvas" element={<MyCanvasPage />} />
+                                    <Route
+                                        path="/board"
+                                        element={
+                                            <BoardPage
+                                                previewSubscriptions={previewSubscriptions}
+                                            />
+                                        }
+                                    />
+                                    <Route path="/b/:slug" element={<BoardHomePage />} />
+                                    <Route path="/b/:slug/posts" element={<ShelfPage />} />
+                                    <Route path="/b/:slug/s/:shelfSlug" element={<ShelfPage />} />
+                                    <Route path="/profile" element={<ProfilePage />} />
+                                    <Route
+                                        path="/settings"
+                                        element={
+                                            <Suspense fallback={<Spinner />}>
+                                                <SettingsPage preview />
+                                            </Suspense>
+                                        }
+                                    />
+                                </Routes>
+                            </StaticFeed.Provider>
+                        </AppLayout>
+                        <PreviewControls
+                            stickers={stickers}
+                            toggleIcons={() => setStickers((value) => !value)}
+                        />
+                    </PreviewSession>
+                </PreviewRouter>
+            </ToastProvider>
+        </IconProvider>
     );
 }

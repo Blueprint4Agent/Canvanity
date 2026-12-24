@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react";
+import { Pencil } from "../../design/icons";
 import { useTranslation } from "react-i18next";
 import { Button, InlineMessage, InputField } from "../../components/ui";
 import { ProfileInlineForm } from "../../components/features/profile/ProfileInlineForm";

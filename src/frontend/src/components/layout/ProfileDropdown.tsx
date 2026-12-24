@@ -15,7 +15,7 @@ import {
     WandSparkles,
     Check,
     Plus,
-} from "lucide-react";
+} from "../../design/icons";
 import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";

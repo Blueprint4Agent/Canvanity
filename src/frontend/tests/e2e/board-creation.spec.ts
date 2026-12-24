@@ -309,7 +309,7 @@ test("the directory shows owned shortcuts independently of the public page and o
     await expect(owned).toHaveCount(0);
     await expect(cards).toHaveCount(4);
     await expect(cards.last()).toContainText("보드 9");
-    await expect(page.getByRole("button", { name: "내가 만든 보드" })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "내 보드만 검색" })).toHaveAttribute(
         "aria-pressed",
         "true",
     );

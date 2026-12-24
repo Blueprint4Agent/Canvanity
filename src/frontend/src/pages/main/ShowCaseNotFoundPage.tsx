@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { SearchX } from "lucide-react";
+import { SearchX } from "../../design/icons";
 import { PageStateFrame } from "../../components/layout/PageStateFrame";
 import { Button } from "../../components/ui";
 

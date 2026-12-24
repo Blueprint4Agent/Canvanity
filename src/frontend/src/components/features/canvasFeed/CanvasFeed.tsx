@@ -1,11 +1,22 @@
 import { createContext, useContext, useState } from "react";
-import { ArrowUpRight, Lock } from "lucide-react";
+import { ArrowUpRight, Lock } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 import type { CanvasFeed, FeedItem } from "../../../hooks/api/canvasFeed/useCanvasFeedApi";
 import { formatDateYYYYMMDD } from "../../../utils/date";
 import { Button, ButtonLink, InlineMessage, Modal, Spinner } from "../../ui";
 
-export const StaticFeed = createContext(false);
+export const StaticFeed = createContext<ReadonlyMap<number, string> | null>(null);
+
+export function CanvasAuthor({ id }: { id: number | null }) {
+    const authors = useContext(StaticFeed);
+    const { t } = useTranslation();
+    if (id == null) return null;
+    return (
+        <span className="canvas-author" title={t("feed.author")}>
+            {authors?.get(id) ?? "#" + id}
+        </span>
+    );
+}
 
 export function CanvasCard({ item, plaza = false }: { item: FeedItem; plaza?: boolean }) {
     const { t } = useTranslation();
@@ -20,8 +31,9 @@ export function CanvasCard({ item, plaza = false }: { item: FeedItem; plaza?: bo
                     <Lock size={15} aria-label={t("feed.members")} />
                 )}
                 <span>
-                    {board.name} · {shelf.name}
+                    {board.name} › {shelf.name}
                 </span>
+                <CanvasAuthor id={canvas.author_id} />
                 <time dateTime={published_at}>{formatDateYYYYMMDD(published_at)}</time>
             </span>
             <strong dir="auto">{canvas.title}</strong>

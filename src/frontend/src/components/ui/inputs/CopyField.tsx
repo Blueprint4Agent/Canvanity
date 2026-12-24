@@ -1,4 +1,4 @@
-import { Check, Copy } from "lucide-react";
+import { Check, Copy } from "../../../design/icons";
 
 import { Button } from "../buttons/Button";
 

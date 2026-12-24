@@ -1,5 +1,5 @@
 import { useClientPagination } from "../../../hooks/collections/useClientPagination";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "../../../design/icons";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
@@ -198,6 +198,7 @@ function CreateApiKeyModal({
 
     return (
         <Modal
+            className="developer-create-modal"
             size="compact"
             open={open}
             title={t("settings.developers.createModal.title")}
@@ -231,6 +232,7 @@ function CreateApiKeyModal({
                 <DropdownMenu
                     className="developer-create-modal__dropdown"
                     label={t("settings.developers.createModal.expiryLabel")}
+                    selectedId={apiKeyExpiryOption}
                     triggerLabel={selectedExpiryOptionLabel}
                     items={expiryOptionItems}
                     onSelect={(id) => {
@@ -357,7 +359,7 @@ export function DeveloperApiKeysSection({ controller }: DeveloperApiKeysSectionP
                     {t("settings.developers.listTitle")}{" "}
                     <span className="developer-section__count">{controller.items.length}</span>
                 </h2>
-                <Button onClick={controller.openCreateModal}>
+                <Button appearance="text" onClick={controller.openCreateModal}>
                     <Plus aria-hidden="true" />
                     {t("settings.developers.createButton")}
                 </Button>

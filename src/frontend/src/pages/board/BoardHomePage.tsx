@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock, Megaphone, MessagesSquare } from "lucide-react";
+import { ArrowLeft, Lock, Megaphone, MessagesSquare } from "../../design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";

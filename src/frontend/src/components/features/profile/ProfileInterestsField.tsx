@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Plus, X } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 import { Button, InputField, InlineMessage, Spinner } from "../../ui";
 import { interestLabel, type InterestItem } from "../../../utils/profileInterests";

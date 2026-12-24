@@ -1,10 +1,10 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "../../../design/IconProvider";
 
 import { Button } from "../buttons/Button";
 import { PrimaryCard } from "../cards/PrimaryCard";
 
 export type MenuListItem<T extends string = string> = {
-    icon: LucideIcon;
+    icon: IconComponent;
     key: T;
     label: string;
 };

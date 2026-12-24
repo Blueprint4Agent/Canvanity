@@ -1,4 +1,4 @@
-import { Check, Circle } from "lucide-react";
+import { Check, Circle } from "../../../design/icons";
 import { useTranslation } from "react-i18next";
 
 export type ValidationRule = {

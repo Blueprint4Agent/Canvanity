@@ -1,5 +1,7 @@
 {
     "previewPages": {
+        "useInk": "Use pen icons",
+        "useStickers": "Use sticker icons",
         "settings": "Settings",
         "liveOnly": "Support and API key management are available in the live app.",
         "outside": "This menu is unavailable in the preview.",
@@ -1578,10 +1580,16 @@
     },
     "plaza": {
         "suggestedBoards": "Suggested boards",
-        "moreBoards": "More boards",
         "recommended": "Recommended",
         "popular": "Popular",
-        "subscriptions": "Subscriptions",
+        "subscriptions": "Pins",
+        "headings": {
+            "recommended": "Canvases for you",
+            "suggestedBoards": "Suggested boards",
+            "popular": "Popular canvases right now",
+            "subscriptions": "Updates from pinned boards",
+            "latest": "New canvases"
+        },
         "latest": "New canvases",
         "interestLimit": "You can select up to {{limit}} interests.",
         "tagLimit": "You can select up to {{limit}} tags.",
@@ -1592,6 +1600,9 @@
         "interests": "Interests"
     },
     "feed": {
+        "views": "Views",
+        "likes": "Likes",
+        "author": "By",
         "boardPosts": "All board posts",
         "loading": "Loading posts",
         "preview": "Preview {{title}}",
@@ -1624,7 +1635,7 @@
     },
     "boards": {
         "explore": "Explore boards",
-        "subscriptions": "Subscribed boards",
+        "subscriptions": "Boards I pinned",
         "clearFilters": "Clear filters",
         "createTitle": "Create a board",
         "createDescription": "Choose a name and a topic to share together.",
@@ -1648,6 +1659,7 @@
         "searchAction": "Search",
         "filter": "View boards",
         "all": "Explore",
+        "mineOnly": "Search my boards only",
         "moreOwned": "View all",
         "mine": "My boards",
         "loading": "Loading boards…",

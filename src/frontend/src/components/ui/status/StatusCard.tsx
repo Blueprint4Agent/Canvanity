@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "../../../design/icons";
 
 type StatusCardProps = {
     title?: string;

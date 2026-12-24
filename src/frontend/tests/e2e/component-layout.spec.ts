@@ -159,6 +159,7 @@ for (const width of [320, 1440]) {
         const panel = page.locator(".ui-modal__panel--compact");
         await expect(panel.getByLabel("API key name")).toBeVisible();
         const bounds = (await panel.boundingBox())!;
+        expect(bounds.width).toBeLessThanOrEqual(360);
         expect(bounds.x).toBeGreaterThanOrEqual(0);
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
         const body = panel.locator(".ui-modal__body");
@@ -186,10 +187,12 @@ for (const width of [320, 1440]) {
                 return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
             }),
         ).toBe(true);
+        await expect(menu.locator('[aria-current="true"]')).toHaveText("30 days");
         await never.click();
         await expect(page.getByRole("alert")).toContainText("never expires automatically");
         await expect(trigger).toBeFocused();
         await trigger.click();
+        await expect(never).toHaveAttribute("aria-current", "true");
         await page.getByRole("menuitem", { name: "30 days", exact: true }).click();
         await expect(page.getByRole("alert")).toHaveCount(0);
         await expect(trigger).toHaveText("30 days");
@@ -205,7 +208,8 @@ for (const width of [320, 1440]) {
         await expect(panel).toBeVisible();
         await expect(trigger).toBeFocused();
         await trigger.click();
-        await panel.locator(".ui-modal__header").click();
+        // The upward menu can cover the header center on narrow screens.
+        await panel.locator(".ui-modal__header").click({ position: { x: 8, y: 8 } });
         await expect(menu).toHaveCount(0);
     });
 }
@@ -216,6 +220,9 @@ for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto("/settings?section=general");
         const trigger = page.locator(".ui-dropdown__trigger");
+        await trigger.hover();
+        await expect(trigger).toHaveCSS("background-image", "none");
+        await expect(trigger).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
         await trigger.click();
         // Then: the menu shares both horizontal edges and a 4px vertical gap.
         const button = (await trigger.boundingBox())!;
@@ -226,6 +233,8 @@ for (const width of [390, 1440]) {
         await page.getByRole("menuitem", { name: "Korean" }).click();
         await expect(trigger).toContainText("한국어");
         await expect(page.getByRole("menu")).toHaveCount(0);
+        await trigger.click();
+        await expect(page.locator('.ui-dropdown__item[aria-current="true"]')).toHaveText("한국어");
     });
 }
 
@@ -335,6 +344,10 @@ for (const colorScheme of ["light", "dark"] as const) {
             const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
             const save = dialog.getByRole("button", { name: "Save", exact: true });
             await expect(save).toBeDisabled();
+            for (const action of [cancel, save]) {
+                await expect(action).toHaveCSS("background-image", "none");
+                await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+            }
             const disabledBackground = await save.evaluate(
                 (e) => getComputedStyle(e).backgroundColor,
             );

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "../../../design/icons";
 import type { CurrentPlan } from "../../../hooks/api/billing/useCurrentPlan";
 import { Button, InlineMessage } from "../../ui";
 
@@ -18,6 +18,7 @@ export function CurrentPlanRow({ plan, onOpen }: { plan: CurrentPlan; onOpen: ()
                 </Button>
             ) : plan.enabled ? (
                 <Button
+                    className="settings-row__open"
                     appearance="canvas"
                     iconOnly
                     onClick={onOpen}

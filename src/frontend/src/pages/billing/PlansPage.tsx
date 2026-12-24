@@ -6,7 +6,7 @@ import {
     type PlanChangeSelection,
 } from "../../components/features/billing/PlanChangeDialog";
 import { useToast } from "../../hooks/useToast";
-import { Check, X } from "lucide-react";
+import { Check, X } from "../../design/icons";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, InlineMessage, SegmentedControl, Spinner } from "../../components/ui";

@@ -4,6 +4,8 @@ export const illustrations: Record<string, string> = {
     sketch: "plaza/seochon",
     weekend: "plaza/coast",
     type: "type",
+    focus: "explore/play",
+    frame: "explore/learn",
     reading: "plaza/reading",
 };
 

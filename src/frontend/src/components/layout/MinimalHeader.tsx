@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { BookOpen, Coffee } from "lucide-react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { GithubMark } from "../../design/IconProvider";
+import { Fragment, type ReactNode, useState } from "react";
+import { BookOpen, Coffee } from "../../design/icons";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthContext } from "../../hooks/useAuth";
 import { useAppConfig } from "../../hooks/useFeatures";
@@ -14,6 +15,7 @@ import { ConnectivityStatus } from "./ConnectivityStatus";
 
 type MinimalHeaderProps = {
     showCommunityNavigation?: boolean;
+    communityAction?: ReactNode;
     communityReturnPath?: string;
     subscriptionTier?: SubscriptionTier | null;
     inboxUnread?: number | null;
@@ -21,11 +23,13 @@ type MinimalHeaderProps = {
 export function MinimalHeader({
     subscriptionTier,
     inboxUnread,
+    communityAction,
     showCommunityNavigation = true,
     communityReturnPath = "/home",
 }: MinimalHeaderProps) {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const { user, profileImageUrl, logout } = useAuthContext();
     const { data } = useAppConfig();
     const { isDesktop, status } = useServerConnectivity();
@@ -88,7 +92,9 @@ export function MinimalHeader({
             ) : null}
             <div className="minimal-header__actions">
                 <ConnectivityStatus placement="navbar" />
-                {showCommunityNavigation && <div className="minimal-header__page-action" />}
+                {showCommunityNavigation && (
+                    <Fragment key={`${pathname}:${user?.id}`}>{communityAction}</Fragment>
+                )}
                 {resources.map(({ href, label, icon: Icon }) => (
                     <Tooltip key={href} content={label} side="bottom">
                         <a
@@ -101,7 +107,7 @@ export function MinimalHeader({
                             {Icon ? (
                                 <Icon size={19} aria-hidden="true" />
                             ) : (
-                                <span className="app-sidebar__github-mark" aria-hidden="true" />
+                                <GithubMark size={19} />
                             )}
                         </a>
                     </Tooltip>

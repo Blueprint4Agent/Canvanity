@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { X } from "../../design/icons";
 import { useMemo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
@@ -220,6 +220,7 @@ export function HomePage({ preview }: { preview?: PlazaSpread & { groups?: Plaza
             <div className="plaza-feed">
                 {spread ? (
                     <PlazaMagazine
+                        interestLabel={label}
                         {...spread}
                         active={active}
                         filtered={!!preview || params.has("interest_id") || params.has("tag_id")}

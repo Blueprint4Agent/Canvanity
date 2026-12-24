@@ -22,7 +22,7 @@ import {
     Activity,
     Workflow,
     FilePenLine,
-} from "lucide-react";
+} from "../../design/icons";
 import { Link, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useAppLayout } from "../../hooks/useAppLayout";

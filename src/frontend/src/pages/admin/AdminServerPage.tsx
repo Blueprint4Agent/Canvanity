@@ -1,6 +1,6 @@
 import { publicPath } from "../../utils/basePath";
 import { useAppConfig } from "../../hooks/useFeatures";
-import { Database, HardDrive, MemoryStick, RefreshCw } from "lucide-react";
+import { Database, HardDrive, MemoryStick, RefreshCw } from "../../design/icons";
 import { Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
